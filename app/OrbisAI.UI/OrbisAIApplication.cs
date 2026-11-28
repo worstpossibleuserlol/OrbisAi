@@ -313,7 +313,8 @@ namespace OrbisAI.UI
         private void BuildNavigationLinks()
         {
             _navChat.Links = new ControlLink { Up = _navExit, Down = _navHistory, Right = _promptBox };
-            _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels, Right = _historyBackButton };
+            _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels,
+                Right = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
             _navModels.Links = new ControlLink { Up = _navHistory, Down = _navSettings, Right = _modelPathBox };
             _navSettings.Links = new ControlLink { Up = _navModels, Down = _navAbout, Right = _threadsBox };
             _navAbout.Links = new ControlLink { Up = _navSettings, Down = _navExit };
@@ -325,6 +326,10 @@ namespace OrbisAI.UI
             _historyRenameButton.Links = new ControlLink { Left = _historyOpenButton, Right = _historyDeleteButton };
             _historyDeleteButton.Links = new ControlLink { Left = _historyRenameButton, Right = _historyBackButton };
             _historyBackButton.Links = new ControlLink { Left = _historyDeleteButton, Up = _navHistory };
+            if (_historyButtons.Count > 0)
+                _historyButtons[0].Links = new ControlLink { Up = _navHistory,
+                    Down = _historyButtons.Count > 1 ? _historyButtons[1] : _historyOpenButton,
+                    Right = _historyOpenButton };
         }
 
         private void BuildChatPage()
@@ -879,15 +884,24 @@ namespace OrbisAI.UI
                 if (warnings.Count > 0)
                     _historySummary.Text += "  •  " + warnings.Count + " unreadable file(s)";
                 if (_historyButtons.Count > 0)
-                    _historyButtons[0].Links = new ControlLink { Down = _historyButtons.Count > 1 ? _historyButtons[1] : _historyOpenButton };
+                    _historyButtons[0].Links = new ControlLink
+                    {
+                        Up = _navHistory,
+                        Down = _historyButtons.Count > 1 ? _historyButtons[1] : _historyOpenButton,
+                        Right = _historyOpenButton
+                    };
                 for (int i = 1; i < _historyButtons.Count; i++)
                 {
                     _historyButtons[i].Links = new ControlLink
                     {
                         Up = _historyButtons[i - 1],
-                        Down = i + 1 < _historyButtons.Count ? _historyButtons[i + 1] : _historyOpenButton
+                        Down = i + 1 < _historyButtons.Count ? _historyButtons[i + 1] : _historyOpenButton,
+                        Right = _historyOpenButton
                     };
                 }
+
+                _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels,
+                    Right = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
 
                 _historyOpenButton.Links = new ControlLink
                 {
