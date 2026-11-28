@@ -42,7 +42,7 @@ This is the single intended public release. Development branches and CI runs are
 - [x] Generate title metadata and `param.sfo` in the packaging job.
 - [x] Stage EBOOT/Mono runtime, managed assemblies and native PRX in the packaging job.
 - [x] Generate and patch the GP4 Mono directory tree.
-- [ ] Complete the PKG build with the patched PlayGo chunk-hash reservation tool and verify the resulting PKG.
+- [ ] Complete the end-to-end PKG build with the patched PlayGo chunk-hash reservation tool and publish it to the private output branch.
 - [ ] Install and launch the PKG on the target console.
 - [ ] Record firmware, GoldHEN/runtime details, model checksum, configuration, and test results.
 - [ ] Confirm normal operation with networking disabled.
