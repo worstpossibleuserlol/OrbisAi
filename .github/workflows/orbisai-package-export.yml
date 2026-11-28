@@ -43,10 +43,18 @@ jobs:
       - name: Install package tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full curl xz-utils file binutils libicu-dev python3 python3-pil
+          sudo apt-get install -y p7zip-full curl xz-utils file binutils libicu-dev
+
+      - name: Set up modern Python and Pillow
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Pillow
+        run: python -m pip install --disable-pip-version-check Pillow
 
       - name: Generate the supplied-logo launcher icon
-        run: python3 scripts/generate-icon0.py
+        run: python scripts/generate-icon0.py
 
       - name: Download and validate the official PS4-OpenOrbis-Mono template
         run: |
