@@ -8,7 +8,6 @@ SDK="$(cd "$OO_PS4_TOOLCHAIN" && pwd)"
 BUILD="${ROOT}/build/orbis-ps4"
 OUTPUT_DIR="${ROOT}/package/sce_module"
 PRX_NAME="liborbisai_native.prx"
-PAID_ID="0x3800000000000011"
 
 for required in "${SDK}/link.x" "${SDK}/lib/crtlib.o" "${SDK}/bin/linux/create-fself"; do
     if [[ ! -f "$required" ]]; then
@@ -87,9 +86,8 @@ clang++-18 \
 
 "$SDK/bin/linux/create-fself" \
     "-in=$ELF" \
-    "-out=$OELF" \
-    "--lib=$PRX_NAME" \
-    --paid "$PAID_ID"
+    "--out=$OELF" \
+    "--lib=$PRX"
 
 if [[ ! -s "$PRX" ]]; then
     echo "create-fself did not produce the expected PRX at $PRX" >&2
