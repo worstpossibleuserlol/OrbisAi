@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+: "${OO_PS4_TOOLCHAIN:?Set OO_PS4_TOOLCHAIN to an extracted OpenOrbis SDK}"
+: "${MONO_TEMPLATE_DIR:?Set MONO_TEMPLATE_DIR to a locally obtained PS4-OpenOrbis-Mono release template}"
+
+SDK="$(cd "$OO_PS4_TOOLCHAIN" && pwd)"
+TEMPLATE="$(cd "$MONO_TEMPLATE_DIR" && pwd)"
+APP_OUTPUT="${APP_OUTPUT_DIR:-${ROOT}/app/OrbisAI.UI/bin/Release}"
+NATIVE_PRX="${NATIVE_PRX_PATH:-${ROOT}/package/sce_module/liborbisai_native.prx}"
+ICON="${ROOT}/package/sce_sys/icon0.png"
+STAGE="${ROOT}/package/stage"
+OUTPUT="${PKG_OUTPUT_DIR:-${ROOT}/dist}"
+
+TITLE="OrbisAI"
+APP_VER="01.00"
+TITLE_ID="${ORBI_TITLE_ID:-ORBI26001}"
+CONTENT_ID="${ORBI_CONTENT_ID:-IV0000-ORBI26001_00-ORBISAI000000000}"
+
+TOOLS="${SDK}/bin/linux"
+PKG_TOOL="${TOOLS}/PkgTool.Core"
+CREATE_GP4="${TOOLS}/create-gp4"
+
+fail() {
+    echo "package staging failed: $*" >&2
+    exit 1
+}
+
+[[ -f "${TEMPLATE}/eboot.bin" ]] || fail "Mono template is missing eboot.bin"
+[[ -f "${TEMPLATE}/sce_module/libmonosgen-2.0.prx" ]] || fail "Mono template is missing libmonosgen-2.0.prx"
+[[ -d "${TEMPLATE}/mono/4.5" ]] || fail "Mono template is missing mono/4.5"
+[[ -f "${APP_OUTPUT}/main.exe" ]] || fail "managed UI build did not produce main.exe in ${APP_OUTPUT}"
+[[ -f "${NATIVE_PRX}" ]] || fail "native inference PRX is missing: ${NATIVE_PRX}"
+[[ -f "${ICON}" ]] || fail "generated launcher icon is missing: ${ICON}"
+[[ -x "${PKG_TOOL}" ]] || fail "PkgTool.Core is missing or not executable: ${PKG_TOOL}"
+[[ -x "${CREATE_GP4}" ]] || fail "create-gp4 is missing or not executable: ${CREATE_GP4}"
+
+[[ "${TITLE_ID}" =~ ^[A-Z]{4}[0-9]{5}$ ]] || fail "TITLE_ID must be four uppercase letters followed by five digits"
+[[ "${CONTENT_ID}" =~ ^[A-Z0-9]{6}-${TITLE_ID}_00-[A-Z0-9]{16}$ ]] || fail "CONTENT_ID has an invalid PS4 content-ID shape or mismatched title ID"
+
+rm -rf "${STAGE}"
+mkdir -p "${STAGE}" "${OUTPUT}"
+
+# Start from a locally supplied Mono homebrew template. This intentionally
+# does not download or redistribute the Mono runtime binaries.
+cp -a "${TEMPLATE}/." "${STAGE}/"
+
+cp -f "${APP_OUTPUT}/main.exe" "${STAGE}/main.exe"
+if [[ -f "${APP_OUTPUT}/main.exe.config" ]]; then
+    cp -f "${APP_OUTPUT}/main.exe.config" "${STAGE}/main.exe.config"
+fi
+
+mkdir -p "${STAGE}/mono/4.5"
+find "${APP_OUTPUT}" -maxdepth 1 -type f -name '*.dll' -print0 |
+    while IFS= read -r -d '' assembly; do
+        cp -f "$assembly" "${STAGE}/mono/4.5/"
+    done
+
+mkdir -p "${STAGE}/sce_module"
+cp -f "${NATIVE_PRX}" "${STAGE}/sce_module/liborbisai_native.prx"
+
+mkdir -p "${STAGE}/sce_sys"
+cp -f "${ICON}" "${STAGE}/sce_sys/icon0.png"
+
+SFO="${STAGE}/sce_sys/param.sfo"
+rm -f "${SFO}"
+"${PKG_TOOL}" sfo_new "${SFO}"
+"${PKG_TOOL}" sfo_setentry "${SFO}" APP_TYPE --type Integer --maxsize 4 --value 1
+"${PKG_TOOL}" sfo_setentry "${SFO}" APP_VER --type Utf8 --maxsize 8 --value "${APP_VER}"
+"${PKG_TOOL}" sfo_setentry "${SFO}" ATTRIBUTE --type Integer --maxsize 4 --value 0
+"${PKG_TOOL}" sfo_setentry "${SFO}" CATEGORY --type Utf8 --maxsize 4 --value gde
+"${PKG_TOOL}" sfo_setentry "${SFO}" CONTENT_ID --type Utf8 --maxsize 48 --value "${CONTENT_ID}"
+"${PKG_TOOL}" sfo_setentry "${SFO}" DOWNLOAD_DATA_SIZE --type Integer --maxsize 4 --value 0
+"${PKG_TOOL}" sfo_setentry "${SFO}" SYSTEM_VER --type Integer --maxsize 4 --value 0
+"${PKG_TOOL}" sfo_setentry "${SFO}" TITLE --type Utf8 --maxsize 128 --value "${TITLE}"
+"${PKG_TOOL}" sfo_setentry "${SFO}" TITLE_ID --type Utf8 --maxsize 12 --value "${TITLE_ID}"
+"${PKG_TOOL}" sfo_setentry "${SFO}" VERSION --type Utf8 --maxsize 8 --value "${APP_VER}"
+
+(
+    cd "${STAGE}"
+    FILES="$(find . -type f ! -name '*.gp4' ! -name '*.pkg' -printf '%P\n' | sort | paste -sd' ' -)"
+    "${CREATE_GP4}" -out OrbisAI.gp4 --content-id="${CONTENT_ID}" --files "$FILES"
+    "${PKG_TOOL}" pkg_build OrbisAI.gp4 .
+)
+
+PKG="${STAGE}/${CONTENT_ID}.pkg"
+[[ -s "${PKG}" ]] || {
+    echo "PkgTool did not produce the expected package. Generated files:" >&2
+    find "${STAGE}" -maxdepth 2 -type f -printf '%P %s bytes\n' >&2
+    fail "expected ${PKG}"
+}
+
+mkdir -p "${OUTPUT}"
+cp -f "${PKG}" "${OUTPUT}/OrbisAI_1.0.0.pkg"
+file "${OUTPUT}/OrbisAI_1.0.0.pkg"
+sha256sum "${OUTPUT}/OrbisAI_1.0.0.pkg"
+echo "Created ${OUTPUT}/OrbisAI_1.0.0.pkg"
+echo "Title ID: ${TITLE_ID}"
+echo "Content ID: ${CONTENT_ID}"
+echo "The model weights are not included. Copy the approved GGUF to /data/OrbisAI/models/ before first launch."
