@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Reflection;
 using System.Threading;
+using System.Text;
 using OrbisGL;
 using OrbisGL.Controls;
 using OrbisGL.Controls.Events;
