@@ -177,13 +177,11 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full curl xz-utils file binutils libicu-dev python3 python3-pip
+          sudo apt-get install -y p7zip-full curl xz-utils file binutils libicu-dev python3 python3-pil
 
       - name: Generate the supplied-logo PS4 launcher icon
         shell: bash
-        run: |
-          python3 -m pip install --disable-pip-version-check --break-system-packages Pillow
-          python3 scripts/generate-icon0.py
+        run: python3 scripts/generate-icon0.py
 
       - name: Fetch and verify the official PS4-OpenOrbis-Mono template
         shell: bash
