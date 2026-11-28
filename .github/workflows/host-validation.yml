@@ -44,5 +44,5 @@ jobs:
           cmake -S engine -B build/llama-host
           -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build llama.cpp library through the OrbisAI wrapper
-        run: cmake --build build/llama-host --target llama --parallel 2
+      - name: Build llama.cpp and the OrbisAI native inference bridge
+        run: cmake --build build/llama-host --target orbisai_native --parallel 2
