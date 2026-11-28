@@ -9,12 +9,10 @@ on:
       - "engine/**"
       - "include/**"
       - "cmake/**"
-      - "scripts/**"
       - "package/**"
       - "tests/**"
       - "third_party/llama.cpp"
       - "third_party/OrbisGL"
-      - ".github/workflows/orbisai-final-package.yml"
   workflow_dispatch:
 
 permissions:
