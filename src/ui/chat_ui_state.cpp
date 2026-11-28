@@ -7,16 +7,16 @@ void applyControllerAction(ChatUiState& state, ControllerAction action) noexcept
         case ControllerAction::NavigateUp:
             if (state.composer_focused) {
                 state.composer_focused = false;
-                if (state.message_count != 0) {
-                    state.selected_message = state.message_count - 1;
-                }
-            } else if (state.selected_message > 0) {
+                state.selected_message = state.message_count == 0 ? 0 : state.message_count - 1;
+            } else if (state.message_count != 0 && state.selected_message > 0) {
                 --state.selected_message;
             }
             break;
 
         case ControllerAction::NavigateDown:
-            if (!state.composer_focused && state.selected_message + 1 < state.message_count) {
+            if (!state.composer_focused &&
+                state.message_count != 0 &&
+                state.selected_message < state.message_count - 1) {
                 ++state.selected_message;
             } else {
                 state.composer_focused = true;
@@ -30,7 +30,9 @@ void applyControllerAction(ChatUiState& state, ControllerAction action) noexcept
             break;
 
         case ControllerAction::ScrollNext:
-            ++state.scroll_offset;
+            if (state.scroll_offset < state.max_scroll_offset) {
+                ++state.scroll_offset;
+            }
             break;
 
         case ControllerAction::StopGeneration:
@@ -54,6 +56,7 @@ void applyControllerAction(ChatUiState& state, ControllerAction action) noexcept
             state.selected_message = 0;
             state.message_count = 0;
             state.scroll_offset = 0;
+            state.max_scroll_offset = 0;
             state.composer_focused = true;
             state.generation_active = false;
             break;
