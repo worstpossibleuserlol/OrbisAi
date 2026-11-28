@@ -1,0 +1,98 @@
+name: OrbisAI private PKG export
+
+on:
+  push:
+    branches:
+      - "feature/orbisgl-ui"
+    paths:
+      - ".github/workflows/orbisai-package-export.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: orbisai-private-pkg-export
+  cancel-in-progress: true
+
+jobs:
+  package-and-export:
+    name: Build PKG from verified CI outputs
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out OrbisAI packaging scripts
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Fetch the successful managed build output
+        shell: bash
+        run: |
+          git fetch origin refs/heads/orbisai-managed-output:refs/remotes/origin/orbisai-managed-output
+          git checkout origin/orbisai-managed-output -- .ci-artifacts/managed-output
+          test -s .ci-artifacts/managed-output/main.exe
+
+      - name: Fetch the successful native PRX output
+        shell: bash
+        run: |
+          git fetch origin refs/heads/orbisai-native-output:refs/remotes/origin/orbisai-native-output
+          git checkout origin/orbisai-native-output -- .ci-artifacts/native-prx
+          test -s .ci-artifacts/native-prx/liborbisai_native.prx
+
+      - name: Install package tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full curl xz-utils file binutils libicu-dev python3 python3-pil
+
+      - name: Generate the supplied-logo launcher icon
+        run: python3 scripts/generate-icon0.py
+
+      - name: Download and validate the official PS4-OpenOrbis-Mono template
+        run: |
+          bash scripts/fetch-mono-template.sh "$RUNNER_TEMP/orbisai-mono-template"
+          test -s "$RUNNER_TEMP/orbisai-mono-template/eboot.bin"
+          test -s "$RUNNER_TEMP/orbisai-mono-template/sce_module/libmonosgen-2.0.prx"
+          test -d "$RUNNER_TEMP/orbisai-mono-template/mono/4.5"
+
+      - name: Download and verify OpenOrbis SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/orbis-sdk"
+          curl --fail --location --retry 3 \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz \
+            -o "$RUNNER_TEMP/openorbis-toolchain.tar.gz"
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  $RUNNER_TEMP/openorbis-toolchain.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/openorbis-toolchain.tar.gz" -C "$RUNNER_TEMP/orbis-sdk"
+          LINK_SCRIPT="$(find "$RUNNER_TEMP/orbis-sdk" -type f -name link.x -print -quit)"
+          test -n "$LINK_SCRIPT"
+          SDK_ROOT="$(dirname "$LINK_SCRIPT")"
+          chmod +x "$SDK_ROOT/bin/linux/PkgTool.Core" "$SDK_ROOT/bin/linux/create-gp4" || true
+          test -x "$SDK_ROOT/bin/linux/PkgTool.Core"
+          test -x "$SDK_ROOT/bin/linux/create-gp4"
+          echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Build and validate OrbisAI_1.0.0.pkg
+        run: |
+          export MONO_TEMPLATE_DIR="$RUNNER_TEMP/orbisai-mono-template"
+          export APP_OUTPUT_DIR="$GITHUB_WORKSPACE/.ci-artifacts/managed-output"
+          export NATIVE_PRX_PATH="$GITHUB_WORKSPACE/.ci-artifacts/native-prx/liborbisai_native.prx"
+          export PKG_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
+          bash scripts/package-orbisai.sh
+          PKG="$GITHUB_WORKSPACE/dist/OrbisAI_1.0.0.pkg"
+          SIZE="$(stat -c '%s' "$PKG")"
+          echo "Final PKG size: $SIZE bytes"
+          if [ "$SIZE" -ge 100000000 ]; then
+            echo "PKG exceeds GitHub's regular Git file-size limit; not committing it." >&2
+            exit 1
+          fi
+          mkdir -p .ci-artifacts/package
+          cp "$PKG" .ci-artifacts/package/OrbisAI_1.0.0.pkg
+          sha256sum .ci-artifacts/package/OrbisAI_1.0.0.pkg
+
+      - name: Publish PKG to the private output branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f .ci-artifacts/package/OrbisAI_1.0.0.pkg
+          git commit -m "build: publish private OrbisAI v1.0.0 PKG [skip ci]"
+          git push --force origin HEAD:refs/heads/orbisai-package-output
