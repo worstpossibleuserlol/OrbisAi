@@ -81,6 +81,44 @@ jobs:
           test -x "$SDK_ROOT/bin/linux/create-gp4"
           echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
 
+      - name: Set up .NET 10 for the patched OpenOrbis package builder
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build LibOrbisPkg with the PlayGo chunk-hash reservation fix
+        shell: bash
+        run: |
+          git clone --quiet https://github.com/maxton/LibOrbisPkg.git "$RUNNER_TEMP/LibOrbisPkg"
+          git -C "$RUNNER_TEMP/LibOrbisPkg" checkout --quiet 643477263b2644e0803e0f58b8726ea4e3f3b7d4
+          python - "$RUNNER_TEMP/LibOrbisPkg" <<'PY'
+          from pathlib import Path
+          import sys
+
+          root = Path(sys.argv[1])
+          source = root / "LibOrbisPkg/PKG/PkgBuilder.cs"
+          text = source.read_text(encoding="utf-8-sig")
+          old = "e.DataSize = (uint)(pkgSize / 0x10000L) * 4;"
+          new = "e.DataSize = (uint)(pkgSize / 0x10000L) * 4 + 0x10000; // reserve extra PlayGo chunk-hash space"
+          if text.count(old) != 1:
+              raise SystemExit("Pinned LibOrbisPkg PlayGo sizing line changed; refusing an unreviewed patch.")
+          source.write_text(text.replace(old, new), encoding="utf-8")
+          for project in ("PkgTool.Core/PkgTool.Core.csproj", "LibOrbisPkg.Core/LibOrbisPkg.Core.csproj"):
+              path = root / project
+              value = path.read_text(encoding="utf-8-sig")
+              old_target = "<TargetFramework>netcoreapp3.0</TargetFramework>"
+              if value.count(old_target) != 1:
+                  raise SystemExit(f"Unexpected target framework in {project}")
+              path.write_text(value.replace(old_target, "<TargetFramework>net10.0</TargetFramework>"), encoding="utf-8")
+          print("Applied pinned PlayGo allocation slack and moved the two projects to .NET 10.")
+          PY
+          export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+          dotnet publish "$RUNNER_TEMP/LibOrbisPkg/PkgTool.Core/PkgTool.Core.csproj" \
+            --configuration Release \
+            --output "$RUNNER_TEMP/pkgtool-fixed"
+          test -x "$RUNNER_TEMP/pkgtool-fixed/PkgTool.Core"
+          "$RUNNER_TEMP/pkgtool-fixed/PkgTool.Core" --help >/dev/null 2>&1 || true
+
       - name: Build and validate OrbisAI_1.0.0.pkg
         run: |
           export MONO_TEMPLATE_DIR="$RUNNER_TEMP/orbisai-mono-template"
