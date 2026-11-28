@@ -38,10 +38,11 @@ This is the single intended public release. Development branches and CI runs are
 ## Packaging
 
 - [x] Generate the package launcher icon.
-- [ ] Supply a compatible local PS4-OpenOrbis-Mono template/runtime.
-- [ ] Generate title metadata and `param.sfo`.
-- [ ] Stage EBOOT/Mono runtime, managed assemblies and native PRX.
-- [ ] Generate GP4 and build the unsigned PKG with the actual packaging toolchain.
+- [x] Add automatic download, archive validation and split-layout assembly of the official PS4-OpenOrbis-Mono 2.0 template.
+- [x] Generate title metadata and `param.sfo` in the packaging job.
+- [x] Stage EBOOT/Mono runtime, managed assemblies and native PRX in the packaging job.
+- [x] Generate and patch the GP4 Mono directory tree.
+- [ ] Complete the PKG build with the patched PlayGo chunk-hash reservation tool and verify the resulting PKG.
 - [ ] Install and launch the PKG on the target console.
 - [ ] Record firmware, GoldHEN/runtime details, model checksum, configuration, and test results.
 - [ ] Confirm normal operation with networking disabled.
