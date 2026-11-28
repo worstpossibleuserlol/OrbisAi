@@ -25,3 +25,21 @@ add_library(orbisai_llama INTERFACE)
 target_link_libraries(orbisai_llama INTERFACE llama)
 target_include_directories(orbisai_llama INTERFACE
     "${ORBISAI_LLAMA_SOURCE_DIR}/include")
+
+# The native ABI is independent from the managed OrbisGL layer. It uses the
+# pinned llama.cpp C API so the PS4 launcher can bind it through a platform
+# bridge once the Mono/native loading path is finalized.
+add_library(orbisai_native STATIC
+    native/llama_backend.cpp)
+
+target_compile_features(orbisai_native PUBLIC cxx_std_17)
+target_include_directories(orbisai_native
+    PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../include")
+target_link_libraries(orbisai_native
+    PUBLIC orbisai_llama)
+
+if(MSVC)
+    target_compile_options(orbisai_native PRIVATE /W4)
+else()
+    target_compile_options(orbisai_native PRIVATE -Wall -Wextra -Wpedantic)
+endif()
