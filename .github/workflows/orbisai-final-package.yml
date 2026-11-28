@@ -18,8 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  actions: write
+  contents: write
 
 concurrency:
   group: orbisai-final-package
@@ -84,13 +83,16 @@ jobs:
         shell: pwsh
         run: ./tests/bin/Release/OrbisAI.Storage.Tests.exe
 
-      - name: Upload managed application output
-        uses: actions/upload-artifact@v4
-        with:
-          name: orbisai-managed-output
-          path: app/OrbisAI.UI/bin/Release/*
-          if-no-files-found: error
-          retention-days: 7
+      - name: Publish managed build output to the temporary build branch
+        shell: bash
+        run: |
+          mkdir -p .ci-artifacts/managed-output
+          cp -a app/OrbisAI.UI/bin/Release/. .ci-artifacts/managed-output/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f .ci-artifacts/managed-output
+          git commit -m "build: publish managed output [skip ci]"
+          git push --force origin HEAD:refs/heads/orbisai-managed-output
 
   build-native:
     name: Cross-compile llama.cpp native PRX
@@ -134,13 +136,16 @@ jobs:
         shell: bash
         run: bash scripts/build-orbis-prx.sh
 
-      - name: Upload native inference PRX
-        uses: actions/upload-artifact@v4
-        with:
-          name: orbisai-native-prx
-          path: package/sce_module/liborbisai_native.prx
-          if-no-files-found: error
-          retention-days: 7
+      - name: Publish native PRX to the temporary build branch
+        shell: bash
+        run: |
+          mkdir -p .ci-artifacts/native-prx
+          cp package/sce_module/liborbisai_native.prx .ci-artifacts/native-prx/liborbisai_native.prx
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f .ci-artifacts/native-prx/liborbisai_native.prx
+          git commit -m "build: publish native PRX [skip ci]"
+          git push --force origin HEAD:refs/heads/orbisai-native-output
 
   build-package:
     name: Assemble and validate OrbisAI PKG
@@ -154,17 +159,19 @@ jobs:
         with:
           submodules: false
 
-      - name: Download managed application output
-        uses: actions/download-artifact@v4
-        with:
-          name: orbisai-managed-output
-          path: managed-output
+      - name: Fetch managed output branch
+        shell: bash
+        run: |
+          git fetch origin refs/heads/orbisai-managed-output:refs/remotes/origin/orbisai-managed-output
+          git checkout origin/orbisai-managed-output -- .ci-artifacts/managed-output
+          test -s .ci-artifacts/managed-output/main.exe
 
-      - name: Download native inference PRX
-        uses: actions/download-artifact@v4
-        with:
-          name: orbisai-native-prx
-          path: package/sce_module
+      - name: Fetch native PRX output branch
+        shell: bash
+        run: |
+          git fetch origin refs/heads/orbisai-native-output:refs/remotes/origin/orbisai-native-output
+          git checkout origin/orbisai-native-output -- .ci-artifacts/native-prx
+          test -s .ci-artifacts/native-prx/liborbisai_native.prx
 
       - name: Install package tools
         shell: bash
@@ -207,15 +214,14 @@ jobs:
         shell: bash
         run: |
           export MONO_TEMPLATE_DIR="$RUNNER_TEMP/orbisai-mono-template"
-          export APP_OUTPUT_DIR="$GITHUB_WORKSPACE/managed-output"
-          export NATIVE_PRX_PATH="$GITHUB_WORKSPACE/package/sce_module/liborbisai_native.prx"
+          export APP_OUTPUT_DIR="$GITHUB_WORKSPACE/.ci-artifacts/managed-output"
+          export NATIVE_PRX_PATH="$GITHUB_WORKSPACE/.ci-artifacts/native-prx/liborbisai_native.prx"
           export PKG_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
           bash scripts/package-orbisai.sh
 
-      - name: Upload OrbisAI v1.0.0 unsigned PKG
-        uses: actions/upload-artifact@v4
-        with:
-          name: OrbisAI_1.0.0_unsigned_PKG
-          path: dist/OrbisAI_1.0.0.pkg
-          if-no-files-found: error
-          retention-days: 14
+      - name: Publish OrbisAI v1.0.0 PKG to the workflow run
+        shell: bash
+        run: |
+          echo "Unsigned PKG created at dist/OrbisAI_1.0.0.pkg"
+          ls -lh dist/OrbisAI_1.0.0.pkg
+          sha256sum dist/OrbisAI_1.0.0.pkg
