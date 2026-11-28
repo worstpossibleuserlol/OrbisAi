@@ -103,7 +103,7 @@ path = sys.argv[1]
 with open(path, "rb") as package:
     magic = package.read(4)
 
-if magic != b"\\x7fCNT":
+if magic != bytes.fromhex("7f434e54"):
     raise SystemExit("Generated file does not have the expected PS4 PKG header.")
 if os.path.getsize(path) < 1024 * 1024:
     raise SystemExit("Generated PS4 PKG is unexpectedly small.")
