@@ -1,5 +1,6 @@
 <p align="center">
-  <img src="assets/orbisai-logo.png" alt="OrbisAI logo" width="320" />
+  <strong>offline AI assistant for PlayStation 4</strong><br />
+  <a href="assets/orbisai-logo.jpg.base64">official OrbisAI logo source</a>
 </p>
 
 <h1 align="center">OrbisAI</h1>
@@ -20,7 +21,7 @@ The project is designed around local execution. The intended runtime does not re
 
 OrbisAI is being developed with the constraints of console hardware in mind. The initial direction favors a compact model, conservative CPU settings, bounded memory use, and a controller-friendly interface rather than assuming that desktop-class resources are available.
 
-> **Development status:** OrbisAI is a work in progress. The repository contains development scaffolding and individual feature components, not a finished, tested PS4 application. A verified Orbis build, complete application interface, packaged model, and on-console inference test are still outstanding.
+> **Development status:** the active UI branch now contains the OrbisGL application, a PS4 Savedata conversation adapter, a managed/native inference boundary, and a llama.cpp-backed C ABI. These source components are still being validated. The Orbis-targeted native PRX, Mono runtime integration for the target firmware, final PKG, bundled model, and on-console inference test are not complete.
 
 ## Project goals
 
@@ -62,7 +63,7 @@ These items are future engineering work, not features that should be assumed to 
 | Initial execution profile | Conservative, CPU-first |
 | Network requirement at runtime | None intended |
 | Authentication | No account or login intended |
-| Conversation storage | Local, versioned data format under development |
+| Conversation storage | ORBA v1 managed store + PS4 Savedata adapter source; console behavior unverified |
 | Main language areas | C and C++ for native components; build scripts and documentation around them |
 
 The table describes the intended architecture and current candidates. It should not be read as a claim that every component is already integrated or working on the console.
@@ -119,15 +120,15 @@ The feature/orbisgl-ui branch adds the first rendered application shell using [O
 
 The branch also references [Ps4-UI](https://github.com/d4v1-sudo/Ps4-UI) as visual inspiration only. That project is an HTML/CSS/JavaScript browser recreation; its browser implementation is not copied into the native OrbisGL app. License notices for both projects are retained under LICENSES/.
 
-The supplied OrbisAI logo is included as assets/orbisai-logo.png and package/sce_sys/icon0.png. The latter is the planned PS4 launcher icon asset, not a complete package.
+The supplied logo source is stored at `assets/orbisai-logo.jpg.base64` and embedded into the C# application. It has not yet been converted into the package-ready 512×512 `sce_sys/icon0.png` launcher asset.
 
-**This is still only a UI shell:** the native C++ inference engine is not connected, the C++ conversation codec is not connected to the C# UI, and the model weights are not bundled. Sending a prompt therefore shows an explicit local status message instead of faking an AI response or contacting a remote service.
+The UI branch now includes a managed `ConversationStore` that uses the same ORBA v1 record format as the portable C++ codec, a PS4 Savedata adapter based on OrbisGL, and a history screen with open/rename/delete actions. A native inference C ABI wraps the pinned llama.cpp API, and the managed app has a PRX-loading/P/Invoke backend with asynchronous model loading and generation. These are source-level integrations, not a claim that the PRX is already built or loaded on a real console. The model weights are still not bundled. Until the PRX is cross-compiled and the model is loaded on PS4, the application must report that inference is unavailable instead of pretending a response was generated.
 
 OrbisGL's PS4 route depends on a Mono runtime integration. The related PS4-OpenOrbis-Mono README reports tests on firmware 6.72 and 9.00 only; this does not establish compatibility with firmware 14.00. No PS4 build, PKG, or on-console test is claimed. See docs/orbisgl-integration.md and docs/ui-attributions.md.
 
 ### 5. Local conversation storage
 
-The storage component defines a versioned binary format for conversation and message data. It includes defensive limits intended to reject malformed or unexpectedly large records rather than accepting unbounded input.
+The storage component defines a versioned binary format for conversation and message data. The portable C++ codec and a managed C# implementation share the ORBA v1 layout. The OrbisGL UI connects the managed store to a PS4 Savedata mount and exposes a local history browser. All PS4 filesystem behavior still requires console testing.
 
 Current format limits include:
 - Conversation titles: up to 120 bytes.
@@ -137,7 +138,7 @@ Current format limits include:
 
 The codec checks the format magic and version, validates message roles, and rejects truncated records, invalid sizes, and unexpected trailing data. Host-side tests cover serialization round-trips and several invalid-input cases.
 
-The codec is not yet a complete PS4 storage system. Console-specific file operations, safe replacement behavior, a conversation index, and a user-facing history browser remain to be implemented.
+The managed store currently writes per-conversation ORBA files, uses same-directory temporary and backup files for interrupted-write recovery, and supports list/load/save/rename/delete. The UI history screen exposes these operations. There is not yet a production index or verified power-loss behavior on the PS4 Savedata filesystem; those remain part of console validation.
 
 ## Repository structure
 
@@ -145,7 +146,7 @@ The repository is organized around focused development branches and small, revie
 
 | Area | Responsibility |
 | --- | --- |
-| `engine/` | llama.cpp submodule integration and build configuration |\n| `app/OrbisAI.UI/` | C# OrbisGL graphical application shell |\n| `assets/` | Project-owned OrbisAI logo asset |\n| `package/sce_sys/` | Planned PS4 launcher icon asset; not a full package |\n| `third_party/` | Upstream llama.cpp and OrbisGL submodules |
+| `engine/` | llama.cpp submodule integration and build configuration |\n| `app/OrbisAI.UI/` | C# OrbisGL graphical application shell |\n| `assets/` | Supplied OrbisAI logo source, embedded by the application |\n| `package/` | Package documentation and pending package-generation work |\n| `third_party/` | Upstream llama.cpp and OrbisGL submodules |
 | `models/` | Model manifest and runtime metadata |
 | `src/` | Native application and platform-neutral components as they are added |
 | `tests/` | Host-side regression tests for portable components |
@@ -184,7 +185,7 @@ The recorded host-side test results include:
 - `conversation codec tests passed`
 - `controller state tests passed`
 
-These checks validate the portable code paths covered by those tests. They do not validate PS4 system calls, graphics, controller hardware, the Orbis SDK toolchain, or model inference on a console.
+These tests validate the portable C++ paths. A host build of the llama.cpp-backed native inference C ABI also passed in GitHub Actions on an earlier branch revision. The current managed UI/storage build is being validated in a separate Windows workflow. None of these checks validate PS4 system calls, the native PRX loader, Orbis graphics, controller hardware, model load, or inference on a console.
 
 ### Validation scripts
 
@@ -193,7 +194,8 @@ The validation branch contains scripts intended to check different parts of the 
 - `scripts/verify-engine-submodule.sh` checks that the expected engine submodule is present.
 - `scripts/run-storage-tests.sh` runs the portable conversation codec tests.
 - `scripts/run-controller-tests.sh` runs the controller-state tests.
-- `scripts/check-openorbis-env.sh` checks for parts of an OpenOrbis development environment.\n- `scripts/verify-orbisgl-ui.sh` checks the OrbisGL submodule and UI asset paths; it does not compile the C# app or validate PS4 runtime support.
+- `scripts/check-openorbis-env.sh` checks for parts of an OpenOrbis development environment.\n- `scripts/verify-orbisgl-ui.sh` checks the OrbisGL submodule and UI asset paths; it does not by itself compile the C# app or validate PS4 runtime support.
+- `scripts/patch-orbisgl-net45.ps1` applies a narrow compatibility patch to the pinned ImageSharp revision for the legacy .NET 4.5 UI build.
 - `tools/validate-model-manifest.py` validates the model manifest structure.
 
 Run shell scripts through `sh` where needed:
@@ -210,13 +212,15 @@ The commands above describe the validation helpers in the development work. Thei
 
 ### PS4 build status
 
-A complete OpenOrbis build has not yet been verified. A successful desktop compiler run is not a substitute for a target build. The project still needs a confirmed toolchain configuration, an Orbis application entry point, platform-specific linking, and a real console test.
+A complete OpenOrbis build has not yet been verified. The current native C ABI is host-buildable, but the llama.cpp platform port, PRX cross-link, Mono bootstrap compatibility, and native module resolution still need target-toolchain work. The OrbisGL C# source and managed storage tests are being checked by a Windows CI workflow. A successful Windows build is not a substitute for an Orbis target build or real console test.
 
 When reporting build status, keep these categories separate:
 
 - **Host tests:** portable C++ components compiled and tested on a development computer.
-- **Host engine build:** must be confirmed by the actual build output; do not infer success from CMake configuration alone.
-- **Orbis target build:** not yet verified.
+- **Host engine build:** the llama.cpp native inference bridge passed the host validation workflow on an earlier branch revision; newer changes are rerunning.
+- **Managed UI build:** Windows CI compiles the OrbisGL project and runs the managed conversation-store tests.
+- **Orbis target build/PRX:** not yet verified.
+- **Mono runtime compatibility on firmware 14.00:** not yet verified.
 - **Console runtime:** not yet verified.
 - **PKG installation and launch:** not yet verified.
 - **Local model inference on PS4:** not yet verified.
