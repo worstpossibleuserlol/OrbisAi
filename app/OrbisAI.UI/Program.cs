@@ -1,17 +1,20 @@
 using System;
 using System.Diagnostics;
+using OrbisAI.UI;
 
-namespace OrbisAI.UI
+namespace Orbis
 {
-    internal static class Program
+    // PS4-OpenOrbis-Mono invokes this exact managed entry point.
+    public static class Program
     {
-        [STAThread]
-        private static void Main(string[] args)
+        public static void Main(string[] args)
         {
             try
             {
-                var application = new OrbisAIApplication();
-                application.RunApplication();
+                using (var application = new OrbisAIApplication())
+                {
+                    application.RunApplication();
+                }
             }
             catch (Exception error)
             {
