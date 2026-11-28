@@ -58,6 +58,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="ConversationStore.cs" />
+    <Compile Include="RuntimeSettingsStore.cs" />
     <Compile Include="Ps4ConversationStorage.cs" />
     <Compile Include="NativeInferenceBackend.cs" />
     <Compile Include="OrbisAIApplication.cs" />
