@@ -20,6 +20,9 @@
     <Compile Include="..\app\OrbisAI.UI\ConversationStore.cs">
       <Link>ConversationStore.cs</Link>
     </Compile>
+    <Compile Include="..\app\OrbisAI.UI\RuntimeSettingsStore.cs">
+      <Link>RuntimeSettingsStore.cs</Link>
+    </Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
