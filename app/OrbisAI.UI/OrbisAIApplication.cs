@@ -9,6 +9,8 @@ using OrbisGL.Controls;
 using OrbisGL.Controls.Events;
 using OrbisGL.GL;
 using OrbisGL.GL2D;
+using OrbisGL.Input;
+using SharpGLES;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 
