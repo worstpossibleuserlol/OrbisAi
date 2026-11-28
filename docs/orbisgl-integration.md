@@ -24,7 +24,7 @@ The design is a custom OrbisAI layout rather than a copied clone:
 - Chat History, Model Center, Settings, About, and exit-confirmation screens.
 - D-pad / left-stick focus navigation, Cross confirm, Circle back, Square stop, Triangle new chat, and Options settings.
 - OrbisGL's PS4 text-box path is used for the system on-screen keyboard; no touchscreen-only composer is required.
-- The exact supplied OrbisAI artwork is embedded in the app and placed at package/sce_sys/icon0.png for the future PS4 package icon.
+- The exact supplied OrbisAI artwork is embedded in the app. A package-ready 512×512 PNG icon still needs to be generated during packaging.
 
 ## Use of other GitHub UI work
 
