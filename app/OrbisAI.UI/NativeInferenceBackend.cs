@@ -161,13 +161,9 @@ namespace OrbisAI.UI
                     return false;
                 }
 
-                string formattedPrompt =
-                    "<|im_start|>system\nYou are OrbisAI, a helpful offline assistant. " +
-                    "Answer clearly and do not claim to access the internet.\n<|im_end|>\n" +
-                    "<|im_start|>user\n" + (prompt ?? string.Empty) +
-                    "\n<|im_end|>\n<|im_start|>assistant\n";
-
-                byte[] promptBytes = NullTerminatedUtf8(formattedPrompt);
+                // The application passes a fully formatted ChatML prompt,
+                // including the recent conversation turns and final assistant prefix.
+                byte[] promptBytes = NullTerminatedUtf8(prompt);
                 byte[] output = new byte[OutputCapacity];
                 byte[] errorBuffer = new byte[ErrorCapacity];
                 UIntPtr outputBytes;
