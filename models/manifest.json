@@ -8,7 +8,7 @@
       "architecture": "llama",
       "format": "gguf",
       "filename": "SmolLM2-135M-Instruct-Q4_K_M.gguf",
-      "install_path": "/data/OrbisAI/models/SmolLM2-135M-Instruct-Q4_K_M.gguf",
+      "install_path": "data/models/SmolLM2-135M-Instruct-Q4_K_M.gguf",
       "source_repository": "tensorblock/SmolLM2-135M-Instruct-GGUF",
       "model_card": "https://huggingface.co/tensorblock/SmolLM2-135M-Instruct-GGUF",
       "parameter_count": 135000000,
