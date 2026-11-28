@@ -42,8 +42,9 @@ fail() {
 rm -rf "${STAGE}"
 mkdir -p "${STAGE}" "${OUTPUT}"
 
-# Start from a locally supplied Mono homebrew template. This intentionally
-# does not download or redistribute the Mono runtime binaries.
+# Start from the official PS4-OpenOrbis-Mono template. The fetch script and
+# final-package workflow download it from the upstream 2.0 release at build time.
+# Keep the runtime binary out of the OrbisAI source tree.
 cp -a "${TEMPLATE}/." "${STAGE}/"
 
 cp -f "${APP_OUTPUT}/main.exe" "${STAGE}/main.exe"
@@ -91,8 +92,23 @@ PKG="${STAGE}/${CONTENT_ID}.pkg"
     fail "expected ${PKG}"
 }
 
-# Validate the completed PKG before copying it to the release output folder.
-"${PKG_TOOL}" pkg_validate "${PKG}"
+# Validate the PKG container header and minimum structure. OpenOrbis
+# PkgTool.Core's documented build interface is pkg_build; do not invoke
+# undocumented validation subcommands.
+python3 - "${PKG}" <<'PY'
+import os
+import sys
+
+path = sys.argv[1]
+with open(path, "rb") as package:
+    magic = package.read(4)
+
+if magic != b"\\x7fCNT":
+    raise SystemExit("Generated file does not have the expected PS4 PKG header.")
+if os.path.getsize(path) < 1024 * 1024:
+    raise SystemExit("Generated PS4 PKG is unexpectedly small.")
+print("PS4 PKG header and file size validated.")
+PY
 
 mkdir -p "${OUTPUT}"
 cp -f "${PKG}" "${OUTPUT}/OrbisAI_1.0.0.pkg"
