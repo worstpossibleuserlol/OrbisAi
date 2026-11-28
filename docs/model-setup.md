@@ -46,4 +46,4 @@ The character budget is an estimate only. Multilingual text and unusual tokeniza
 
 ## Offline guarantees and release state
 
-The runtime does not require sign-in, an API key, model download, or remote inference. The model must be present locally. The candidate has not yet been benchmarked on the PS4, the native PRX has not yet been cross-compiled, and on-console inference is not verified.
+The runtime does not require sign-in, an API key, model download, or remote inference. The model must be present locally. The native inference PRX has been cross-compiled with the pinned OpenOrbis SDK and committed to the branch. The managed OrbisGL application and its conversation/settings tests pass Windows CI. The model candidate has not yet been loaded or benchmarked on a PS4, and PRX loading/PInvoke/runtime behavior remain unverified on the intended firmware.
