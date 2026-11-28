@@ -26,13 +26,17 @@ set(CMAKE_RANLIB "${ORBIS_LLVM_RANLIB}" CACHE FILEPATH "LLVM ranlib" FORCE)
 set(CMAKE_C_COMPILER_TARGET x86_64-pc-freebsd12-elf)
 set(CMAKE_CXX_COMPILER_TARGET x86_64-pc-freebsd12-elf)
 
+# OpenOrbis uses musl headers. The target triple also makes clang define
+# __FreeBSD__, which sends libc++ into its FreeBSD locale backend and causes
+# declarations such as vasprintf to be required from a libc that is actually musl.
+# Match the established PS4/musl compilation environment instead.
 set(ORBIS_COMMON_FLAGS
-    "-fPIC -funwind-tables -DPS4 -D_LIBUNWIND_IS_BAREMETAL=1")
+    "-fPIC -funwind-tables -DPS4 -D__ORBIS__ -D__PS4__ -DORBIS -D_GNU_SOURCE -D_LIBUNWIND_IS_BAREMETAL=1 -U__FreeBSD__")
 
 set(CMAKE_C_FLAGS_INIT
     "${ORBIS_COMMON_FLAGS} -isystem ${ORBIS_SDK}/include")
 set(CMAKE_CXX_FLAGS_INIT
-    "${ORBIS_COMMON_FLAGS} -isystem ${ORBIS_SDK}/include/c++/v1 -isystem ${ORBIS_SDK}/include")
+    "${ORBIS_COMMON_FLAGS} -D_LIBCPP_PROVIDES_DEFAULT_RUNE_TABLE -isystem ${ORBIS_SDK}/include/c++/v1 -isystem ${ORBIS_SDK}/include")
 
 set(CMAKE_FIND_ROOT_PATH "${ORBIS_SDK}")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
