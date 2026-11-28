@@ -83,6 +83,9 @@ jobs:
       - name: Install image tooling
         run: python -m pip install --disable-pip-version-check Pillow
 
+      - name: Validate packaging script syntax
+        run: bash -n scripts/package-orbisai.sh scripts/build-orbis-prx.sh
+
       - name: Generate and validate the PS4 launcher icon
         run: python scripts/generate-icon0.py
 
