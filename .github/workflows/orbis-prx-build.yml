@@ -4,9 +4,23 @@ on:
   push:
     branches:
       - "feature/orbisgl-ui"
+    paths:
+      - "engine/**"
+      - "include/orbisai/**"
+      - "cmake/**"
+      - "third_party/llama.cpp"
+      - "scripts/build-orbis-prx.sh"
+      - ".github/workflows/orbis-prx-build.yml"
   pull_request:
     branches:
       - "feature/orbisgl-ui"
+    paths:
+      - "engine/**"
+      - "include/orbisai/**"
+      - "cmake/**"
+      - "third_party/llama.cpp"
+      - "scripts/build-orbis-prx.sh"
+      - ".github/workflows/orbis-prx-build.yml"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +28,7 @@ permissions:
 
 concurrency:
   group: orbisai-orbis-prx-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-native-prx:
