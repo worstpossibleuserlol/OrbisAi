@@ -52,7 +52,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="OrbisAIApplication.cs" />
-    <EmbeddedResource Include="..\..\assets\orbisai-logo.png">
+    <EmbeddedResource Include="..\..\assets\orbisai-logo.jpg.base64">
       <LogicalName>OrbisAI.UI.Assets.orbisai-logo.jpg.base64</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
