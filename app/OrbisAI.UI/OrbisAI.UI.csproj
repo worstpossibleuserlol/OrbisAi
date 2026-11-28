@@ -49,7 +49,7 @@
     <Compile Include="Program.cs" />
     <Compile Include="OrbisAIApplication.cs" />
     <EmbeddedResource Include="..\..\assets\orbisai-logo.png">
-      <LogicalName>OrbisAI.UI.Assets.orbisai-logo.jpg</LogicalName>
+      <LogicalName>OrbisAI.UI.Assets.orbisai-logo.jpg.base64</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
