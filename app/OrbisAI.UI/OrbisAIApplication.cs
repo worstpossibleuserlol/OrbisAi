@@ -287,6 +287,8 @@ namespace OrbisAI.UI
             AddText(card, "LOCAL CONVERSATIONS", 24, 18, 17, Accent);
             _historySummary = AddText(card, "Checking PS4 Savedata...", 24, 48, 20, TextPrimary);
             _historyEntries = AddPanel(card, 18, 88, 1400, 370, Canvas, 1.4f);
+            _historyEntries.AllowScroll = true;
+            _historyEntries.ScrollBarWidth = 10;
 
             _historyOpenButton = AddButton(_historyPage, "Open", 28, 650, 190, 70, true,
                 delegate { OpenSelectedConversation(); });
@@ -638,12 +640,13 @@ namespace OrbisAI.UI
                     AddText(_historyEntries, "No saved conversations yet. Start a new chat to create one.",
                         26, 30, 22, TextMuted);
 
-                int visible = Math.Min(7, conversations.Count);
+                int visible = Math.Min(100, conversations.Count);
                 for (int i = 0; i < visible; i++)
                 {
                     StoredConversation item = conversations[i];
                     string label = item.Title + "   ·   " + item.Messages.Count + " messages";
-                    Button entry = AddButton(_historyEntries, label, 18, 14 + i * 49, 1360, 42,
+                    Button entry = null;
+                    entry = AddButton(_historyEntries, label, 18, 14 + i * 49, 1360, 42,
                         false, delegate
                         {
                             _selectedHistoryId = item.Id;
