@@ -69,30 +69,58 @@ mkdir -p "$EXTRACTED"
 7z x -y "-o${EXTRACTED}" "$ARCHIVE" >/dev/null
 
 EBoot="$(find "$EXTRACTED" -type f -name eboot.bin -print -quit)"
-if [[ -z "$EBoot" ]]; then
-    echo "The official Mono archive contains no eboot.bin." >&2
-    find "$EXTRACTED" -maxdepth 4 -type f | head -100 >&2
+MONO_PRX="$(find "$EXTRACTED" -type f -name libmonosgen-2.0.prx -print -quit)"
+MONO_45="$(find "$EXTRACTED" -type d -path '*/mono/4.5' -print -quit)"
+RIGHT_SPRX="$(find "$EXTRACTED" -type f -path '*/sce_sys/about/right.sprx' -print -quit)"
+
+missing=()
+[[ -n "$EBoot" ]] || missing+=("eboot.bin")
+[[ -n "$MONO_PRX" ]] || missing+=("sce_module/libmonosgen-2.0.prx")
+[[ -n "$MONO_45" ]] || missing+=("mono/4.5")
+[[ -n "$RIGHT_SPRX" ]] || missing+=("sce_sys/about/right.sprx")
+
+if [[ "\${#missing[@]}" -gt 0 ]]; then
+    printf 'The official Mono archive is missing required component(s): %s\n' "\${missing[*]}" >&2
+    echo "Archive paths containing relevant names:" >&2
+    python3 - "$EXTRACTED" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+matches = []
+for path in root.rglob("*"):
+    name = path.name.lower()
+    if name in {"eboot.bin", "libmonosgen-2.0.prx", "right.sprx"} or (path.is_dir() and path.name == "4.5" and path.parent.name == "mono"):
+        matches.append(str(path.relative_to(root)))
+for item in matches[:100]:
+    print(item, file=sys.stderr)
+PY
     exit 1
 fi
 
-SOURCE_ROOT="$(dirname "$EBoot")"
-for required in \
-    "eboot.bin" \
-    "sce_module/libmonosgen-2.0.prx" \
-    "mono/4.5"; do
-    if [[ ! -e "$SOURCE_ROOT/$required" ]]; then
-        echo "The extracted Mono template is missing: $required" >&2
-        echo "Detected EBOOT directory: $SOURCE_ROOT" >&2
-        find "$EXTRACTED" -maxdepth 5 -type f | head -150 >&2
-        exit 1
-    fi
-done
+MONO_MODULE_DIR="$(dirname "$MONO_PRX")"
+MONO_ROOT="$(dirname "$MONO_45")"
+SCE_SYS_ROOT="$(dirname "$(dirname "$RIGHT_SPRX")")"
 
 rm -rf "$DESTINATION"
-mkdir -p "$DESTINATION"
-cp -a "$SOURCE_ROOT/." "$DESTINATION/"
+mkdir -p "$DESTINATION/sce_module" "$DESTINATION/mono" "$DESTINATION/sce_sys"
+cp -f "$EBoot" "$DESTINATION/eboot.bin"
+cp -a "$MONO_MODULE_DIR/." "$DESTINATION/sce_module/"
+cp -a "$MONO_ROOT/." "$DESTINATION/mono/"
+cp -a "$SCE_SYS_ROOT/." "$DESTINATION/sce_sys/"
 
-echo "PS4-OpenOrbis-Mono template ${RELEASE_TAG} is ready."
+for required in \
+    "$DESTINATION/eboot.bin" \
+    "$DESTINATION/sce_module/libmonosgen-2.0.prx" \
+    "$DESTINATION/mono/4.5" \
+    "$DESTINATION/sce_sys/about/right.sprx"; do
+    [[ -e "$required" ]] || {
+        echo "Assembled Mono template is missing: $required" >&2
+        exit 1
+    }
+done
+
+echo "PS4-OpenOrbis-Mono template \${RELEASE_TAG} assembled from the official split archive."
 echo "Template directory: $DESTINATION"
 echo "Archive SHA-256: $(sha256sum "$ARCHIVE" | awk '{print $1}')"
 echo "Template EBOOT: $DESTINATION/eboot.bin"
