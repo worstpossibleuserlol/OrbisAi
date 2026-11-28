@@ -1,0 +1,221 @@
+name: OrbisAI final PS4 package
+
+on:
+  push:
+    branches:
+      - "feature/orbisgl-ui"
+    paths:
+      - "app/**"
+      - "engine/**"
+      - "include/**"
+      - "cmake/**"
+      - "scripts/**"
+      - "package/**"
+      - "tests/**"
+      - "third_party/llama.cpp"
+      - "third_party/OrbisGL"
+      - ".github/workflows/orbisai-final-package.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: orbisai-final-package
+  cancel-in-progress: true
+
+jobs:
+  build-managed:
+    name: Build OrbisGL application
+    runs-on: windows-2022
+    steps:
+      - name: Check out OrbisAI and pinned UI dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Apply pinned ImageSharp .NET 4.5 compatibility patch
+        shell: pwsh
+        run: ./scripts/patch-orbisgl-net45.ps1
+
+      - name: Install .NET Framework 4.5 reference assemblies
+        shell: pwsh
+        run: |
+          nuget install Microsoft.NETFramework.ReferenceAssemblies.net45 -Version 1.0.3 -OutputDirectory .ci/packages -NonInteractive
+          $source = Join-Path $env:GITHUB_WORKSPACE ".ci/packages/Microsoft.NETFramework.ReferenceAssemblies.net45.1.0.3/build/.NETFramework/v4.5"
+          $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+          $target = Join-Path $programFilesX86 "Reference Assemblies/Microsoft/Framework/.NETFramework/v4.5"
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item -Path (Join-Path $source "*") -Destination $target -Recurse -Force
+
+      - name: Restore NuGet packages
+        run: >
+          msbuild app/OrbisAI.UI/OrbisAI.UI.csproj
+          /t:Restore
+          /p:RestorePackagesConfig=true
+          /verbosity:minimal
+
+      - name: Verify Mono entrypoint
+        run: python scripts/verify-mono-entrypoint.py
+
+      - name: Build the PS4-configured managed application
+        run: >
+          msbuild app/OrbisAI.UI/OrbisAI.UI.csproj
+          /t:Rebuild
+          /p:Configuration=Release
+          /p:Platform=AnyCPU
+          /m
+          /verbosity:minimal
+
+      - name: Build managed storage tests
+        run: >
+          msbuild tests/OrbisAI.Storage.Tests.csproj
+          /t:Rebuild
+          /p:Configuration=Release
+          /p:Platform=AnyCPU
+          /m
+          /verbosity:minimal
+
+      - name: Run managed storage tests
+        shell: pwsh
+        run: ./tests/bin/Release/OrbisAI.Storage.Tests.exe
+
+      - name: Upload managed application output
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbisai-managed-output
+          path: app/OrbisAI.UI/bin/Release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  build-native:
+    name: Cross-compile llama.cpp native PRX
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out OrbisAI and pinned llama.cpp
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install LLVM 18 and build tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build python3 curl xz-utils file binutils
+          curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 18
+          clang-18 --version
+          clang++-18 --version
+          ld.lld-18 --version
+
+      - name: Download and verify pinned OpenOrbis SDK
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/orbis-sdk"
+          curl --fail --location --retry 3 \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz \
+            -o "$RUNNER_TEMP/openorbis-toolchain.tar.gz"
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  $RUNNER_TEMP/openorbis-toolchain.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/openorbis-toolchain.tar.gz" -C "$RUNNER_TEMP/orbis-sdk"
+          LINK_SCRIPT="$(find "$RUNNER_TEMP/orbis-sdk" -type f -name link.x -print -quit)"
+          test -n "$LINK_SCRIPT"
+          SDK_ROOT="$(dirname "$LINK_SCRIPT")"
+          chmod +x "$SDK_ROOT/bin/linux/create-fself" || true
+          test -f "$SDK_ROOT/lib/crtlib.o"
+          echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Build native inference PRX
+        shell: bash
+        run: bash scripts/build-orbis-prx.sh
+
+      - name: Upload native inference PRX
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbisai-native-prx
+          path: package/sce_module/liborbisai_native.prx
+          if-no-files-found: error
+          retention-days: 7
+
+  build-package:
+    name: Assemble and validate OrbisAI PKG
+    runs-on: ubuntu-22.04
+    needs:
+      - build-managed
+      - build-native
+    steps:
+      - name: Check out OrbisAI packaging scripts
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Download managed application output
+        uses: actions/download-artifact@v4
+        with:
+          name: orbisai-managed-output
+          path: managed-output
+
+      - name: Download native inference PRX
+        uses: actions/download-artifact@v4
+        with:
+          name: orbisai-native-prx
+          path: package/sce_module
+
+      - name: Install package tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full curl xz-utils file binutils libicu-dev python3 python3-pip
+
+      - name: Generate the supplied-logo PS4 launcher icon
+        shell: bash
+        run: |
+          python3 -m pip install --disable-pip-version-check --break-system-packages Pillow
+          python3 scripts/generate-icon0.py
+
+      - name: Fetch and verify the official PS4-OpenOrbis-Mono template
+        shell: bash
+        run: |
+          bash scripts/fetch-mono-template.sh "$RUNNER_TEMP/orbisai-mono-template"
+          test -s "$RUNNER_TEMP/orbisai-mono-template/eboot.bin"
+          test -s "$RUNNER_TEMP/orbisai-mono-template/sce_module/libmonosgen-2.0.prx"
+          test -d "$RUNNER_TEMP/orbisai-mono-template/mono/4.5"
+
+      - name: Download and verify pinned OpenOrbis packaging tools
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/orbis-sdk"
+          curl --fail --location --retry 3 \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz \
+            -o "$RUNNER_TEMP/openorbis-toolchain.tar.gz"
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  $RUNNER_TEMP/openorbis-toolchain.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/openorbis-toolchain.tar.gz" -C "$RUNNER_TEMP/orbis-sdk"
+          LINK_SCRIPT="$(find "$RUNNER_TEMP/orbis-sdk" -type f -name link.x -print -quit)"
+          test -n "$LINK_SCRIPT"
+          SDK_ROOT="$(dirname "$LINK_SCRIPT")"
+          chmod +x "$SDK_ROOT/bin/linux/PkgTool.Core" "$SDK_ROOT/bin/linux/create-gp4" || true
+          test -x "$SDK_ROOT/bin/linux/PkgTool.Core"
+          test -x "$SDK_ROOT/bin/linux/create-gp4"
+          echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Build the unsigned PS4 package
+        shell: bash
+        run: |
+          export MONO_TEMPLATE_DIR="$RUNNER_TEMP/orbisai-mono-template"
+          export APP_OUTPUT_DIR="$GITHUB_WORKSPACE/managed-output"
+          export NATIVE_PRX_PATH="$GITHUB_WORKSPACE/package/sce_module/liborbisai_native.prx"
+          export PKG_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
+          bash scripts/package-orbisai.sh
+
+      - name: Upload OrbisAI v1.0.0 unsigned PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrbisAI_1.0.0_unsigned_PKG
+          path: dist/OrbisAI_1.0.0.pkg
+          if-no-files-found: error
+          retention-days: 14
