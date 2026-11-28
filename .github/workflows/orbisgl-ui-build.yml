@@ -24,6 +24,10 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
+      - name: Apply pinned ImageSharp .NET 4.5 compatibility patch
+        shell: pwsh
+        run: ./scripts/patch-orbisgl-net45.ps1
+
       - name: Install .NET Framework 4.5 reference assemblies
         shell: pwsh
         run: |
