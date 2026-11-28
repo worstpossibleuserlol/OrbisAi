@@ -1,0 +1,71 @@
+name: OrbisAI host validation
+
+on:
+  push:
+    branches:
+      - main
+      - "engine/**"
+      - "feature/**"
+      - "ci/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project and pinned engine
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Verify exact engine submodule revision
+        run: sh scripts/verify-engine-submodule.sh
+
+      - name: Validate offline model manifest
+        run: python3 tools/validate-model-manifest.py
+
+      - name: Run portable conversation storage tests
+        run: sh scripts/run-storage-tests.sh
+
+      - name: Configure upstream llama.cpp for a conservative host smoke build
+        run: >
+          cmake -S third_party/llama.cpp -B build/llama-host
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_SHARED_LIBS=OFF
+          -DLLAMA_BUILD_COMMON=OFF
+          -DLLAMA_BUILD_TESTS=OFF
+          -DLLAMA_BUILD_TOOLS=OFF
+          -DLLAMA_BUILD_EXAMPLES=OFF
+          -DLLAMA_BUILD_SERVER=OFF
+          -DLLAMA_BUILD_APP=OFF
+          -DLLAMA_BUILD_UI=OFF
+          -DLLAMA_OPENSSL=OFF
+          -DLLAMA_SUBPROCESS=OFF
+          -DGGML_STATIC=ON
+          -DGGML_NATIVE=OFF
+          -DGGML_OPENMP=OFF
+          -DGGML_CPU_REPACK=OFF
+          -DGGML_SSE42=OFF
+          -DGGML_AVX=OFF
+          -DGGML_AVX2=OFF
+          -DGGML_AVX_VNNI=OFF
+          -DGGML_AVX512=OFF
+          -DGGML_BMI2=OFF
+          -DGGML_FMA=OFF
+          -DGGML_F16C=OFF
+          -DGGML_CUDA=OFF
+          -DGGML_VULKAN=OFF
+          -DGGML_METAL=OFF
+          -DGGML_BLAS=OFF
+
+      - name: Build llama.cpp library on the host runner
+        run: cmake --build build/llama-host --target llama --parallel 2
