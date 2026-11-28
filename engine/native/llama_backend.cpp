@@ -258,11 +258,24 @@ int32_t orbisai_engine_generate(
             engine->vocab, formatted_prompt, static_cast<int32_t>(prompt_length),
             nullptr, 0, false, true);
 
+        if (token_count == std::numeric_limits<int32_t>::min()) {
+            set_error(error_buffer, error_capacity, "Prompt token count exceeds the supported range.");
+            return ORBISAI_ENGINE_TOKENIZE_FAILED;
+        }
         if (token_count < 0)
             token_count = -token_count;
         if (token_count <= 0 ||
-            static_cast<uint32_t>(token_count) > engine->options.context_tokens) {
-            set_error(error_buffer, error_capacity, "Prompt does not fit the configured model context.");
+            static_cast<uint32_t>(token_count) >= engine->options.context_tokens) {
+            set_error(error_buffer, error_capacity, "Prompt must leave at least one token slot in the configured context.");
+            return ORBISAI_ENGINE_TOKENIZE_FAILED;
+        }
+
+        const uint32_t context_budget =
+            engine->options.context_tokens - static_cast<uint32_t>(token_count);
+        const uint32_t generation_budget =
+            std::min(engine->options.max_new_tokens, context_budget);
+        if (generation_budget == 0) {
+            set_error(error_buffer, error_capacity, "Configured context has no room for a generated token.");
             return ORBISAI_ENGINE_TOKENIZE_FAILED;
         }
 
@@ -307,7 +320,7 @@ int32_t orbisai_engine_generate(
         }
 
         int32_t result = ORBISAI_ENGINE_OK;
-        for (uint32_t generated = 0; generated < engine->options.max_new_tokens; ++generated) {
+        for (uint32_t generated = 0; generated < generation_budget; ++generated) {
             if (engine->cancelled.load(std::memory_order_relaxed)) {
                 result = ORBISAI_ENGINE_CANCELLED;
                 break;
@@ -346,29 +359,34 @@ int32_t orbisai_engine_generate(
             *output_bytes += static_cast<size_t>(piece_length);
             output_buffer[*output_bytes] = '\0';
 
-            llama_batch_ext_clear(batch);
-            const int32_t batch_index = llama_batch_ext_add_token(batch, 0, token);
-            if (batch_index < 0) {
-                result = ORBISAI_ENGINE_DECODE_FAILED;
-                set_error(error_buffer, error_capacity, "Could not append a generated token to the context.");
-                break;
-            }
+            // The sampled token only needs to be decoded when another sample
+            // will be requested. Skipping the final decode keeps the position
+            // counter inside the configured context window.
+            if (generated + 1U < generation_budget) {
+                llama_batch_ext_clear(batch);
+                const int32_t batch_index = llama_batch_ext_add_token(batch, 0, token);
+                if (batch_index < 0) {
+                    result = ORBISAI_ENGINE_DECODE_FAILED;
+                    set_error(error_buffer, error_capacity, "Could not append a generated token to the context.");
+                    break;
+                }
 
-            const llama_pos position = next_position++;
-            if (!llama_batch_ext_set_pos(batch, batch_index, &position) ||
-                !llama_batch_ext_set_output_logits(batch, batch_index, true)) {
-                result = ORBISAI_ENGINE_DECODE_FAILED;
-                set_error(error_buffer, error_capacity, "Could not configure the next-token evaluation.");
-                break;
-            }
+                const llama_pos position = next_position++;
+                if (!llama_batch_ext_set_pos(batch, batch_index, &position) ||
+                    !llama_batch_ext_set_output_logits(batch, batch_index, true)) {
+                    result = ORBISAI_ENGINE_DECODE_FAILED;
+                    set_error(error_buffer, error_capacity, "Could not configure the next-token evaluation.");
+                    break;
+                }
 
-            const int32_t decode_result = llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, batch);
-            if (decode_result != 0) {
-                result = engine->cancelled.load(std::memory_order_relaxed)
-                    ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_DECODE_FAILED;
-                set_error(error_buffer, error_capacity,
-                    result == ORBISAI_ENGINE_CANCELLED ? "Generation was cancelled." : "Model token evaluation failed.");
-                break;
+                const int32_t decode_result = llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, batch);
+                if (decode_result != 0) {
+                    result = engine->cancelled.load(std::memory_order_relaxed)
+                        ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_DECODE_FAILED;
+                    set_error(error_buffer, error_capacity,
+                        result == ORBISAI_ENGINE_CANCELLED ? "Generation was cancelled." : "Model token evaluation failed.");
+                    break;
+                }
             }
         }
 
