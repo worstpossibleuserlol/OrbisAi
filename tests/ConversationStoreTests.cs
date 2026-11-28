@@ -1,0 +1,120 @@
+using System;
+using System.IO;
+using System.Text;
+using OrbisAI.UI;
+
+namespace OrbisAI.Storage.Tests
+{
+    internal static class ConversationStoreTests
+    {
+        private static int _assertions;
+
+        private static void Assert(bool condition, string message)
+        {
+            _assertions++;
+            if (!condition)
+                throw new InvalidOperationException("Assertion failed: " + message);
+        }
+
+        public static int Main(string[] args)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "orbisai-storage-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(root);
+                ConversationStore store = new ConversationStore(root);
+                StoredConversation conversation = store.Create("Controller and UI test");
+                conversation.Messages.Add(new StoredMessage
+                {
+                    Role = StoredMessageRole.User,
+                    Text = "Hello from the PS4 controller"
+                });
+                conversation.Messages.Add(new StoredMessage
+                {
+                    Role = StoredMessageRole.Assistant,
+                    Text = "Offline response: 日本語 and emoji 🎮"
+                });
+
+                store.Save(conversation);
+
+                string file = Path.Combine(root, conversation.Id.ToString("D20") + ".orba");
+                byte[] bytes = File.ReadAllBytes(file);
+                Assert(bytes.Length > 24, "serialized file should contain a header and messages");
+                Assert(bytes[0] == (byte)'O' && bytes[1] == (byte)'R' &&
+                       bytes[2] == (byte)'B' && bytes[3] == (byte)'A', "ORBA magic");
+                Assert(bytes[4] == 1 && bytes[5] == 0, "little-endian version 1");
+
+                StoredConversation loaded = store.Load(conversation.Id);
+                Assert(loaded != null, "saved conversation should load");
+                Assert(loaded.Id == conversation.Id, "conversation ID round trip");
+                Assert(loaded.Title == conversation.Title, "title round trip");
+                Assert(loaded.Messages.Count == 2, "message count round trip");
+                Assert(loaded.Messages[0].Role == StoredMessageRole.User, "user role round trip");
+                Assert(loaded.Messages[1].Role == StoredMessageRole.Assistant, "assistant role round trip");
+                Assert(loaded.Messages[1].Text == "Offline response: 日本語 and emoji 🎮", "strict UTF-8 round trip");
+
+                IList<StoredConversation> listed;
+                IList<string> warnings;
+                listed = store.List(out warnings);
+                Assert(listed.Count == 1, "history listing should show the saved conversation");
+                Assert(warnings.Count == 0, "valid conversation should not produce a warning");
+
+                store.Rename(conversation.Id, "Renamed conversation");
+                loaded = store.Load(conversation.Id);
+                Assert(loaded.Title == "Renamed conversation", "rename should persist");
+
+                string unicodeTitle = new string('🎮'[0], 0);
+                unicodeTitle = String.Concat(new string[] { "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮",
+                    "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮",
+                    "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮",
+                    "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮" });
+                store.Rename(conversation.Id, unicodeTitle);
+                loaded = store.Load(conversation.Id);
+                Assert(Encoding.UTF8.GetByteCount(loaded.Title) <= 120, "renamed title must respect 120 UTF-8 byte limit");
+                Assert(!char.IsHighSurrogate(loaded.Title[loaded.Title.Length - 1]), "title truncation must not split a surrogate pair");
+
+                StoredConversation tooLarge = store.Create("Too large");
+                tooLarge.Messages.Add(new StoredMessage { Role = StoredMessageRole.User, Text = new string('x', 16385) });
+                bool rejected = false;
+                try { store.Save(tooLarge); }
+                catch (InvalidDataException) { rejected = true; }
+                Assert(rejected, "message larger than 16 KiB should be rejected");
+
+                string corrupt = Path.Combine(root, "corrupt.orba");
+                File.WriteAllBytes(corrupt, new byte[] { 0, 1, 2, 3 });
+                listed = store.List(out warnings);
+                Assert(warnings.Count == 1, "corrupt history entry should be reported without hiding valid entries");
+                Assert(listed.Count == 1, "corrupt history entry should not be loaded");
+
+                string backup = file + ".bak";
+                File.Copy(file, backup, true);
+                File.Delete(file);
+                store = new ConversationStore(root);
+                loaded = store.Load(conversation.Id);
+                Assert(loaded != null, "store startup should recover a backup after interrupted replacement");
+                Assert(!File.Exists(backup), "recovered backup should be consumed");
+
+                Assert(store.Delete(conversation.Id), "delete should remove an existing conversation");
+                Assert(store.Load(conversation.Id) == null, "deleted conversation should no longer load");
+                Assert(!store.Delete(conversation.Id), "deleting a missing conversation should return false");
+
+                Console.WriteLine("ConversationStore tests passed (" + _assertions + " assertions).");
+                return 0;
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine(error);
+                return 1;
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(root))
+                        Directory.Delete(root, true);
+                }
+                catch { }
+            }
+        }
+    }
+}
