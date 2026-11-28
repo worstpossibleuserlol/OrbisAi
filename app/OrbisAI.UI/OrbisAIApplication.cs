@@ -110,6 +110,9 @@ namespace OrbisAI.UI
         private Button _sendButton;
         private Button _historyBackButton;
         private Button _historyOpenButton;
+        private Button _historySearchButton;
+        private Button _historyClearSearchButton;
+        private TextBox _historySearchBox;
         private Button _historyRenameButton;
         private Button _historyDeleteButton;
         private Button _exitConfirmButton;
@@ -314,7 +317,7 @@ namespace OrbisAI.UI
         {
             _navChat.Links = new ControlLink { Up = _navExit, Down = _navHistory, Right = _promptBox };
             _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels,
-                Right = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
+                Right = _historySearchBox };
             _navModels.Links = new ControlLink { Up = _navHistory, Down = _navSettings, Right = _modelPathBox };
             _navSettings.Links = new ControlLink { Up = _navModels, Down = _navAbout, Right = _threadsBox };
             _navAbout.Links = new ControlLink { Up = _navSettings, Down = _navExit };
@@ -322,7 +325,10 @@ namespace OrbisAI.UI
             _historyBackButton.Links = new ControlLink { Left = _navHistory, Up = _navHistory, Down = _navChat };
             _promptBox.Links = new ControlLink { Left = _navChat, Right = _sendButton, Up = _navChat, Down = _sendButton };
             _sendButton.Links = new ControlLink { Left = _promptBox, Right = _navHistory, Up = _promptBox, Down = _promptBox };
-            _historyOpenButton.Links = new ControlLink { Up = _historyButtons.Count > 0 ? _historyButtons[0] : _navHistory, Right = _historyRenameButton };
+            _historySearchBox.Links = new ControlLink { Left = _navHistory, Right = _historySearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
+            _historySearchButton.Links = new ControlLink { Left = _historySearchBox, Right = _historyClearSearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
+            _historyClearSearchButton.Links = new ControlLink { Left = _historySearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
+            _historyOpenButton.Links = new ControlLink { Up = _historyButtons.Count > 0 ? _historyButtons[0] : _historySearchBox, Right = _historyRenameButton };
             _historyRenameButton.Links = new ControlLink { Left = _historyOpenButton, Right = _historyDeleteButton };
             _historyDeleteButton.Links = new ControlLink { Left = _historyRenameButton, Right = _historyBackButton };
             _historyBackButton.Links = new ControlLink { Left = _historyDeleteButton, Up = _navHistory };
@@ -380,8 +386,24 @@ namespace OrbisAI.UI
 
             Panel card = AddPanel(_historyPage, 28, 140, 1436, 480, SurfaceRaised, 1.7f);
             AddText(card, "LOCAL CONVERSATIONS", 24, 18, 17, Accent);
-            _historySummary = AddText(card, "Checking PS4 Savedata...", 24, 48, 20, TextPrimary);
-            _historyEntries = AddPanel(card, 18, 88, 1400, 370, Canvas, 1.4f);
+            _historySummary = AddText(card, "Checking PS4 Savedata...", 24, 48, 18, TextPrimary);
+            _historySearchBox = new TextBox(850, 20);
+            _historySearchBox.Position = new Vector2(24, 82);
+            _historySearchBox.BackgroundColor = Canvas;
+            _historySearchBox.ForegroundColor = TextPrimary;
+            _historySearchBox.PrimaryBackgroundColor = AccentBlue;
+            _historySearchBox.PrimaryForegroundColor = TextPrimary;
+            card.AddChild(_historySearchBox);
+            _historySearchButton = AddButton(card, "Search", 900, 78, 210, 58, true,
+                delegate { RefreshHistory(); });
+            _historyClearSearchButton = AddButton(card, "Clear", 1124, 78, 210, 58, false,
+                delegate
+                {
+                    _historySearchBox.Text = string.Empty;
+                    RefreshHistory();
+                    _historySearchBox.Focus();
+                });
+            _historyEntries = AddPanel(card, 18, 148, 1400, 310, Canvas, 1.4f);
             _historyEntries.AllowScroll = true;
             _historyEntries.ScrollBarWidth = 10;
 
@@ -856,12 +878,40 @@ namespace OrbisAI.UI
             try
             {
                 IList<string> warnings;
-                IList<StoredConversation> conversations = _conversationStore.List(out warnings);
-                _historySummary.Text = conversations.Count + " saved conversation(s)  •  " +
-                    (_storageError == null ? "PS4 SAVEDATA READY" : _storageError);
+                IList<StoredConversation> allConversations = _conversationStore.List(out warnings);
+                List<StoredConversation> conversations = new List<StoredConversation>();
+                string query = (_historySearchBox == null ? string.Empty : _historySearchBox.Text ?? string.Empty).Trim();
+
+                foreach (StoredConversation candidate in allConversations)
+                {
+                    bool matches = query.Length == 0 ||
+                        (candidate.Title ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    if (!matches)
+                    {
+                        foreach (StoredMessage message in candidate.Messages)
+                        {
+                            if ((message.Text ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                matches = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (matches)
+                        conversations.Add(candidate);
+                }
+
+                _historySummary.Text = query.Length == 0
+                    ? allConversations.Count + " saved conversation(s)  •  PS4 SAVEDATA"
+                    : conversations.Count + " match(es) from " + allConversations.Count + " saved conversation(s)";
 
                 if (conversations.Count == 0)
-                    AddText(_historyEntries, "No saved conversations yet. Start a new chat to create one.",
+                    AddText(_historyEntries,
+                        query.Length == 0
+                            ? "No saved conversations yet. Start a new chat to create one."
+                            : "No conversations match this search. Try another phrase or clear the search.",
                         26, 30, 22, TextMuted);
 
                 int visible = Math.Min(100, conversations.Count);
@@ -886,7 +936,7 @@ namespace OrbisAI.UI
                 if (_historyButtons.Count > 0)
                     _historyButtons[0].Links = new ControlLink
                     {
-                        Up = _navHistory,
+                        Up = _historySearchBox,
                         Down = _historyButtons.Count > 1 ? _historyButtons[1] : _historyOpenButton,
                         Right = _historyOpenButton
                     };
@@ -901,11 +951,28 @@ namespace OrbisAI.UI
                 }
 
                 _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels,
-                    Right = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
+                    Right = _historySearchBox };
+                _historySearchBox.Links = new ControlLink
+                {
+                    Left = _navHistory,
+                    Right = _historySearchButton,
+                    Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton
+                };
+                _historySearchButton.Links = new ControlLink
+                {
+                    Left = _historySearchBox,
+                    Right = _historyClearSearchButton,
+                    Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton
+                };
+                _historyClearSearchButton.Links = new ControlLink
+                {
+                    Left = _historySearchButton,
+                    Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton
+                };
 
                 _historyOpenButton.Links = new ControlLink
                 {
-                    Up = _historyButtons.Count > 0 ? _historyButtons[_historyButtons.Count - 1] : _navHistory,
+                    Up = _historyButtons.Count > 0 ? _historyButtons[_historyButtons.Count - 1] : _historySearchBox,
                     Right = _historyRenameButton
                 };
             }
