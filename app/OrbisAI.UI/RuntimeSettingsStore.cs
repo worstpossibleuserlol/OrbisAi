@@ -1,0 +1,221 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Text;
+
+namespace OrbisAI.UI
+{
+    internal sealed class RuntimeInferenceSettings
+    {
+        public int Threads;
+        public uint ContextTokens;
+        public uint MaxNewTokens;
+        public float Temperature;
+        public float TopP;
+
+        public static RuntimeInferenceSettings Defaults()
+        {
+            return new RuntimeInferenceSettings
+            {
+                Threads = 4,
+                ContextTokens = 512,
+                MaxNewTokens = 192,
+                Temperature = 0.7f,
+                TopP = 0.9f
+            };
+        }
+
+        public RuntimeInferenceSettings Copy()
+        {
+            return new RuntimeInferenceSettings
+            {
+                Threads = Threads,
+                ContextTokens = ContextTokens,
+                MaxNewTokens = MaxNewTokens,
+                Temperature = Temperature,
+                TopP = TopP
+            };
+        }
+
+        public bool Validate(out string error)
+        {
+            if (Threads < 1 || Threads > 16)
+                error = "CPU threads must be between 1 and 16.";
+            else if (ContextTokens < 128 || ContextTokens > 4096)
+                error = "Context length must be between 128 and 4096 tokens.";
+            else if (MaxNewTokens < 1 || MaxNewTokens > 1024 || MaxNewTokens >= ContextTokens)
+                error = "Output tokens must be 1–1024 and smaller than the context length.";
+            else if (float.IsNaN(Temperature) || float.IsInfinity(Temperature) ||
+                     Temperature < 0.0f || Temperature > 2.0f)
+                error = "Temperature must be between 0 and 2.";
+            else if (float.IsNaN(TopP) || float.IsInfinity(TopP) ||
+                     TopP <= 0.0f || TopP > 1.0f)
+                error = "Top-p must be greater than 0 and no more than 1.";
+            else
+            {
+                error = null;
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    // Small versioned settings file stored beside the PS4 conversation files.
+    // It deliberately avoids a JSON runtime dependency on the legacy Mono target.
+    internal sealed class RuntimeSettingsStore
+    {
+        private const string Header = "ORBSCFG1";
+        private const int MaximumFileBytes = 4096;
+
+        private readonly string _path;
+        private readonly string _temporaryPath;
+        private readonly string _backupPath;
+
+        public RuntimeSettingsStore(string directory)
+        {
+            if (string.IsNullOrEmpty(directory))
+                throw new ArgumentException("A settings directory is required.", "directory");
+
+            Directory.CreateDirectory(directory);
+            _path = Path.Combine(directory, "runtime.cfg");
+            _temporaryPath = _path + ".tmp";
+            _backupPath = _path + ".bak";
+            RecoverInterruptedWrite();
+        }
+
+        public RuntimeInferenceSettings Load()
+        {
+            if (!File.Exists(_path))
+                return RuntimeInferenceSettings.Defaults();
+
+            FileInfo info = new FileInfo(_path);
+            if (info.Length <= 0 || info.Length > MaximumFileBytes)
+                throw new InvalidDataException("Runtime settings file has an invalid size.");
+
+            string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
+            if (lines.Length != 6 || lines[0] != Header)
+                throw new InvalidDataException("Runtime settings file has an invalid header or field count.");
+
+            RuntimeInferenceSettings result = new RuntimeInferenceSettings();
+            int threads;
+            uint contextTokens;
+            uint maxNewTokens;
+            float temperature;
+            float topP;
+
+            if (!TryReadInt(lines[1], "threads", out threads) ||
+                !TryReadUInt(lines[2], "context_tokens", out contextTokens) ||
+                !TryReadUInt(lines[3], "max_new_tokens", out maxNewTokens) ||
+                !TryReadFloat(lines[4], "temperature", out temperature) ||
+                !TryReadFloat(lines[5], "top_p", out topP))
+                throw new InvalidDataException("Runtime settings contain a missing or invalid value.");
+
+            result.Threads = threads;
+            result.ContextTokens = contextTokens;
+            result.MaxNewTokens = maxNewTokens;
+            result.Temperature = temperature;
+            result.TopP = topP;
+
+            string validationError;
+            if (!result.Validate(out validationError))
+                throw new InvalidDataException(validationError);
+
+            return result;
+        }
+
+        public void Save(RuntimeInferenceSettings settings)
+        {
+            if (settings == null)
+                throw new ArgumentNullException("settings");
+
+            string validationError;
+            if (!settings.Validate(out validationError))
+                throw new InvalidDataException(validationError);
+
+            string content = string.Join("\n", new[]
+            {
+                Header,
+                "threads=" + settings.Threads.ToString(CultureInfo.InvariantCulture),
+                "context_tokens=" + settings.ContextTokens.ToString(CultureInfo.InvariantCulture),
+                "max_new_tokens=" + settings.MaxNewTokens.ToString(CultureInfo.InvariantCulture),
+                "temperature=" + settings.Temperature.ToString("R", CultureInfo.InvariantCulture),
+                "top_p=" + settings.TopP.ToString("R", CultureInfo.InvariantCulture)
+            }) + "\n";
+
+            byte[] bytes = new UTF8Encoding(false).GetBytes(content);
+            if (bytes.Length > MaximumFileBytes)
+                throw new InvalidDataException("Runtime settings exceed the maximum file size.");
+
+            using (FileStream stream = new FileStream(_temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(true);
+            }
+
+            if (File.Exists(_backupPath))
+                File.Delete(_backupPath);
+
+            if (File.Exists(_path))
+            {
+                File.Move(_path, _backupPath);
+                try
+                {
+                    File.Move(_temporaryPath, _path);
+                    File.Delete(_backupPath);
+                }
+                catch
+                {
+                    if (!File.Exists(_path) && File.Exists(_backupPath))
+                        File.Move(_backupPath, _path);
+                    throw;
+                }
+            }
+            else
+            {
+                File.Move(_temporaryPath, _path);
+            }
+        }
+
+        private void RecoverInterruptedWrite()
+        {
+            if (File.Exists(_backupPath))
+            {
+                if (File.Exists(_path))
+                    File.Delete(_backupPath);
+                else
+                    File.Move(_backupPath, _path);
+            }
+
+            if (File.Exists(_temporaryPath))
+                File.Delete(_temporaryPath);
+        }
+
+        private static bool TryReadInt(string line, string key, out int value)
+        {
+            value = 0;
+            string prefix = key + "=";
+            return line.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(line.Substring(prefix.Length), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out value);
+        }
+
+        private static bool TryReadUInt(string line, string key, out uint value)
+        {
+            value = 0;
+            string prefix = key + "=";
+            return line.StartsWith(prefix, StringComparison.Ordinal) &&
+                uint.TryParse(line.Substring(prefix.Length), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out value);
+        }
+
+        private static bool TryReadFloat(string line, string key, out float value)
+        {
+            value = 0.0f;
+            string prefix = key + "=";
+            return line.StartsWith(prefix, StringComparison.Ordinal) &&
+                float.TryParse(line.Substring(prefix.Length), NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out value);
+        }
+    }
+}
