@@ -91,6 +91,9 @@ PKG="${STAGE}/${CONTENT_ID}.pkg"
     fail "expected ${PKG}"
 }
 
+# Validate the completed PKG before copying it to the release output folder.
+"${PKG_TOOL}" pkg_validate "${PKG}"
+
 mkdir -p "${OUTPUT}"
 cp -f "${PKG}" "${OUTPUT}/OrbisAI_1.0.0.pkg"
 file "${OUTPUT}/OrbisAI_1.0.0.pkg"
