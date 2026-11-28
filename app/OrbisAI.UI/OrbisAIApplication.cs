@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Numerics;
 using System.Reflection;
@@ -24,6 +25,7 @@ namespace OrbisAI.UI
     internal interface ILocalInferenceBackend
     {
         bool IsReady { get; }
+        bool LoadModel(string modelPath, out string error);
         bool TryGenerate(string prompt, out string response, out string error);
         void Cancel();
     }
@@ -31,6 +33,12 @@ namespace OrbisAI.UI
     internal sealed class UnavailableInferenceBackend : ILocalInferenceBackend
     {
         public bool IsReady { get { return false; } }
+
+        public bool LoadModel(string modelPath, out string error)
+        {
+            error = "The native local inference module is unavailable in this build.";
+            return false;
+        }
 
         public bool TryGenerate(string prompt, out string response, out string error)
         {
@@ -50,7 +58,15 @@ namespace OrbisAI.UI
         private const int MaxPromptCharacters = 4096;
 
         private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
-        private readonly ILocalInferenceBackend _inference = new UnavailableInferenceBackend();
+        private readonly ConcurrentQueue<Action> _uiActions = new ConcurrentQueue<Action>();
+        private ILocalInferenceBackend _inference;
+        private Thread _inferenceThread;
+        private bool _inferenceBusy;
+        private int _operationId;
+        private string _inferenceInitializationError;
+        private TextBox _modelPathBox;
+        private Button _modelLoadButton;
+        private Label _modelRuntimeStatus;
         private ConversationStore _conversationStore;
         private StoredConversation _currentConversation;
         private ulong _selectedHistoryId;
@@ -123,6 +139,7 @@ namespace OrbisAI.UI
             });
 
             InitializeLocalStorage();
+            InitializeInferenceBackend();
             BuildInterface();
             OpenMostRecentOrStart();
         }
@@ -135,6 +152,19 @@ namespace OrbisAI.UI
             }
             finally
             {
+                CancelActiveOperation(true);
+                if (_inferenceThread != null)
+                    _inferenceThread.Join();
+
+                IDisposable inferenceLifetime = _inference as IDisposable;
+                if (inferenceLifetime != null)
+                {
+                    try { inferenceLifetime.Dispose(); }
+                    catch (Exception error)
+                    {
+                        Debugger.Log(0, "OrbisAI", "Inference shutdown failed: " + error + Environment.NewLine);
+                    }
+                }
 #if ORBIS
                 if (_ps4Storage != null)
                 {
@@ -149,6 +179,43 @@ namespace OrbisAI.UI
                 base.Dispose();
                 _shutdown.Dispose();
             }
+        }
+
+        public override void Draw(long tick)
+        {
+            Action action;
+            int processed = 0;
+            while (processed < 64 && _uiActions.TryDequeue(out action))
+            {
+                try { action(); }
+                catch (Exception error)
+                {
+                    Debugger.Log(0, "OrbisAI", "UI completion callback failed: " + error + Environment.NewLine);
+                }
+                processed++;
+            }
+
+            base.Draw(tick);
+        }
+
+        private void InitializeInferenceBackend()
+        {
+#if ORBIS
+            try
+            {
+                _inference = new NativeInferenceBackend();
+                _inferenceInitializationError = null;
+            }
+            catch (Exception error)
+            {
+                _inference = new UnavailableInferenceBackend();
+                _inferenceInitializationError = "Native module unavailable: " + error.Message;
+                Debugger.Log(0, "OrbisAI", _inferenceInitializationError + Environment.NewLine);
+            }
+#else
+            _inference = new UnavailableInferenceBackend();
+            _inferenceInitializationError = "Native inference requires a PS4 ORBIS build.";
+#endif
         }
 
         private void InitializeLocalStorage()
@@ -225,7 +292,7 @@ namespace OrbisAI.UI
         {
             _navChat.Links = new ControlLink { Up = _navExit, Down = _navHistory, Right = _promptBox };
             _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels, Right = _historyBackButton };
-            _navModels.Links = new ControlLink { Up = _navHistory, Down = _navSettings };
+            _navModels.Links = new ControlLink { Up = _navHistory, Down = _navSettings, Right = _modelPathBox };
             _navSettings.Links = new ControlLink { Up = _navModels, Down = _navAbout };
             _navAbout.Links = new ControlLink { Up = _navSettings, Down = _navExit };
             _navExit.Links = new ControlLink { Up = _navAbout, Down = _navChat };
@@ -307,20 +374,37 @@ namespace OrbisAI.UI
         {
             _modelsPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
             AddText(_modelsPage, "Model Center", 34, 28, 36, TextPrimary);
-            AddText(_modelsPage, "Local model information", 36, 80, 19, TextMuted);
+            AddText(_modelsPage, "Install a model separately, then load it from local storage", 36, 80, 19, TextMuted);
 
-            Panel model = AddPanel(_modelsPage, 28, 140, 1436, 330, SurfaceRaised, 1.7f);
-            AddText(model, "DEFAULT MODEL CANDIDATE", 28, 25, 16, Accent);
-            AddText(model, "SmolLM2 135M Instruct", 28, 70, 32, TextPrimary);
-            AddText(model, "GGUF  •  Q4_K_M  •  APPROX. 105 MB  •  APACHE-2.0", 30, 124, 18, TextMuted);
-            AddText(model, "Status: weights are not bundled and no model is loaded.", 30, 180, 21, TextPrimary);
-            AddText(model, "The manifest is metadata only. Model compatibility and performance on PS4 remain unverified.",
-                30, 232, 18, TextMuted);
+            Panel model = AddPanel(_modelsPage, 28, 140, 1436, 390, SurfaceRaised, 1.7f);
+            AddText(model, "SUPPORTED STARTING MODEL", 28, 22, 16, Accent);
+            AddText(model, "SmolLM2 135M Instruct", 28, 62, 32, TextPrimary);
+            AddText(model, "GGUF  •  Q4_K_M  •  APPROX. 105 MB  •  APACHE-2.0", 30, 112, 18, TextMuted);
+            AddText(model, "The model weights are not bundled. Copy the GGUF to the PS4 before loading it.",
+                30, 158, 19, TextPrimary);
 
-            Panel runtime = AddPanel(_modelsPage, 28, 500, 1436, 170, Canvas, 1.5f);
-            AddText(runtime, "RUNTIME STATUS", 26, 22, 16, Accent);
-            AddText(runtime, "Local CPU inference backend: not connected to this UI build.", 26, 67, 22, TextPrimary);
-            AddText(runtime, "No model download or network fallback is performed by this screen.", 26, 112, 17, TextMuted);
+            _modelPathBox = new TextBox(1050, 23);
+            _modelPathBox.Position = new Vector2(30, 220);
+            _modelPathBox.BackgroundColor = Canvas;
+            _modelPathBox.ForegroundColor = TextPrimary;
+            _modelPathBox.PrimaryBackgroundColor = AccentBlue;
+            _modelPathBox.PrimaryForegroundColor = TextPrimary;
+            _modelPathBox.Text = "/data/OrbisAI/models/SmolLM2-135M-Instruct-Q4_K_M.gguf";
+            model.AddChild(_modelPathBox);
+
+            _modelLoadButton = AddButton(model, "Load Model", 1110, 210, 280, 66, true,
+                delegate { BeginModelLoad(); });
+            _modelPathBox.Links = new ControlLink { Left = _navModels, Right = _modelLoadButton, Down = _modelLoadButton };
+            _modelLoadButton.Links = new ControlLink { Left = _modelPathBox, Down = _navSettings };
+
+            Panel runtime = AddPanel(_modelsPage, 28, 560, 1436, 160, Canvas, 1.5f);
+            AddText(runtime, "RUNTIME STATUS", 26, 18, 16, Accent);
+            _modelRuntimeStatus = AddText(runtime, _inferenceInitializationError ??
+                (_inference != null && _inference.IsReady ? "MODEL READY" : "NATIVE ENGINE READY  •  NO MODEL LOADED"),
+                26, 58, 22, TextPrimary);
+            AddText(runtime, "Loading and generation run off the render thread. No model download or network fallback exists.",
+                26, 104, 17, TextMuted);
+            UpdateRuntimeStatus();
         }
 
         private void BuildSettingsPage()
@@ -520,6 +604,8 @@ namespace OrbisAI.UI
 
             if (page == UiPage.History && _historySummary != null)
                 RefreshHistory();
+            if (page == UiPage.Models)
+                UpdateRuntimeStatus();
         }
 
         private void CreateNewConversation()
@@ -527,6 +613,7 @@ namespace OrbisAI.UI
             if (_chatTranscript == null)
                 return;
 
+            CancelActiveOperation(true);
             ClearTranscript();
             _currentConversation = _conversationStore != null
                 ? _conversationStore.Create("New conversation")
@@ -794,6 +881,14 @@ namespace OrbisAI.UI
 
         private void SubmitPrompt(object sender, EventArgs args)
         {
+            if (_inferenceBusy)
+            {
+                CancelActiveOperation(false);
+                _runtimeStatus.Text = "STOPPING LOCAL INFERENCE...";
+                _sendButton.Text = "Stopping";
+                return;
+            }
+
             string prompt = (_promptBox.Text ?? string.Empty).Trim();
             if (prompt.Length == 0)
                 return;
@@ -805,20 +900,132 @@ namespace OrbisAI.UI
                 return;
             }
 
+            if (_inference == null || !_inference.IsReady)
+            {
+                AddMessageBubble(MessageKind.System, _inferenceInitializationError ??
+                    "No local model is loaded. Open Model Center to load a GGUF file.");
+                return;
+            }
+
             AddMessageBubble(MessageKind.User, prompt);
             _promptBox.Text = string.Empty;
+            _runtimeStatus.Text = "GENERATING LOCALLY...";
+            _sendButton.Text = "Stop";
+            _inferenceBusy = true;
+            int operation = Interlocked.Increment(ref _operationId);
 
-            string response;
-            string error;
-            if (_inference.IsReady && _inference.TryGenerate(prompt, out response, out error))
+            _inferenceThread = new Thread(delegate()
             {
-                AddMessageBubble(MessageKind.Assistant, response);
+                string response;
+                string error;
+                bool succeeded = _inference.TryGenerate(prompt, out response, out error);
+                _uiActions.Enqueue(delegate
+                {
+                    _inferenceBusy = false;
+                    _inferenceThread = null;
+                    _sendButton.Text = "Send";
+
+                    if (operation != _operationId)
+                    {
+                        UpdateRuntimeStatus();
+                        return;
+                    }
+
+                    if (succeeded)
+                    {
+                        AddMessageBubble(MessageKind.Assistant, response);
+                        _runtimeStatus.Text = "LOCAL GENERATION COMPLETE";
+                    }
+                    else
+                    {
+                        AddMessageBubble(MessageKind.System, error ??
+                            "Local generation failed. No network request was made.");
+                        _runtimeStatus.Text = error != null && error.IndexOf("cancel", StringComparison.OrdinalIgnoreCase) >= 0
+                            ? "GENERATION STOPPED" : "LOCAL INFERENCE ERROR";
+                    }
+                });
+            });
+            _inferenceThread.IsBackground = true;
+            _inferenceThread.Name = "OrbisAI local generation";
+            _inferenceThread.Start();
+        }
+
+        private void BeginModelLoad()
+        {
+            if (_inferenceBusy)
+            {
+                _modelRuntimeStatus.Text = "Another local operation is still running.";
+                return;
+            }
+
+            if (_inference == null)
+            {
+                _modelRuntimeStatus.Text = _inferenceInitializationError ?? "Native engine is unavailable.";
+                return;
+            }
+
+            string modelPath = (_modelPathBox.Text ?? string.Empty).Trim();
+            _modelLoadButton.Text = "Loading...";
+            _modelRuntimeStatus.Text = "LOADING GGUF FROM LOCAL STORAGE...";
+            _inferenceBusy = true;
+            int operation = Interlocked.Increment(ref _operationId);
+
+            _inferenceThread = new Thread(delegate()
+            {
+                string error;
+                bool loaded = _inference.LoadModel(modelPath, out error);
+                _uiActions.Enqueue(delegate
+                {
+                    _inferenceBusy = false;
+                    _inferenceThread = null;
+                    _modelLoadButton.Text = "Load Model";
+
+                    if (operation != _operationId)
+                    {
+                        UpdateRuntimeStatus();
+                        return;
+                    }
+
+                    _modelRuntimeStatus.Text = loaded
+                        ? "MODEL READY  •  CPU INFERENCE"
+                        : "MODEL LOAD FAILED  •  " + (error ?? "Unknown error");
+                    _runtimeStatus.Text = loaded ? "MODEL READY  •  OFFLINE" : "MODEL LOAD FAILED";
+                    _sendButton.Text = "Send";
+                });
+            });
+            _inferenceThread.IsBackground = true;
+            _inferenceThread.Name = "OrbisAI model loader";
+            _inferenceThread.Start();
+        }
+
+        private void CancelActiveOperation(bool invalidate)
+        {
+            if (invalidate)
+                Interlocked.Increment(ref _operationId);
+
+            if (_inferenceBusy && _inference != null)
+                _inference.Cancel();
+        }
+
+        private void UpdateRuntimeStatus()
+        {
+            if (_modelRuntimeStatus == null)
+                return;
+
+            if (_inferenceBusy)
+                return;
+
+            if (_inference != null && _inference.IsReady)
+            {
+                _modelRuntimeStatus.Text = "MODEL READY  •  CPU INFERENCE";
+            }
+            else if (!string.IsNullOrEmpty(_inferenceInitializationError))
+            {
+                _modelRuntimeStatus.Text = _inferenceInitializationError;
             }
             else
             {
-                AddMessageBubble(MessageKind.System, error ??
-                    "The native inference engine is not connected. No network request was made.");
-                _runtimeStatus.Text = "ENGINE NOT CONNECTED  •  PROMPT NOT SENT TO A MODEL";
+                _modelRuntimeStatus.Text = "NATIVE ENGINE READY  •  NO MODEL LOADED";
             }
         }
 
@@ -980,8 +1187,16 @@ namespace OrbisAI.UI
             }
             else if (args.Button.HasFlag(OrbisPadButton.Square))
             {
-                _inference.Cancel();
-                _runtimeStatus.Text = "NO ACTIVE GENERATION  •  ENGINE NOT CONNECTED";
+                if (_inferenceBusy)
+                {
+                    CancelActiveOperation(false);
+                    _runtimeStatus.Text = "STOPPING LOCAL INFERENCE...";
+                    _sendButton.Text = "Stopping";
+                }
+                else
+                {
+                    _runtimeStatus.Text = "NO ACTIVE GENERATION";
+                }
             }
         }
     }
