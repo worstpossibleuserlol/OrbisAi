@@ -1,0 +1,405 @@
+#include "orbisai/native_inference.h"
+
+#include "llama.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+#include <exception>
+#include <limits>
+#include <mutex>
+#include <new>
+#include <string>
+#include <vector>
+
+struct OrbisAiEngine {
+    std::mutex mutex;
+    std::atomic<bool> cancelled{false};
+    llama_model * model = nullptr;
+    llama_context * context = nullptr;
+    const llama_vocab * vocab = nullptr;
+    OrbisAiEngineOptions options = {};
+};
+
+namespace {
+
+std::once_flag g_backend_once;
+
+void set_error(char * destination, size_t capacity, const char * message) {
+    if (destination == nullptr || capacity == 0) {
+        return;
+    }
+
+    const char * text = message == nullptr ? "Unknown native inference error." : message;
+    const size_t length = std::min(capacity - 1, std::strlen(text));
+    std::memcpy(destination, text, length);
+    destination[length] = '\0';
+}
+
+bool should_abort(void * user_data) {
+    const OrbisAiEngine * engine = static_cast<const OrbisAiEngine *>(user_data);
+    return engine == nullptr || engine->cancelled.load(std::memory_order_relaxed);
+}
+
+void release_model(OrbisAiEngine * engine) {
+    if (engine->context != nullptr) {
+        llama_free(engine->context);
+        engine->context = nullptr;
+    }
+
+    if (engine->model != nullptr) {
+        llama_model_free(engine->model);
+        engine->model = nullptr;
+    }
+
+    engine->vocab = nullptr;
+}
+
+bool valid_options(const OrbisAiEngineOptions & options) {
+    return options.threads >= 1 && options.threads <= 16 &&
+           options.context_tokens >= 128 && options.context_tokens <= 4096 &&
+           options.max_new_tokens >= 1 && options.max_new_tokens <= 1024 &&
+           options.top_k >= 1 && options.top_k <= 1000 &&
+           options.top_p > 0.0f && options.top_p <= 1.0f &&
+           options.temperature >= 0.0f && options.temperature <= 2.0f;
+}
+
+int32_t process_tokens(
+    OrbisAiEngine * engine,
+    llama_batch_ext * batch,
+    const std::vector<llama_token> & tokens,
+    llama_pos & next_position) {
+
+    const size_t batch_limit = std::max<size_t>(1, llama_n_batch(engine->context));
+
+    for (size_t offset = 0; offset < tokens.size(); offset += batch_limit) {
+        if (engine->cancelled.load(std::memory_order_relaxed)) {
+            return ORBISAI_ENGINE_CANCELLED;
+        }
+
+        llama_batch_ext_clear(batch);
+        const size_t count = std::min(batch_limit, tokens.size() - offset);
+
+        for (size_t index = 0; index < count; ++index) {
+            const int32_t batch_index = llama_batch_ext_add_token(batch, 0, tokens[offset + index]);
+            if (batch_index < 0) {
+                return ORBISAI_ENGINE_DECODE_FAILED;
+            }
+
+            const llama_pos position = next_position++;
+            if (!llama_batch_ext_set_pos(batch, batch_index, &position)) {
+                return ORBISAI_ENGINE_DECODE_FAILED;
+            }
+
+            const bool is_last_prompt_token = offset + index + 1 == tokens.size();
+            if (!llama_batch_ext_set_output_logits(batch, batch_index, is_last_prompt_token)) {
+                return ORBISAI_ENGINE_DECODE_FAILED;
+            }
+        }
+
+        const int32_t result = llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, batch);
+        if (result != 0) {
+            return engine->cancelled.load(std::memory_order_relaxed)
+                ? ORBISAI_ENGINE_CANCELLED
+                : ORBISAI_ENGINE_DECODE_FAILED;
+        }
+    }
+
+    return ORBISAI_ENGINE_OK;
+}
+
+} // namespace
+
+extern "C" {
+
+OrbisAiEngineOptions orbisai_engine_default_options(void) {
+    OrbisAiEngineOptions options = {};
+    options.threads = 4;
+    options.context_tokens = 512;
+    options.max_new_tokens = 192;
+    options.top_k = 40;
+    options.top_p = 0.9f;
+    options.temperature = 0.7f;
+    options.random_seed = 0x4F524249U;
+    return options;
+}
+
+OrbisAiEngine * orbisai_engine_create(void) {
+    return new (std::nothrow) OrbisAiEngine();
+}
+
+void orbisai_engine_destroy(OrbisAiEngine * engine) {
+    if (engine == nullptr) {
+        return;
+    }
+
+    engine->cancelled.store(true, std::memory_order_relaxed);
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    release_model(engine);
+    delete engine;
+}
+
+int32_t orbisai_engine_load_model(
+    OrbisAiEngine * engine,
+    const char * model_path,
+    const OrbisAiEngineOptions * options,
+    char * error_buffer,
+    size_t error_capacity) {
+
+    if (engine == nullptr || model_path == nullptr || model_path[0] == '\0') {
+        set_error(error_buffer, error_capacity, "A model path and engine handle are required.");
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+    }
+
+    const OrbisAiEngineOptions selected = options == nullptr
+        ? orbisai_engine_default_options() : *options;
+    if (!valid_options(selected)) {
+        set_error(error_buffer, error_capacity, "Runtime options are outside their supported limits.");
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+    }
+
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    engine->cancelled.store(false, std::memory_order_relaxed);
+    release_model(engine);
+
+    try {
+        std::call_once(g_backend_once, [] { llama_backend_init(); });
+
+        llama_model_params model_params = llama_model_default_params();
+        model_params.n_gpu_layers = 0;
+
+        engine->model = llama_model_load_from_file(model_path, model_params);
+        if (engine->model == nullptr) {
+            set_error(error_buffer, error_capacity, "llama.cpp could not load this GGUF model file.");
+            return ORBISAI_ENGINE_MODEL_LOAD_FAILED;
+        }
+
+        llama_context_params context_params = llama_context_default_params();
+        context_params.n_ctx = selected.context_tokens;
+        context_params.n_batch = std::min<uint32_t>(selected.context_tokens, 128);
+        context_params.n_ubatch = context_params.n_batch;
+        context_params.n_seq_max = 1;
+        context_params.n_threads = selected.threads;
+        context_params.n_threads_batch = selected.threads;
+        context_params.abort_callback = &should_abort;
+        context_params.abort_callback_data = engine;
+
+        engine->context = llama_init_from_model(engine->model, context_params);
+        if (engine->context == nullptr) {
+            release_model(engine);
+            set_error(error_buffer, error_capacity, "llama.cpp could not create the inference context.");
+            return ORBISAI_ENGINE_MODEL_LOAD_FAILED;
+        }
+
+        engine->vocab = llama_model_get_vocab(engine->model);
+        engine->options = selected;
+        if (engine->vocab == nullptr) {
+            release_model(engine);
+            set_error(error_buffer, error_capacity, "The loaded model does not expose a tokenizer vocabulary.");
+            return ORBISAI_ENGINE_MODEL_LOAD_FAILED;
+        }
+
+        if (error_buffer != nullptr && error_capacity > 0)
+            error_buffer[0] = '\0';
+        return ORBISAI_ENGINE_OK;
+    }
+    catch (const std::exception & error) {
+        release_model(engine);
+        set_error(error_buffer, error_capacity, error.what());
+        return ORBISAI_ENGINE_INTERNAL_ERROR;
+    }
+    catch (...) {
+        release_model(engine);
+        set_error(error_buffer, error_capacity, "Unexpected error while loading the local model.");
+        return ORBISAI_ENGINE_INTERNAL_ERROR;
+    }
+}
+
+int32_t orbisai_engine_generate(
+    OrbisAiEngine * engine,
+    const char * formatted_prompt,
+    char * output_buffer,
+    size_t output_capacity,
+    size_t * output_bytes,
+    char * error_buffer,
+    size_t error_capacity) {
+
+    if (output_bytes != nullptr)
+        *output_bytes = 0;
+    if (output_buffer != nullptr && output_capacity > 0)
+        output_buffer[0] = '\0';
+
+    if (engine == nullptr || formatted_prompt == nullptr ||
+        output_buffer == nullptr || output_capacity == 0 || output_bytes == nullptr) {
+        set_error(error_buffer, error_capacity, "The engine, prompt, output buffer, and length pointer are required.");
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+    }
+
+    const size_t prompt_length = std::strlen(formatted_prompt);
+    if (prompt_length == 0 || prompt_length > 128 * 1024 ||
+        prompt_length > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+        set_error(error_buffer, error_capacity, "Prompt is empty or exceeds the 128 KiB input limit.");
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+    }
+
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    if (engine->model == nullptr || engine->context == nullptr || engine->vocab == nullptr) {
+        set_error(error_buffer, error_capacity, "No local model is loaded.");
+        return ORBISAI_ENGINE_NOT_READY;
+    }
+
+    engine->cancelled.store(false, std::memory_order_relaxed);
+
+    try {
+        llama_memory_clear(llama_get_memory(engine->context), true);
+
+        int32_t token_count = llama_tokenize(
+            engine->vocab, formatted_prompt, static_cast<int32_t>(prompt_length),
+            nullptr, 0, false, true);
+
+        if (token_count < 0)
+            token_count = -token_count;
+        if (token_count <= 0 ||
+            static_cast<uint32_t>(token_count) > engine->options.context_tokens) {
+            set_error(error_buffer, error_capacity, "Prompt does not fit the configured model context.");
+            return ORBISAI_ENGINE_TOKENIZE_FAILED;
+        }
+
+        std::vector<llama_token> prompt_tokens(static_cast<size_t>(token_count));
+        const int32_t actual_count = llama_tokenize(
+            engine->vocab, formatted_prompt, static_cast<int32_t>(prompt_length),
+            prompt_tokens.data(), token_count, false, true);
+        if (actual_count <= 0 || actual_count != token_count) {
+            set_error(error_buffer, error_capacity, "The model tokenizer could not encode the prompt.");
+            return ORBISAI_ENGINE_TOKENIZE_FAILED;
+        }
+
+        llama_batch_ext * batch = llama_batch_ext_init(engine->context);
+        if (batch == nullptr) {
+            set_error(error_buffer, error_capacity, "Could not allocate a llama.cpp token batch.");
+            return ORBISAI_ENGINE_INTERNAL_ERROR;
+        }
+
+        llama_pos next_position = 0;
+        int32_t status = process_tokens(engine, batch, prompt_tokens, next_position);
+        if (status != ORBISAI_ENGINE_OK) {
+            llama_batch_ext_free(batch);
+            set_error(error_buffer, error_capacity,
+                status == ORBISAI_ENGINE_CANCELLED ? "Generation was cancelled." : "Prompt evaluation failed.");
+            return status;
+        }
+
+        llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        if (sampler == nullptr) {
+            llama_batch_ext_free(batch);
+            set_error(error_buffer, error_capacity, "Could not create the local sampling chain.");
+            return ORBISAI_ENGINE_INTERNAL_ERROR;
+        }
+
+        if (engine->options.temperature <= 0.001f) {
+            llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+        } else {
+            llama_sampler_chain_add(sampler, llama_sampler_init_top_k(engine->options.top_k));
+            llama_sampler_chain_add(sampler, llama_sampler_init_top_p(engine->options.top_p, 1));
+            llama_sampler_chain_add(sampler, llama_sampler_init_temp(engine->options.temperature));
+            llama_sampler_chain_add(sampler, llama_sampler_init_dist(engine->options.random_seed));
+        }
+
+        int32_t result = ORBISAI_ENGINE_OK;
+        for (uint32_t generated = 0; generated < engine->options.max_new_tokens; ++generated) {
+            if (engine->cancelled.load(std::memory_order_relaxed)) {
+                result = ORBISAI_ENGINE_CANCELLED;
+                break;
+            }
+
+            const llama_token token = llama_sampler_sample(sampler, engine->context, -1);
+            if (llama_vocab_is_eog(engine->vocab, token))
+                break;
+
+            char piece_buffer[256];
+            int32_t piece_length = llama_token_to_piece(
+                engine->vocab, token, piece_buffer, static_cast<int32_t>(sizeof(piece_buffer)), 0, false);
+
+            std::vector<char> expanded_piece;
+            if (piece_length < 0) {
+                expanded_piece.resize(static_cast<size_t>(-piece_length));
+                piece_length = llama_token_to_piece(
+                    engine->vocab, token, expanded_piece.data(),
+                    static_cast<int32_t>(expanded_piece.size()), 0, false);
+            }
+
+            if (piece_length < 0) {
+                result = ORBISAI_ENGINE_DECODE_FAILED;
+                set_error(error_buffer, error_capacity, "A generated token could not be converted to text.");
+                break;
+            }
+
+            const char * piece = expanded_piece.empty() ? piece_buffer : expanded_piece.data();
+            if (static_cast<size_t>(piece_length) > output_capacity - 1 - *output_bytes) {
+                result = ORBISAI_ENGINE_OUTPUT_TOO_SMALL;
+                set_error(error_buffer, error_capacity, "Output buffer is too small for the generated response.");
+                break;
+            }
+
+            std::memcpy(output_buffer + *output_bytes, piece, static_cast<size_t>(piece_length));
+            *output_bytes += static_cast<size_t>(piece_length);
+            output_buffer[*output_bytes] = '\0';
+
+            llama_batch_ext_clear(batch);
+            const int32_t batch_index = llama_batch_ext_add_token(batch, 0, token);
+            if (batch_index < 0) {
+                result = ORBISAI_ENGINE_DECODE_FAILED;
+                set_error(error_buffer, error_capacity, "Could not append a generated token to the context.");
+                break;
+            }
+
+            const llama_pos position = next_position++;
+            if (!llama_batch_ext_set_pos(batch, batch_index, &position) ||
+                !llama_batch_ext_set_output_logits(batch, batch_index, true)) {
+                result = ORBISAI_ENGINE_DECODE_FAILED;
+                set_error(error_buffer, error_capacity, "Could not configure the next-token evaluation.");
+                break;
+            }
+
+            const int32_t decode_result = llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, batch);
+            if (decode_result != 0) {
+                result = engine->cancelled.load(std::memory_order_relaxed)
+                    ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_DECODE_FAILED;
+                set_error(error_buffer, error_capacity,
+                    result == ORBISAI_ENGINE_CANCELLED ? "Generation was cancelled." : "Model token evaluation failed.");
+                break;
+            }
+        }
+
+        llama_sampler_free(sampler);
+        llama_batch_ext_free(batch);
+
+        if (result == ORBISAI_ENGINE_OK && error_buffer != nullptr && error_capacity > 0)
+            error_buffer[0] = '\0';
+        return result;
+    }
+    catch (const std::exception & error) {
+        set_error(error_buffer, error_capacity, error.what());
+        return ORBISAI_ENGINE_INTERNAL_ERROR;
+    }
+    catch (...) {
+        set_error(error_buffer, error_capacity, "Unexpected error during local inference.");
+        return ORBISAI_ENGINE_INTERNAL_ERROR;
+    }
+}
+
+void orbisai_engine_cancel(OrbisAiEngine * engine) {
+    if (engine != nullptr)
+        engine->cancelled.store(true, std::memory_order_relaxed);
+}
+
+int32_t orbisai_engine_is_ready(const OrbisAiEngine * engine) {
+    if (engine == nullptr)
+        return 0;
+
+    std::lock_guard<std::mutex> lock(const_cast<OrbisAiEngine *>(engine)->mutex);
+    return engine->model != nullptr && engine->context != nullptr && engine->vocab != nullptr ? 1 : 0;
+}
+
+} // extern "C"
