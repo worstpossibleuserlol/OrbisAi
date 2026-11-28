@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using OrbisAI.UI;
@@ -63,11 +64,9 @@ namespace OrbisAI.Storage.Tests
                 loaded = store.Load(conversation.Id);
                 Assert(loaded.Title == "Renamed conversation", "rename should persist");
 
-                string unicodeTitle = new string('🎮'[0], 0);
-                unicodeTitle = String.Concat(new string[] { "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮",
-                    "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮",
-                    "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮",
-                    "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮", "🎮" });
+                string unicodeTitle = string.Empty;
+                for (int i = 0; i < 40; i++)
+                    unicodeTitle += "🎮";
                 store.Rename(conversation.Id, unicodeTitle);
                 loaded = store.Load(conversation.Id);
                 Assert(Encoding.UTF8.GetByteCount(loaded.Title) <= 120, "renamed title must respect 120 UTF-8 byte limit");
