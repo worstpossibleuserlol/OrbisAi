@@ -1,0 +1,16 @@
+{
+  "mode": "offline-local",
+  "model_id": "smollm2-135m-instruct-q4-k-m",
+  "context_tokens": 512,
+  "max_new_tokens": 192,
+  "threads": 4,
+  "gpu_layers": 0,
+  "temperature": 0.7,
+  "top_p": 0.9,
+  "top_k": 40,
+  "repeat_penalty": 1.1,
+  "load_model_on_launch": false,
+  "allow_network": false,
+  "auto_download_models": false,
+  "notes": "Initial conservative defaults only; tune using PS4 measurements."
+}

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "default_model": "smollm2-135m-instruct-q4-k-m",
+  "models": [
+    {
+      "id": "smollm2-135m-instruct-q4-k-m",
+      "name": "SmolLM2 135M Instruct",
+      "architecture": "llama",
+      "format": "gguf",
+      "filename": "SmolLM2-135M-Instruct-Q4_K_M.gguf",
+      "install_path": "data/models/SmolLM2-135M-Instruct-Q4_K_M.gguf",
+      "source_repository": "tensorblock/SmolLM2-135M-Instruct-GGUF",
+      "model_card": "https://huggingface.co/tensorblock/SmolLM2-135M-Instruct-GGUF",
+      "parameter_count": 135000000,
+      "quantization": "Q4_K_M",
+      "approximate_size_mb": 105,
+      "license": "Apache-2.0",
+      "prompt_format": "chatml",
+      "network_required_at_runtime": false,
+      "included_in_repository": false,
+      "status": "candidate-not-yet-benchmarked-on-ps4"
+    }
+  ]
+}
