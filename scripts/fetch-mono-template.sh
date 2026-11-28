@@ -10,8 +10,8 @@ readonly ASSET_ID="89999536"
 readonly ASSET_NAME="DotNet.Homebrew.Template.7z"
 readonly EXPECTED_SIZE="26213781"
 
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
-DESTINATION="\${1:-\${MONO_TEMPLATE_DIR:-\${ROOT}/build/mono-template}}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DESTINATION="${1:-${MONO_TEMPLATE_DIR:-${ROOT}/build/mono-template}}"
 DESTINATION="$(mkdir -p "$(dirname "$DESTINATION")" && cd "$(dirname "$DESTINATION")" && pwd)/$(basename "$DESTINATION")"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM
@@ -23,7 +23,7 @@ for command_name in curl python3 7z stat find; do
     }
 done
 
-echo "Checking official PS4-OpenOrbis-Mono release \${RELEASE_TAG}..."
+echo "Checking official PS4-OpenOrbis-Mono release ${RELEASE_TAG}..."
 curl --fail --silent --show-error --location --retry 3 \
     "$RELEASE_API" -o "$WORK/release.json"
 
@@ -57,7 +57,7 @@ curl --fail --location --retry 3 --output "$ARCHIVE" "$DOWNLOAD_URL"
 
 ACTUAL_SIZE="$(stat -c '%s' "$ARCHIVE")"
 if [[ "$ACTUAL_SIZE" != "$EXPECTED_SIZE" ]]; then
-    echo "Mono template size mismatch: expected \${EXPECTED_SIZE}, received \${ACTUAL_SIZE}." >&2
+    echo "Mono template size mismatch: expected ${EXPECTED_SIZE}, received ${ACTUAL_SIZE}." >&2
     exit 1
 fi
 
@@ -66,7 +66,7 @@ echo "Testing the downloaded 7z archive..."
 
 EXTRACTED="$WORK/extracted"
 mkdir -p "$EXTRACTED"
-7z x -y "-o\${EXTRACTED}" "$ARCHIVE" >/dev/null
+7z x -y "-o${EXTRACTED}" "$ARCHIVE" >/dev/null
 
 EBoot="$(find "$EXTRACTED" -type f -name eboot.bin -print -quit)"
 if [[ -z "$EBoot" ]]; then
@@ -92,7 +92,7 @@ rm -rf "$DESTINATION"
 mkdir -p "$DESTINATION"
 cp -a "$SOURCE_ROOT/." "$DESTINATION/"
 
-echo "PS4-OpenOrbis-Mono template \${RELEASE_TAG} is ready."
+echo "PS4-OpenOrbis-Mono template ${RELEASE_TAG} is ready."
 echo "Template directory: $DESTINATION"
 echo "Archive SHA-256: $(sha256sum "$ARCHIVE" | awk '{print $1}')"
 echo "Template EBOOT: $DESTINATION/eboot.bin"
