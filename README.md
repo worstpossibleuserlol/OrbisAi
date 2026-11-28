@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/orbisai-logo.jpg" alt="OrbisAI logo" width="320" />
+</p>
+
 # OrbisAI
 
 OrbisAI is a strictly offline AI assistant designed for jailbroken PlayStation 4 consoles. It is intended to run a compact local language model directly on the console: no network connection, API key, or account login is required at runtime.
