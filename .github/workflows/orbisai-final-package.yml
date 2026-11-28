@@ -92,6 +92,10 @@ jobs:
           mkdir -p "$OUTPUT"
           cp -a app/OrbisAI.UI/bin/Release/. "$OUTPUT/"
 
+          # Start the artifact commit from a clean checkout.
+          git reset --hard HEAD
+          git clean -fd
+
           # Keep generated output isolated from workflow source files. A new
           # orphan branch avoids requiring the separate workflows permission.
           git switch --orphan orbisai-managed-artifacts
@@ -153,6 +157,11 @@ jobs:
           OUTPUT="$RUNNER_TEMP/orbisai-native-prx"
           mkdir -p "$OUTPUT"
           cp package/sce_module/liborbisai_native.prx "$OUTPUT/liborbisai_native.prx"
+
+          # The PRX is tracked in the source tree and the build modifies it.
+          # Restore the checkout only after the fresh binary is safe in RUNNER_TEMP.
+          git reset --hard HEAD
+          git clean -fd
 
           # Keep the source workflows out of the generated-output commit.
           git switch --orphan orbisai-native-artifacts
@@ -282,7 +291,7 @@ jobs:
           export PKG_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
           bash scripts/package-orbisai.sh
 
-      - name: Publish OrbisAI v1.0.0 PKG to an isolated private artifact branch
+      - name: Publish OrbisAI v1.0.0 PKG to the public artifact branch
         shell: bash
         run: |
           PKG="$GITHUB_WORKSPACE/dist/OrbisAI_1.0.0.pkg"
@@ -297,6 +306,11 @@ jobs:
 
           OUTPUT="$RUNNER_TEMP/OrbisAI_1.0.0.pkg"
           cp "$PKG" "$OUTPUT"
+
+          # Packaging generates tracked icon/staging changes. Reset only after
+          # the finished package has been copied to RUNNER_TEMP.
+          git reset --hard HEAD
+          git clean -fd
           git switch --orphan orbisai-pkg-artifacts
           git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
           mkdir -p .ci-artifacts/package
@@ -304,6 +318,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f .ci-artifacts/package/OrbisAI_1.0.0.pkg
-          git commit -m "build: publish private OrbisAI v1.0.0 PKG [skip ci]"
+          git commit -m "build: publish public OrbisAI v1.0.0 PKG [skip ci]"
           git push --force origin HEAD:refs/heads/orbisai-pkg-artifacts
-          echo "Private package branch updated: orbisai-pkg-artifacts"
+          echo "Public package artifact branch updated: orbisai-pkg-artifacts"

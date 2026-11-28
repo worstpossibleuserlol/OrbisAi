@@ -7,7 +7,7 @@ The automatic release path is `.github/workflows/orbisai-final-package.yml`. It 
 1. Builds the managed OrbisGL application and runs its conversation/settings tests.
 2. Cross-compiles the pinned llama.cpp/ggml source into `liborbisai_native.prx`.
 3. Fetches the verified managed and native outputs, assembles the official PS4-OpenOrbis-Mono 2.0 template, generates the launcher icon, and creates the unsigned v1.0.0 PKG.
-4. Publishes the generated PKG to the private `orbisai-package-output` branch if it fits GitHub's regular Git file-size limit.
+4. Publishes the generated PKG to the public `orbisai-pkg-artifacts` branch if it fits GitHub's regular Git file-size limit. Because the repository is public, this artifact branch is public too.
 
 `host-validation.yml` separately runs the portable conversation codec/controller tests and builds the host-native inference bridge when engine or portable-test sources change.
 
