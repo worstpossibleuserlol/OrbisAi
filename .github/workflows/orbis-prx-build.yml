@@ -87,7 +87,21 @@ jobs:
           git add package/sce_module/liborbisai_native.prx
           if git diff --cached --quiet; then
             echo "The generated native PRX is already current."
-          else
-            git commit -m "build(prx): add OpenOrbis native inference module [skip ci]"
-            git push origin "HEAD:$GITHUB_REF_NAME"
+            exit 0
           fi
+
+          git commit -m "build(prx): add OpenOrbis native inference module [skip ci]"
+
+          for attempt in 1 2 3 4 5; do
+            echo "Push attempt $attempt/5"
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
+            if git push origin "HEAD:$GITHUB_REF_NAME"; then
+              echo "Native PRX committed successfully."
+              exit 0
+            fi
+            sleep 3
+          done
+
+          echo "Could not push the native PRX after five fetch/rebase retries." >&2
+          exit 1
