@@ -1044,8 +1044,16 @@ namespace OrbisAI.UI
                 return;
             }
 
+            string promptError;
+            string formattedPrompt = BuildConversationPrompt(prompt, out promptError);
+            if (formattedPrompt == null)
+            {
+                AddMessageBubble(MessageKind.System, promptError);
+                _runtimeStatus.Text = "PROMPT EXCEEDS CONFIGURED CONTEXT";
+                return;
+            }
+
             AddMessageBubble(MessageKind.User, prompt);
-            string formattedPrompt = BuildConversationPrompt();
             _promptBox.Text = string.Empty;
             _runtimeStatus.Text = "GENERATING LOCALLY...";
             _sendButton.Text = "Stop";
@@ -1088,12 +1096,20 @@ namespace OrbisAI.UI
             _inferenceThread.Start();
         }
 
-        private string BuildConversationPrompt()
+        private string BuildConversationPrompt(string currentPrompt, out string error)
         {
-            const int maximumContextCharactersPerToken = 3;
+            const int approximateCharactersPerToken = 3;
             const int systemReserveCharacters = 192;
-            int characterBudget = (int)_runtimeSettings.ContextTokens * maximumContextCharactersPerToken;
-            int historyBudget = Math.Max(0, characterBudget - systemReserveCharacters);
+            error = null;
+
+            int characterBudget = (int)_runtimeSettings.ContextTokens * approximateCharactersPerToken;
+            int availableForHistory = characterBudget - systemReserveCharacters -
+                (currentPrompt == null ? 0 : currentPrompt.Length);
+            if (availableForHistory < 0)
+            {
+                error = "This prompt is too long for the configured context. Shorten it or increase Context Tokens in Settings.";
+                return null;
+            }
 
             List<string> history = new List<string>();
             int usedCharacters = 0;
@@ -1107,10 +1123,12 @@ namespace OrbisAI.UI
                         continue;
 
                     string text = message.Text ?? string.Empty;
-                    int remaining = historyBudget - usedCharacters;
+                    int remaining = availableForHistory - usedCharacters;
                     if (remaining <= 0)
                         break;
 
+                    // Older context may be trimmed from its beginning to keep the
+                    // newest turns. The current prompt is never silently shortened.
                     if (text.Length > remaining)
                         text = text.Substring(text.Length - remaining);
 
@@ -1130,7 +1148,9 @@ namespace OrbisAI.UI
             foreach (string turn in history)
                 result.Append(turn);
 
-            result.Append("<|im_start|>assistant\n");
+            result.Append("<|im_start|>user\n");
+            result.Append(currentPrompt ?? string.Empty);
+            result.Append("\n<|im_end|>\n<|im_start|>assistant\n");
             return result.ToString();
         }
 
