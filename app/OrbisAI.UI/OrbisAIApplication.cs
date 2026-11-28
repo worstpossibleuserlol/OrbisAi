@@ -51,6 +51,14 @@ namespace OrbisAI.UI
 
         private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
         private readonly ILocalInferenceBackend _inference = new UnavailableInferenceBackend();
+        private ConversationStore _conversationStore;
+        private StoredConversation _currentConversation;
+        private ulong _selectedHistoryId;
+        private string _storageError;
+#if ORBIS
+        private Ps4ConversationStorage _ps4Storage;
+#endif
+        private readonly List<Button> _historyButtons = new List<Button>();
 
         private Panel _root;
         private Panel _sidebar;
@@ -60,7 +68,10 @@ namespace OrbisAI.UI
         private Panel _settingsPage;
         private Panel _aboutPage;
         private Panel _chatTranscript;
+        private Panel _historyEntries;
         private Panel _exitOverlay;
+        private Panel _renameOverlay;
+        private Panel _deleteOverlay;
 
         private Button _navChat;
         private Button _navHistory;
@@ -70,10 +81,18 @@ namespace OrbisAI.UI
         private Button _navExit;
         private Button _sendButton;
         private Button _historyBackButton;
+        private Button _historyOpenButton;
+        private Button _historyRenameButton;
+        private Button _historyDeleteButton;
         private Button _exitConfirmButton;
         private Button _exitCancelButton;
+        private Button _renameSaveButton;
+        private Button _renameCancelButton;
+        private Button _deleteConfirmButton;
+        private Button _deleteCancelButton;
 
         private TextBox _promptBox;
+        private TextBox _renameBox;
         private Label _chatTitle;
         private Label _runtimeStatus;
         private Label _historySummary;
@@ -103,12 +122,52 @@ namespace OrbisAI.UI
                 Mouse = VirtualMouse.Disabled
             });
 
+            InitializeLocalStorage();
             BuildInterface();
+            OpenMostRecentOrStart();
         }
 
         public void RunApplication()
         {
-            Run(_shutdown.Token);
+            try
+            {
+                Run(_shutdown.Token);
+            }
+            finally
+            {
+#if ORBIS
+                if (_ps4Storage != null)
+                {
+                    try { _ps4Storage.Dispose(); }
+                    catch (Exception error)
+                    {
+                        Debugger.Log(0, "OrbisAI", "Savedata unmount failed: " + error + Environment.NewLine);
+                    }
+                    _ps4Storage = null;
+                }
+#endif
+                base.Dispose();
+                _shutdown.Dispose();
+            }
+        }
+
+        private void InitializeLocalStorage()
+        {
+#if ORBIS
+            try
+            {
+                _ps4Storage = new Ps4ConversationStorage();
+                _conversationStore = _ps4Storage.Conversations;
+                _storageError = null;
+            }
+            catch (Exception error)
+            {
+                _storageError = "PS4 Savedata unavailable: " + error.Message;
+                Debugger.Log(0, "OrbisAI", _storageError + Environment.NewLine);
+            }
+#else
+            _storageError = "Persistent PS4 storage requires an ORBIS build.";
+#endif
         }
 
         private void BuildInterface()
@@ -125,6 +184,8 @@ namespace OrbisAI.UI
             BuildSettingsPage();
             BuildAboutPage();
             BuildExitOverlay();
+            BuildRenameOverlay();
+            BuildDeleteOverlay();
             BuildNavigationLinks();
 
             _root.OnButtonPressed += HandleGlobalControllerButton;
@@ -171,6 +232,10 @@ namespace OrbisAI.UI
             _historyBackButton.Links = new ControlLink { Left = _navHistory, Up = _navHistory, Down = _navChat };
             _promptBox.Links = new ControlLink { Left = _navChat, Right = _sendButton, Up = _navChat, Down = _sendButton };
             _sendButton.Links = new ControlLink { Left = _promptBox, Right = _navHistory, Up = _promptBox, Down = _promptBox };
+            _historyOpenButton.Links = new ControlLink { Up = _historyButtons.Count > 0 ? _historyButtons[0] : _navHistory, Right = _historyRenameButton };
+            _historyRenameButton.Links = new ControlLink { Left = _historyOpenButton, Right = _historyDeleteButton };
+            _historyDeleteButton.Links = new ControlLink { Left = _historyRenameButton, Right = _historyBackButton };
+            _historyBackButton.Links = new ControlLink { Left = _historyDeleteButton, Up = _navHistory };
         }
 
         private void BuildChatPage()
@@ -216,19 +281,24 @@ namespace OrbisAI.UI
         {
             _historyPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
             AddText(_historyPage, "Chat History", 34, 28, 36, TextPrimary);
-            AddText(_historyPage, "Your conversations belong on your console.", 36, 80, 19, TextMuted);
+            AddText(_historyPage, "Saved conversations on this console", 36, 80, 19, TextMuted);
 
-            Panel card = AddPanel(_historyPage, 28, 140, 1436, 250, SurfaceRaised, 1.7f);
-            AddText(card, "LOCAL CONVERSATION STORAGE", 28, 25, 17, Accent);
-            _historySummary = AddText(card, "No saved conversations are available in this UI build.", 28, 75, 24, TextPrimary);
-            AddText(card,
-                "The portable C++ conversation codec exists in the foundation branch, but the OrbisGL app does not yet have a PS4 storage adapter.",
-                28, 132, 18, TextMuted);
+            Panel card = AddPanel(_historyPage, 28, 140, 1436, 480, SurfaceRaised, 1.7f);
+            AddText(card, "LOCAL CONVERSATIONS", 24, 18, 17, Accent);
+            _historySummary = AddText(card, "Checking PS4 Savedata...", 24, 48, 20, TextPrimary);
+            _historyEntries = AddPanel(card, 18, 88, 1400, 370, Canvas, 1.4f);
 
-            _historyBackButton = AddButton(_historyPage, "Return to Chat", 30, 435, 260, 72, true,
+            _historyOpenButton = AddButton(_historyPage, "Open", 28, 650, 190, 70, true,
+                delegate { OpenSelectedConversation(); });
+            _historyRenameButton = AddButton(_historyPage, "Rename", 230, 650, 190, 70, false,
+                delegate { ShowRenameConversation(); });
+            _historyDeleteButton = AddButton(_historyPage, "Delete", 432, 650, 190, 70, false,
+                delegate { ShowDeleteConfirmation(); });
+            _historyBackButton = AddButton(_historyPage, "Return to Chat", 634, 650, 260, 70, false,
                 delegate { ShowPage(UiPage.Chat); });
-            AddText(_historyPage, "Current session message count is shown above. It is lost when the application closes.",
-                32, 545, 18, TextMuted);
+
+            AddText(_historyPage, "Select a conversation, then choose Open, Rename, or Delete.",
+                32, 758, 17, TextMuted);
         }
 
         private void BuildModelsPage()
@@ -293,15 +363,55 @@ namespace OrbisAI.UI
             _exitOverlay.Visible = false;
 
             AddText(_exitOverlay, "Exit OrbisAI?", 36, 32, 32, TextPrimary);
-            AddText(_exitOverlay, "The current chat is not saved by this UI build.", 38, 92, 19, TextMuted);
+            AddText(_exitOverlay, "Your current conversation is autosaved when storage is available.", 38, 92, 19, TextMuted);
 
             _exitConfirmButton = AddButton(_exitOverlay, "Exit Application", 38, 205, 315, 76, true,
-                delegate { _shutdown.Cancel(); });
+                delegate { SaveCurrentConversation(); _shutdown.Cancel(); });
             _exitCancelButton = AddButton(_exitOverlay, "Stay Here", 390, 205, 315, 76, false,
                 delegate { HideExitConfirmation(); });
 
             _exitConfirmButton.Links = new ControlLink { Right = _exitCancelButton, Down = _exitCancelButton };
             _exitCancelButton.Links = new ControlLink { Left = _exitConfirmButton, Up = _exitConfirmButton };
+        }
+
+        private void BuildRenameOverlay()
+        {
+            _renameOverlay = AddPanel(_root, 500, 315, 920, 450, SurfaceRaised, 2.0f);
+            _renameOverlay.Visible = false;
+            AddText(_renameOverlay, "Rename conversation", 34, 28, 30, TextPrimary);
+            AddText(_renameOverlay, "Press Cross on the text field to open the PS4 on-screen keyboard.", 36, 86, 18, TextMuted);
+
+            _renameBox = new TextBox(830, 32);
+            _renameBox.Position = new Vector2(36, 150);
+            _renameBox.BackgroundColor = Canvas;
+            _renameBox.ForegroundColor = TextPrimary;
+            _renameBox.PrimaryBackgroundColor = AccentBlue;
+            _renameBox.PrimaryForegroundColor = TextPrimary;
+            _renameOverlay.AddChild(_renameBox);
+
+            _renameSaveButton = AddButton(_renameOverlay, "Save Name", 36, 285, 350, 78, true,
+                delegate { CommitConversationRename(); });
+            _renameCancelButton = AddButton(_renameOverlay, "Cancel", 420, 285, 350, 78, false,
+                delegate { HideRenameOverlay(); });
+            _renameBox.Links = new ControlLink { Down = _renameSaveButton, Right = _renameSaveButton };
+            _renameSaveButton.Links = new ControlLink { Right = _renameCancelButton, Up = _renameBox };
+            _renameCancelButton.Links = new ControlLink { Left = _renameSaveButton, Up = _renameBox };
+        }
+
+        private void BuildDeleteOverlay()
+        {
+            _deleteOverlay = AddPanel(_root, 500, 335, 920, 410, SurfaceRaised, 2.0f);
+            _deleteOverlay.Visible = false;
+            AddText(_deleteOverlay, "Delete conversation?", 34, 30, 30, TextPrimary);
+            AddText(_deleteOverlay, "This permanently removes the selected local conversation from PS4 Savedata.",
+                36, 98, 19, TextMuted);
+
+            _deleteConfirmButton = AddButton(_deleteOverlay, "Delete Permanently", 36, 250, 390, 78, true,
+                delegate { DeleteSelectedConversation(); });
+            _deleteCancelButton = AddButton(_deleteOverlay, "Cancel", 460, 250, 350, 78, false,
+                delegate { HideDeleteConfirmation(); });
+            _deleteConfirmButton.Links = new ControlLink { Right = _deleteCancelButton, Down = _deleteCancelButton };
+            _deleteCancelButton.Links = new ControlLink { Left = _deleteConfirmButton, Up = _deleteConfirmButton };
         }
 
         private void AddInfoCard(Panel parent, string title, string detail, int x, int y, int width, int height)
@@ -407,8 +517,7 @@ namespace OrbisAI.UI
             _navAbout.Primary = page == UiPage.About;
 
             if (page == UiPage.History && _historySummary != null)
-                _historySummary.Text = "Current session: " + _messageCount +
-                    " message(s). Persistent history is not connected.";
+                RefreshHistory();
         }
 
         private void CreateNewConversation()
@@ -416,10 +525,10 @@ namespace OrbisAI.UI
             if (_chatTranscript == null)
                 return;
 
-            _chatTranscript.RemoveChildren(true);
-            _chatTranscript.ScrollY = 0;
-            _messageY = 18;
-            _messageCount = 0;
+            ClearTranscript();
+            _currentConversation = _conversationStore != null
+                ? _conversationStore.Create("New conversation")
+                : null;
             _promptBox.Text = string.Empty;
             _chatTitle.Text = "New conversation";
             _runtimeStatus.Text = "ENGINE NOT CONNECTED";
@@ -427,6 +536,257 @@ namespace OrbisAI.UI
                 "New conversation started. The local engine adapter is still awaiting integration.");
             ShowPage(UiPage.Chat);
             _promptBox.Focus();
+        }
+
+        private void ClearTranscript()
+        {
+            _chatTranscript.RemoveChildren(true);
+            _chatTranscript.ScrollY = 0;
+            _messageY = 18;
+            _messageCount = 0;
+        }
+
+        private void OpenMostRecentOrStart()
+        {
+            if (_conversationStore == null)
+                return;
+
+            try
+            {
+                IList<string> warnings;
+                IList<StoredConversation> conversations = _conversationStore.List(out warnings);
+                if (conversations.Count > 0)
+                {
+                    OpenConversation(conversations[0].Id);
+                }
+                else
+                {
+                    _currentConversation = _conversationStore.Create("New conversation");
+                    ClearTranscript();
+                    _chatTitle.Text = _currentConversation.Title;
+                    AddMessageBubble(MessageKind.Assistant,
+                        "Welcome to OrbisAI. Your conversations are saved locally on this PS4.");
+                    AddMessageBubble(MessageKind.System,
+                        "The local model runtime is not connected yet. No prompt is sent to a server.");
+                }
+
+                if (warnings.Count > 0)
+                    _storageError = warnings.Count + " saved conversation file(s) could not be read.";
+                RefreshHistory();
+            }
+            catch (Exception error)
+            {
+                _storageError = "Conversation storage error: " + error.Message;
+                AddMessageBubble(MessageKind.System, _storageError);
+            }
+        }
+
+        private void OpenConversation(ulong id)
+        {
+            if (_conversationStore == null)
+                return;
+
+            StoredConversation conversation = _conversationStore.Load(id);
+            if (conversation == null)
+            {
+                _storageError = "The selected conversation no longer exists.";
+                RefreshHistory();
+                return;
+            }
+
+            _currentConversation = conversation;
+            ClearTranscript();
+            _chatTitle.Text = conversation.Title;
+            _promptBox.Text = string.Empty;
+            _runtimeStatus.Text = "ENGINE NOT CONNECTED";
+
+            foreach (StoredMessage message in conversation.Messages)
+            {
+                MessageKind kind = message.Role == StoredMessageRole.User
+                    ? MessageKind.User
+                    : message.Role == StoredMessageRole.System ? MessageKind.System : MessageKind.Assistant;
+                RenderMessageBubble(kind, message.Text);
+            }
+
+            ShowPage(UiPage.Chat);
+        }
+
+        private void RefreshHistory()
+        {
+            if (_historyEntries == null || _historySummary == null)
+                return;
+
+            _historyEntries.RemoveChildren(true);
+            _historyButtons.Clear();
+            _selectedHistoryId = 0;
+
+            if (_conversationStore == null)
+            {
+                _historySummary.Text = _storageError ?? "PS4 Savedata is unavailable in this build.";
+                AddText(_historyEntries, "Conversation history cannot be accessed.", 26, 28, 22, TextMuted);
+                return;
+            }
+
+            try
+            {
+                IList<string> warnings;
+                IList<StoredConversation> conversations = _conversationStore.List(out warnings);
+                _historySummary.Text = conversations.Count + " saved conversation(s)  •  " +
+                    (_storageError == null ? "PS4 SAVEDATA READY" : _storageError);
+
+                if (conversations.Count == 0)
+                    AddText(_historyEntries, "No saved conversations yet. Start a new chat to create one.",
+                        26, 30, 22, TextMuted);
+
+                int visible = Math.Min(7, conversations.Count);
+                for (int i = 0; i < visible; i++)
+                {
+                    StoredConversation item = conversations[i];
+                    string label = item.Title + "   ·   " + item.Messages.Count + " messages";
+                    Button entry = AddButton(_historyEntries, label, 18, 14 + i * 49, 1360, 42,
+                        false, delegate
+                        {
+                            _selectedHistoryId = item.Id;
+                            for (int j = 0; j < _historyButtons.Count; j++)
+                                _historyButtons[j].Primary = _historyButtons[j] == entry;
+                            _historySummary.Text = item.Title + "  •  " + item.Messages.Count + " message(s)";
+                        });
+                    _historyButtons.Add(entry);
+                }
+
+                if (warnings.Count > 0)
+                    _historySummary.Text += "  •  " + warnings.Count + " unreadable file(s)";
+                if (_historyButtons.Count > 0)
+                    _historyButtons[0].Links = new ControlLink { Down = _historyButtons.Count > 1 ? _historyButtons[1] : _historyOpenButton };
+                for (int i = 1; i < _historyButtons.Count; i++)
+                {
+                    _historyButtons[i].Links = new ControlLink
+                    {
+                        Up = _historyButtons[i - 1],
+                        Down = i + 1 < _historyButtons.Count ? _historyButtons[i + 1] : _historyOpenButton
+                    };
+                }
+
+                _historyOpenButton.Links = new ControlLink
+                {
+                    Up = _historyButtons.Count > 0 ? _historyButtons[_historyButtons.Count - 1] : _navHistory,
+                    Right = _historyRenameButton
+                };
+            }
+            catch (Exception error)
+            {
+                _storageError = "History read failed: " + error.Message;
+                _historySummary.Text = _storageError;
+                AddText(_historyEntries, "Saved conversations could not be listed.", 26, 28, 22, TextMuted);
+            }
+        }
+
+        private void OpenSelectedConversation()
+        {
+            if (_conversationStore == null || _selectedHistoryId == 0)
+                return;
+            OpenConversation(_selectedHistoryId);
+        }
+
+        private void ShowRenameConversation()
+        {
+            if (_conversationStore == null || _selectedHistoryId == 0)
+                return;
+
+            StoredConversation selected = _conversationStore.Load(_selectedHistoryId);
+            if (selected == null)
+                return;
+
+            _renameBox.Text = selected.Title;
+            _renameOverlay.Visible = true;
+            _renameBox.Focus();
+        }
+
+        private void CommitConversationRename()
+        {
+            if (_conversationStore == null || _selectedHistoryId == 0)
+                return;
+
+            try
+            {
+                _conversationStore.Rename(_selectedHistoryId, _renameBox.Text);
+                if (_currentConversation != null && _currentConversation.Id == _selectedHistoryId)
+                    _currentConversation = _conversationStore.Load(_selectedHistoryId);
+                _renameOverlay.Visible = false;
+                RefreshHistory();
+            }
+            catch (Exception error)
+            {
+                _historySummary.Text = "Rename failed: " + error.Message;
+                HideRenameOverlay();
+            }
+        }
+
+        private void HideRenameOverlay()
+        {
+            _renameOverlay.Visible = false;
+            _historyRenameButton.Focus();
+        }
+
+        private void ShowDeleteConfirmation()
+        {
+            if (_conversationStore == null || _selectedHistoryId == 0)
+                return;
+            _deleteOverlay.Visible = true;
+            _deleteCancelButton.Focus();
+        }
+
+        private void DeleteSelectedConversation()
+        {
+            if (_conversationStore == null || _selectedHistoryId == 0)
+                return;
+
+            ulong deletingId = _selectedHistoryId;
+            try
+            {
+                _conversationStore.Delete(deletingId);
+                _deleteOverlay.Visible = false;
+                if (_currentConversation != null && _currentConversation.Id == deletingId)
+                    CreateNewConversation();
+                RefreshHistory();
+            }
+            catch (Exception error)
+            {
+                _storageError = "Delete failed: " + error.Message;
+                _deleteOverlay.Visible = false;
+                RefreshHistory();
+            }
+        }
+
+        private void HideDeleteConfirmation()
+        {
+            _deleteOverlay.Visible = false;
+            _historyDeleteButton.Focus();
+        }
+
+        private void SaveCurrentConversation()
+        {
+            if (_conversationStore == null || _currentConversation == null)
+                return;
+
+            try
+            {
+                _conversationStore.Save(_currentConversation);
+                _storageError = null;
+            }
+            catch (Exception error)
+            {
+                _storageError = "Autosave failed: " + error.Message;
+                Debugger.Log(0, "OrbisAI", _storageError + Environment.NewLine);
+            }
+        }
+
+        private static string MakeConversationTitle(string prompt)
+        {
+            string title = (prompt ?? string.Empty).Replace('\n', ' ').Replace('\r', ' ').Trim();
+            if (title.Length > 36)
+                title = title.Substring(0, 36).Trim();
+            return title.Length == 0 ? "New conversation" : title;
         }
 
         private void SubmitPrompt(object sender, EventArgs args)
@@ -460,6 +820,35 @@ namespace OrbisAI.UI
         }
 
         private void AddMessageBubble(MessageKind kind, string text)
+        {
+            RenderMessageBubble(kind, text);
+
+            if (_currentConversation == null || _conversationStore == null)
+                return;
+
+            StoredMessageRole role = kind == MessageKind.User
+                ? StoredMessageRole.User
+                : kind == MessageKind.System ? StoredMessageRole.System : StoredMessageRole.Assistant;
+
+            if (kind == MessageKind.User)
+            {
+                bool hasUserMessage = false;
+                foreach (StoredMessage existing in _currentConversation.Messages)
+                    if (existing.Role == StoredMessageRole.User)
+                        hasUserMessage = true;
+
+                if (!hasUserMessage && _currentConversation.Title == "New conversation")
+                {
+                    _currentConversation.Title = MakeConversationTitle(text);
+                    _chatTitle.Text = _currentConversation.Title;
+                }
+            }
+
+            _currentConversation.Messages.Add(new StoredMessage { Role = role, Text = text ?? string.Empty });
+            SaveCurrentConversation();
+        }
+
+        private void RenderMessageBubble(MessageKind kind, string text)
         {
             if (_chatTranscript == null)
                 return;
@@ -567,7 +956,11 @@ namespace OrbisAI.UI
         {
             if (args.Button.HasFlag(OrbisPadButton.Circle))
             {
-                if (_exitOverlay.Visible)
+                if (_renameOverlay.Visible)
+                    HideRenameOverlay();
+                else if (_deleteOverlay.Visible)
+                    HideDeleteConfirmation();
+                else if (_exitOverlay.Visible)
                     HideExitConfirmation();
                 else if (_currentPage != UiPage.Chat)
                     ShowPage(UiPage.Chat);
