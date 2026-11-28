@@ -314,12 +314,17 @@ namespace OrbisAI.UI
             try
             {
                 using (Stream stream = Assembly.GetExecutingAssembly()
-                    .GetManifestResourceStream("OrbisAI.UI.Assets.orbisai-logo.jpg"))
+                    .GetManifestResourceStream("OrbisAI.UI.Assets.orbisai-logo.jpg.base64"))
                 {
                     if (stream == null)
                         return;
 
-                    using (Image<Rgba32> image = Image.Load<Rgba32>(stream))
+                    string encoded;
+                    using (StreamReader reader = new StreamReader(stream))
+                        encoded = reader.ReadToEnd();
+
+                    byte[] imageBytes = Convert.FromBase64String(encoded);
+                    using (Image<Rgba32> image = Image.Load<Rgba32>(imageBytes))
                     {
                         byte[] pixels = new byte[image.Width * image.Height * 4];
                         image.CopyPixelDataTo(pixels);
