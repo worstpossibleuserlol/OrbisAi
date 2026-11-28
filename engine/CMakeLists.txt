@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
+project(OrbisAIEngine LANGUAGES C CXX)
 
 include(${CMAKE_CURRENT_LIST_DIR}/../cmake/orbis-llama-options.cmake)
 
