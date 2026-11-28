@@ -21,7 +21,7 @@ The project is designed around local execution. The intended runtime does not re
 
 OrbisAI is being developed with the constraints of console hardware in mind. The initial direction favors a compact model, conservative CPU settings, bounded memory use, and a controller-friendly interface rather than assuming that desktop-class resources are available.
 
-> **Development status:** the active UI branch now contains the OrbisGL application, a PS4 Savedata conversation adapter, a managed/native inference boundary, and a llama.cpp-backed C ABI. These source components are still being validated. The Orbis-targeted native PRX, Mono runtime integration for the target firmware, final PKG, bundled model, and on-console inference test are not complete.
+> **Development status:** the OrbisGL application now compiles in Windows CI with the PS4 `ORBIS` configuration, the managed conversation/settings tests pass (35 assertions), and the OpenOrbis CI workflow has produced the native llama.cpp PRX. The PS4 launcher icon is generated. The final PKG, Mono bootstrap for the target firmware, model weights, and real-console launch/inference tests are still outstanding.
 
 ## Project goals
 
@@ -44,8 +44,8 @@ The repository currently represents an early engineering foundation. Some compon
 
 OrbisAI does not currently claim to provide:
 - A complete installable PKG.
-- A finished graphical chat application.
-- A verified PS4/Orbis port of llama.cpp.
+- A completed installable PS4 PKG.
+- A real-console-verified llama.cpp runtime and model inference.
 - Bundled model weights.
 - Confirmed inference speed, memory consumption, or thermal behavior on a console.
 - A complete conversation browser or production-ready save system.
@@ -76,7 +76,7 @@ The project is separated into components so each area can be developed and valid
 
 The engine work uses [llama.cpp](https://github.com/ggml-org/llama.cpp) as the upstream inference foundation. The upstream repository is pinned as a Git submodule so that the source revision used by the project is explicit and reproducible.
 
-The current integration includes a CMake wrapper and a platform-porting checklist. The wrapper is a starting point for organizing the engine build; it is not proof of a working Orbis target. Upstream llama.cpp does not provide a verified PS4/Orbis target in this project, and a platform-specific port remains necessary.
+The current integration includes a CMake wrapper and a platform-porting checklist. The wrapper has now been cross-compiled with the pinned OpenOrbis SDK in GitHub Actions. The resulting native inference PRX was produced and its exported C ABI symbols were checked in the build log. This validates the cross-build and link step, not runtime loading or inference on a physical PS4.
 
 The engine branch is intended to keep platform-specific configuration separate from upstream source. This makes it easier to review local changes and update the pinned upstream revision deliberately rather than copying an unknown snapshot into the repository.
 
@@ -110,7 +110,7 @@ The controller feature branch defines a platform-neutral chat navigation state a
 | Options | Open settings |
 | L1 / R1 | Move through chat content or scroll sections |
 
-This is an input and state foundation, not a complete rendered interface. Actual PS4 controller event integration, focus behavior, text entry, drawing, and end-to-end navigation still need to be implemented and tested in the target application.
+The OrbisGL application now provides rendered controller navigation, focus links, text-entry fields, the PS4 on-screen keyboard path, and full-screen chat/history/model/settings/about screens. These compile in CI but still need end-to-end testing on the target console.
 
 The interface should keep essential actions discoverable and avoid requiring a touchscreen. The OrbisGL shell uses its PS4 text-box/on-screen-keyboard path for the composer, but real-console text entry still needs validation.
 
@@ -120,11 +120,11 @@ The feature/orbisgl-ui branch adds the first rendered application shell using [O
 
 The branch also references [Ps4-UI](https://github.com/d4v1-sudo/Ps4-UI) as visual inspiration only. That project is an HTML/CSS/JavaScript browser recreation; its browser implementation is not copied into the native OrbisGL app. License notices for both projects are retained under LICENSES/.
 
-The supplied logo source is stored at `assets/orbisai-logo.jpg.base64` and embedded into the C# application. It has not yet been converted into the package-ready 512×512 `sce_sys/icon0.png` launcher asset.
+The supplied logo source is stored at `assets/orbisai-logo.jpg.base64` and embedded into the C# application. CI also generates and validates the package-ready 512×512 `sce_sys/icon0.png` asset from that exact logo.
 
-The UI branch now includes a managed `ConversationStore` that uses the same ORBA v1 record format as the portable C++ codec, a PS4 Savedata adapter based on OrbisGL, and a history screen with open/rename/delete actions. A native inference C ABI wraps the pinned llama.cpp API, and the managed app has a PRX-loading/P/Invoke backend with asynchronous model loading and generation. These are source-level integrations, not a claim that the PRX is already built or loaded on a real console. The model weights are still not bundled. Until the PRX is cross-compiled and the model is loaded on PS4, the application must report that inference is unavailable instead of pretending a response was generated.
+The UI branch now includes a managed `ConversationStore` that uses the same ORBA v1 record format as the portable C++ codec, a PS4 Savedata adapter based on OrbisGL, and a history screen with open/rename/delete actions. A native inference C ABI wraps the pinned llama.cpp API, and the managed app has a PRX-loading/P/Invoke backend with asynchronous model loading and generation. The native PRX is cross-compiled and committed by the OpenOrbis CI workflow; the managed C# application and storage/settings tests also pass Windows CI. These results do not prove that the PRX loads under Mono on the intended firmware or that GGUF inference works on the console. The model weights are still not bundled, and the UI correctly reports unavailable inference until a local model is loaded.
 
-OrbisGL's PS4 route depends on a Mono runtime integration. The related PS4-OpenOrbis-Mono README reports tests on firmware 6.72 and 9.00 only; this does not establish compatibility with firmware 14.00. No PS4 build, PKG, or on-console test is claimed. See docs/orbisgl-integration.md and docs/ui-attributions.md.
+OrbisGL's PS4 route depends on a Mono runtime integration. The related PS4-OpenOrbis-Mono README reports tests on firmware 6.72 and 9.00 only; this does not establish compatibility with firmware 14.00. A final PKG and on-console test are not yet available. See docs/orbisgl-integration.md and docs/ui-attributions.md.
 
 ### 5. Local conversation storage
 
