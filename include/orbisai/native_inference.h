@@ -1,0 +1,59 @@
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct OrbisAiEngine OrbisAiEngine;
+
+typedef struct OrbisAiEngineOptions {
+    int32_t threads;
+    uint32_t context_tokens;
+    uint32_t max_new_tokens;
+    int32_t top_k;
+    float top_p;
+    float temperature;
+    uint32_t random_seed;
+} OrbisAiEngineOptions;
+
+typedef enum OrbisAiEngineResult {
+    ORBISAI_ENGINE_OK = 0,
+    ORBISAI_ENGINE_INVALID_ARGUMENT = -1,
+    ORBISAI_ENGINE_NOT_READY = -2,
+    ORBISAI_ENGINE_MODEL_LOAD_FAILED = -3,
+    ORBISAI_ENGINE_TOKENIZE_FAILED = -4,
+    ORBISAI_ENGINE_DECODE_FAILED = -5,
+    ORBISAI_ENGINE_OUTPUT_TOO_SMALL = -6,
+    ORBISAI_ENGINE_CANCELLED = -7,
+    ORBISAI_ENGINE_INTERNAL_ERROR = -8
+} OrbisAiEngineResult;
+
+OrbisAiEngineOptions orbisai_engine_default_options(void);
+OrbisAiEngine * orbisai_engine_create(void);
+void orbisai_engine_destroy(OrbisAiEngine * engine);
+
+int32_t orbisai_engine_load_model(
+    OrbisAiEngine * engine,
+    const char * model_path,
+    const OrbisAiEngineOptions * options,
+    char * error_buffer,
+    size_t error_capacity);
+
+int32_t orbisai_engine_generate(
+    OrbisAiEngine * engine,
+    const char * formatted_prompt,
+    char * output_buffer,
+    size_t output_capacity,
+    size_t * output_bytes,
+    char * error_buffer,
+    size_t error_capacity);
+
+void orbisai_engine_cancel(OrbisAiEngine * engine);
+int32_t orbisai_engine_is_ready(const OrbisAiEngine * engine);
+
+#ifdef __cplusplus
+}
+#endif
