@@ -1,0 +1,56 @@
+#if ORBIS
+using System;
+using System.IO;
+using OrbisGL.Storage;
+
+namespace OrbisAI.UI
+{
+    // Owns the OrbisGL Savedata mount for the lifetime of the application.
+    // Conversation files are stored inside the PS4-managed OrbisAI save folder.
+    internal sealed class Ps4ConversationStorage : IDisposable
+    {
+        private OrbisSaveData _saveData;
+
+        public ConversationStore Conversations { get; private set; }
+
+        public Ps4ConversationStorage()
+        {
+            const string saveIdentifier = "ORBISAI";
+            const int saveCapacityBytes = 16 * 1024 * 1024;
+
+            OrbisSaveManager manager = new OrbisSaveManager(saveCapacityBytes);
+            OrbisSaveManager.Initialize();
+
+            if (manager.Exists(saveIdentifier, true))
+            {
+                _saveData = manager.Open(saveIdentifier);
+            }
+            else
+            {
+                _saveData = manager.Create(false, saveIdentifier);
+                if (_saveData != null)
+                {
+                    _saveData.SetTitle("OrbisAI");
+                    _saveData.SetSubTitle("Offline AI Assistant");
+                    _saveData.SetDetail("Local conversations and settings");
+                }
+            }
+
+            if (_saveData == null)
+                throw new IOException("PS4 Savedata could not be mounted for OrbisAI.");
+
+            string conversationDirectory = Path.Combine(_saveData.AbsoluteMountedPath, "conversations");
+            Conversations = new ConversationStore(conversationDirectory);
+        }
+
+        public void Dispose()
+        {
+            if (_saveData == null)
+                return;
+
+            _saveData.Unmount();
+            _saveData = null;
+        }
+    }
+}
+#endif
