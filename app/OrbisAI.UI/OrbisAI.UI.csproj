@@ -12,7 +12,7 @@
     <FileAlignment>512</FileAlignment>
     <LangVersion>6</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <StartupObject>OrbisAI.UI.Program</StartupObject>
+    <StartupObject>Orbis.Program</StartupObject>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -39,6 +39,10 @@
     <ProjectReference Include="..\..\third_party\OrbisGL\OrbisGL\OrbisGL.csproj">
       <Project>{7EF00BD1-A3C4-45FB-BF5C-44DB18F28EC9}</Project>
       <Name>OrbisGL</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\..\third_party\OrbisGL\SharpGLES\SharpGLES\SharpGLES.csproj">
+      <Project>{CF294894-F871-4CC4-B947-FEED7967A49E}</Project>
+      <Name>SharpGLES</Name>
     </ProjectReference>
     <ProjectReference Include="..\..\third_party\OrbisGL\ImageSharp\src\ImageSharp\ImageSharp.csproj">
       <Project>{3716a6c7-74ed-4288-81e9-c58dedf5092e}</Project>
