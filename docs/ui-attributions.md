@@ -19,4 +19,4 @@ The upstream project is an HTML/JavaScript/CSS browser recreation. Its browser c
 
 ## OrbisAI branding
 
-The OrbisAI logo was supplied by the project owner for this repository. The source artwork is retained as assets/orbisai-logo.png and copied unchanged in composition to package/sce_sys/icon0.png for the planned PS4 application icon. The image was resized to 512×512 and encoded as PNG for package compatibility; it was not redrawn.
+The OrbisAI logo was supplied by the project owner for this repository. The source artwork is embedded in the UI from assets/orbisai-logo.jpg.base64. The package-ready icon0.png has not yet been generated.
