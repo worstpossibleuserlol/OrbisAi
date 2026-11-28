@@ -45,3 +45,16 @@ jobs:
           /m
           /verbosity:minimal
 
+      - name: Build managed conversation storage tests
+        run: >
+          msbuild tests/OrbisAI.Storage.Tests.csproj
+          /t:Rebuild
+          /p:Configuration=Release
+          /p:Platform=AnyCPU
+          /m
+          /verbosity:minimal
+
+      - name: Run managed conversation storage tests
+        shell: pwsh
+        run: ./tests/bin/Release/OrbisAI.Storage.Tests.exe
+
