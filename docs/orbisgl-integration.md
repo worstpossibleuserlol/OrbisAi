@@ -44,7 +44,7 @@ This branch is a UI shell, not a finished AI client:
 - Sending a prompt shows a local status message and does not contact a server or pretend that a model generated an answer.
 - Persistent conversation storage is not yet connected to the C# UI.
 - The Model Center identifies SmolLM2 135M Instruct as a candidate only. Model weights are not bundled or loaded by this branch.
-- The package folder contains the launcher icon only. No SFO, executable bootstrap, signed/unsigned package, or installable PKG is produced here.
+- The package folder is documentation-only. The PS4 icon, SFO, executable bootstrap, signed/unsigned package, and installable PKG are not produced here.
 
 ## Runtime compatibility warning
 
