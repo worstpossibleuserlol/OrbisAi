@@ -311,7 +311,9 @@ namespace OrbisAI.UI
 
             Panel pageHeader = AddPanel(_chatPage, 18, 18, 1456, 94, SurfaceRaised, 1.6f);
             _chatTitle = AddText(pageHeader, "New conversation", 24, 13, 28, TextPrimary);
-            _runtimeStatus = AddText(pageHeader, "ENGINE NOT CONNECTED", 24, 53, 16, TextMuted);
+            _runtimeStatus = AddText(pageHeader,
+                _inferenceInitializationError ?? "NATIVE ENGINE READY  •  NO MODEL LOADED",
+                24, 53, 16, TextMuted);
             AddText(pageHeader, "SMOLLM2 135M  •  MODEL CANDIDATE", 980, 31, 16, Accent);
 
             _chatTranscript = AddPanel(_chatPage, 18, 128, 1456, 518, Canvas, 1.5f);
@@ -338,10 +340,9 @@ namespace OrbisAI.UI
                 26, 817, 15, TextMuted);
 
             AddMessageBubble(MessageKind.Assistant,
-                "Welcome to OrbisAI. This is the controller-first local chat interface. " +
-                "The visual shell is ready for the native inference bridge.");
+                "Welcome to OrbisAI. Your conversations stay on this console. Load a local GGUF model in Model Center to start chatting.");
             AddMessageBubble(MessageKind.System,
-                "Development status: the C++ inference engine is not connected yet. Prompts are not sent to a server.");
+                _inferenceInitializationError ?? "Native inference module initialized. No model is loaded yet; no prompt is sent to a server.");
         }
 
         private void BuildHistoryPage()
@@ -620,9 +621,10 @@ namespace OrbisAI.UI
                 : null;
             _promptBox.Text = string.Empty;
             _chatTitle.Text = "New conversation";
-            _runtimeStatus.Text = "ENGINE NOT CONNECTED";
+            _runtimeStatus.Text = _inferenceInitializationError ??
+                (_inference != null && _inference.IsReady ? "MODEL READY  •  OFFLINE" : "NATIVE ENGINE READY  •  NO MODEL LOADED");
             AddMessageBubble(MessageKind.Assistant,
-                "New conversation started. The local engine adapter is still awaiting integration.");
+                "New conversation started. Load a local model in Model Center to begin.");
             ShowPage(UiPage.Chat);
             _promptBox.Focus();
         }
@@ -675,7 +677,19 @@ namespace OrbisAI.UI
             if (_conversationStore == null)
                 return;
 
-            StoredConversation conversation = _conversationStore.Load(id);
+            CancelActiveOperation(true);
+
+            StoredConversation conversation;
+            try
+            {
+                conversation = _conversationStore.Load(id);
+            }
+            catch (Exception error)
+            {
+                _storageError = "Could not open conversation: " + error.Message;
+                RefreshHistory();
+                return;
+            }
             if (conversation == null)
             {
                 _storageError = "The selected conversation no longer exists.";
@@ -687,7 +701,8 @@ namespace OrbisAI.UI
             ClearTranscript();
             _chatTitle.Text = conversation.Title;
             _promptBox.Text = string.Empty;
-            _runtimeStatus.Text = "ENGINE NOT CONNECTED";
+            _runtimeStatus.Text = _inferenceInitializationError ??
+                (_inference != null && _inference.IsReady ? "MODEL READY  •  OFFLINE" : "NATIVE ENGINE READY  •  NO MODEL LOADED");
 
             foreach (StoredMessage message in conversation.Messages)
             {
@@ -706,6 +721,7 @@ namespace OrbisAI.UI
                 return;
 
             _historyEntries.RemoveChildren(true);
+            _historyEntries.ScrollY = 0;
             _historyButtons.Clear();
             _selectedHistoryId = 0;
 
@@ -783,7 +799,13 @@ namespace OrbisAI.UI
             if (_conversationStore == null || _selectedHistoryId == 0)
                 return;
 
-            StoredConversation selected = _conversationStore.Load(_selectedHistoryId);
+            StoredConversation selected;
+            try { selected = _conversationStore.Load(_selectedHistoryId); }
+            catch (Exception error)
+            {
+                _historySummary.Text = "Could not read selected conversation: " + error.Message;
+                return;
+            }
             if (selected == null)
                 return;
 
@@ -991,6 +1013,7 @@ namespace OrbisAI.UI
                         : "MODEL LOAD FAILED  •  " + (error ?? "Unknown error");
                     _runtimeStatus.Text = loaded ? "MODEL READY  •  OFFLINE" : "MODEL LOAD FAILED";
                     _sendButton.Text = "Send";
+                    _promptBox.Focus();
                 });
             });
             _inferenceThread.IsBackground = true;
