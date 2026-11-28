@@ -1,16 +1,29 @@
 # Validation strategy
 
-## Automated host and cross-build checks
+## Automated CI workflows
 
-The active branch uses three GitHub Actions workflows:
+The automatic release path is `.github/workflows/orbisai-final-package.yml`. It runs as one coordinated pipeline:
 
-1. `host-validation.yml` verifies the pinned llama.cpp submodule, validates the offline model manifest, runs the portable C++ conversation codec and controller-state tests, and builds the native llama.cpp bridge on Ubuntu.
-2. `orbisgl-ui-build.yml` restores the .NET Framework 4.5 targeting pack, applies the pinned ImageSharp compatibility patch, verifies the Mono entrypoint, compiles the OrbisGL managed application with the PS4 `ORBIS` symbols, and builds/runs the managed conversation and settings tests.
-3. `orbis-prx-build.yml` installs the pinned OpenOrbis SDK and LLVM 18, cross-compiles llama.cpp and ggml, creates `liborbisai_native.prx`, and checks the exported native engine symbols.
+1. Builds the managed OrbisGL application and runs its conversation/settings tests.
+2. Cross-compiles the pinned llama.cpp/ggml source into `liborbisai_native.prx`.
+3. Fetches the verified managed and native outputs, assembles the official PS4-OpenOrbis-Mono 2.0 template, generates the launcher icon, and creates the unsigned v1.0.0 PKG.
+4. Publishes the generated PKG to the private `orbisai-package-output` branch if it fits GitHub's regular Git file-size limit.
 
-The managed UI pipeline passed and the storage/settings tests reported **35 assertions** on the current implementation before subsequent packaging-only changes. The OpenOrbis PRX pipeline also completed successfully after the native lifecycle fix and its output is preserved on the private build-output branch. Later push-triggered jobs failed before a runner was assigned, so those failures did not execute the current source.
+`host-validation.yml` separately runs the portable conversation codec/controller tests and builds the host-native inference bridge when engine or portable-test sources change.
 
-A successful host build proves compilation on the CI runner. A successful OpenOrbis PRX build proves cross-compilation and module generation. Neither proves that the module loads under the target Mono runtime, that the model can be loaded, or that inference performs correctly on a physical PS4.
+`orbisgl-ui-build.yml` and `orbis-prx-build.yml` remain available for manual, targeted diagnostics. They are not automatic push workflows, so a source change does not trigger duplicate UI/PRX builds in addition to the end-to-end package workflow.
+
+## Verified build components
+
+The managed application and its 35 storage/settings assertions passed in earlier UI CI runs. The native OpenOrbis cross-build also passed after the native lifecycle mutex fix and produced the PRX. The Mono 2.0 archive was downloaded, verified and assembled successfully. The supplied-logo icon was generated successfully, and the GP4 Mono directory-tree correction passed during package staging.
+
+The original bundled PkgTool failed on its PlayGo chunk-hash reservation. The end-to-end workflow now builds a pinned LibOrbisPkg with extra reservation space and selects that binary for package creation. That corrected package-builder step has not yet completed successfully.
+
+## Current CI runner blocker
+
+A minimal workflow containing only `echo` and `uname` was added temporarily and then removed after testing. It failed exactly like the package jobs: `runner_id: 0`, no runner name, and an empty `steps` array. This confirms the most recent failures occur before the runner executes any workflow command. The GitHub status page reported Actions operational at the time checked; verify the account's included Actions minutes and repository/organization hosted-runner permissions before retrying.
+
+GitHub's billing documentation explains that private repositories consume plan-dependent included minutes and that additional usage is governed by account billing settings: https://docs.github.com/en/actions/concepts/billing-and-usage.
 
 ## Local PS4 toolchain check
 
@@ -22,8 +35,6 @@ sh scripts/check-openorbis-env.sh
 
 ## Remaining device validation
 
-The packaging workflow automatically downloads the official PS4-OpenOrbis-Mono 2.0 template and the pinned OpenOrbis SDK. It assembles the split template into the expected package layout, then uses a pinned LibOrbisPkg build with additional PlayGo chunk-hash reservation. The first PKG attempt reached the package builder but failed on the bundled tool's undersized hash reservation. The patched tool is now configured in CI, but its next package build has not yet executed because GitHub failed the queued jobs before runner assignment.
+The upstream PS4-OpenOrbis-Mono README reports testing on firmware 6.72 and 9.00; it does not establish compatibility with firmware 14.00. Do not treat a cross-compiled PRX or a correctly structured PKG as proof that Mono starts on the target firmware.
 
-The upstream Mono README reports testing on firmware 6.72 and 9.00; no compatibility claim is made for firmware 14.00.
-
-The final validation step remains installing and launching the PKG on the intended physical PS4, loading the exact local GGUF model, confirming offline operation, and recording controller, save-data, memory, token/s and thermal results.
+The final checks are installing and launching the PKG on the intended physical PS4, loading the exact local GGUF model, confirming offline operation, and recording controller, save-data, memory, token/s and thermal results.
