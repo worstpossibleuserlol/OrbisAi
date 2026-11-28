@@ -27,8 +27,6 @@ mkdir -p "$BUILD" "$OUTPUT_DIR"
 cmake -S "${ROOT}/engine" -B "$BUILD" \
     -DCMAKE_TOOLCHAIN_FILE="${ROOT}/cmake/toolchains/openorbis-ps4.cmake" \
     -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_COMPILER=clang-18 \
-    -DCMAKE_CXX_COMPILER=clang++-18 \
     -DORBISAI_LLAMA_SOURCE_DIR="${ROOT}/third_party/llama.cpp" \
     -DGGML_NATIVE=OFF \
     -DGGML_OPENMP=OFF \
