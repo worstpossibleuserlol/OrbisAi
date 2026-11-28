@@ -1,17 +1,418 @@
-# OrbisAI
+<p align="center">
+  <img src="assets/orbisai-logo.png" alt="OrbisAI logo" width="320" />
+</p>
 
-OrbisAI is a strictly offline AI assistant designed for jailbroken PlayStation 4 consoles. It is intended to run a compact local language model directly on the console: no network connection, API key, or account login is required at runtime.
+<h1 align="center">OrbisAI</h1>
 
-## Project direction
+<p align="center">
+  An offline-first AI assistant project for PlayStation 4.
+  <br />
+  Local inference • Controller-focused interface • No account required
+</p>
 
-- **Platform:** PlayStation 4 (Orbis)
-- **Inference engine:** [llama.cpp](https://github.com/ggml-org/llama.cpp), pinned as a Git submodule
-- **Model candidate:** SmolLM2 135M Instruct in GGUF format
-- **Execution:** CPU-first, with conservative build flags until PS4 hardware testing proves which optimizations are safe
-- **Runtime:** local model files and local conversation storage only
+---
 
-## Development status
+## Overview
 
-This repository is an early engineering scaffold. A pinned copy of the inference engine and separate feature branches are being prepared. The upstream llama.cpp project does not provide a verified PS4/Orbis target, so an Orbis-specific port and an actual console build are still required. No smooth-performance or hardware-compatibility claim is made until it is measured on a real PS4.
+**OrbisAI** is an experimental AI assistant project intended to run directly on a PlayStation 4 console. Its central goal is simple: provide a small, local language model that can answer prompts without depending on a hosted AI service.
 
-See the feature branches for the engine integration, model manifest, controller UI, local conversation storage, and validation workflow.
+The project is designed around local execution. The intended runtime does not require an API key, account login, cloud inference endpoint, or internet connection to generate a response. Model files and conversation data are intended to remain on the console or on storage selected by the user.
+
+OrbisAI is being developed with the constraints of console hardware in mind. The initial direction favors a compact model, conservative CPU settings, bounded memory use, and a controller-friendly interface rather than assuming that desktop-class resources are available.
+
+> **Development status:** OrbisAI is a work in progress. The repository contains development scaffolding and individual feature components, not a finished, tested PS4 application. A verified Orbis build, complete application interface, packaged model, and on-console inference test are still outstanding.
+
+## Project goals
+
+The project is guided by a few practical goals:
+
+- **Offline operation:** inference should happen locally after the required application and model files are present.
+- **No API key:** users should not need to create or paste a provider key to chat with the local model.
+- **No mandatory login:** the application is intended to open without an account or authentication flow.
+- **PS4-first design:** memory, CPU use, storage, and input handling must be considered against real console constraints.
+- **Controller usability:** core navigation and chat actions should be reachable with a DualShock 4.
+- **Small-model focus:** begin with a compact model candidate and measure real behavior before considering larger models.
+- **Clear status reporting:** distinguish implemented host-side components from features that still need console integration.
+- **Maintainable structure:** keep engine integration, model configuration, interface state, storage, and validation work separated.
+
+## What OrbisAI is — and is not
+
+OrbisAI is intended to be a self-contained local assistant for a compatible PS4 environment. It is not a cloud-chat client, a remote API wrapper, or a front end that silently forwards prompts to another service.
+
+The repository currently represents an early engineering foundation. Some components can be compiled and tested on a regular development computer, but that does not prove they will work on a PS4. The target console uses a different operating environment and toolchain, so platform-specific work and hardware validation are essential.
+
+OrbisAI does not currently claim to provide:
+- A complete installable PKG.
+- A finished graphical chat application.
+- A verified PS4/Orbis port of llama.cpp.
+- Bundled model weights.
+- Confirmed inference speed, memory consumption, or thermal behavior on a console.
+- A complete conversation browser or production-ready save system.
+
+These items are future engineering work, not features that should be assumed to exist.
+
+## Target platform and technical direction
+
+| Area | Current direction |
+| --- | --- |
+| Target platform | PlayStation 4 (Orbis OS) |
+| Primary interaction | DualShock 4 controller |
+| Inference engine candidate | llama.cpp |
+| Model candidate | SmolLM2 135M Instruct, GGUF |
+| Initial execution profile | Conservative, CPU-first |
+| Network requirement at runtime | None intended |
+| Authentication | No account or login intended |
+| Conversation storage | Local, versioned data format under development |
+| Main language areas | C and C++ for native components; build scripts and documentation around them |
+
+The table describes the intended architecture and current candidates. It should not be read as a claim that every component is already integrated or working on the console.
+
+## Architecture at a glance
+
+The project is separated into components so each area can be developed and validated without pretending that the whole application is complete.
+
+### 1. Inference engine
+
+The engine work uses [llama.cpp](https://github.com/ggml-org/llama.cpp) as the upstream inference foundation. The upstream repository is pinned as a Git submodule so that the source revision used by the project is explicit and reproducible.
+
+The current integration includes a CMake wrapper and a platform-porting checklist. The wrapper is a starting point for organizing the engine build; it is not proof of a working Orbis target. Upstream llama.cpp does not provide a verified PS4/Orbis target in this project, and a platform-specific port remains necessary.
+
+The engine branch is intended to keep platform-specific configuration separate from upstream source. This makes it easier to review local changes and update the pinned upstream revision deliberately rather than copying an unknown snapshot into the repository.
+
+### 2. Model configuration
+
+The initial model candidate is **SmolLM2 135M Instruct** in GGUF format. It is being considered because the project needs to start with a compact model and establish a measurable baseline.
+
+A model manifest records the candidate and intended runtime settings. The manifest is metadata: it is not the model itself. **The GGUF weights are not currently bundled in this repository.**
+
+Before a model can be considered ready, the project must:
+1. Confirm the exact model source and its license.
+2. Obtain the actual GGUF file through a deliberate, documented process.
+3. Record a checksum so the file can be verified.
+4. Confirm that the selected engine build can load that file.
+5. Measure memory use and generation speed on the target console.
+6. Check output quality for ordinary short prompts and longer conversations.
+
+No performance target should be promised until those checks have been performed on real hardware.
+
+### 3. Controller interface foundation
+
+The controller feature branch defines a platform-neutral chat navigation state and a proposed DualShock 4 action map. The current mapping is:
+
+| Controller input | Intended action |
+| --- | --- |
+| D-pad | Move through selectable interface items |
+| Cross | Confirm or activate the selected item |
+| Circle | Go back or close the current sub-view |
+| Square | Stop an active generation |
+| Triangle | Start a new conversation |
+| Options | Open settings |
+| L1 / R1 | Move through chat content or scroll sections |
+
+This is an input and state foundation, not a complete rendered interface. Actual PS4 controller event integration, focus behavior, text entry, drawing, and end-to-end navigation still need to be implemented and tested in the target application.
+
+The interface should keep essential actions discoverable and avoid requiring a touchscreen. The OrbisGL shell uses its PS4 text-box/on-screen-keyboard path for the composer, but real-console text entry still needs validation.
+
+### 4. OrbisGL application interface
+
+The feature/orbisgl-ui branch adds the first rendered application shell using [OrbisGL](https://github.com/marcussacana/OrbisGL), pinned as a Git submodule. It targets a 16:9, 1920×1080 layout with rounded cards, a workspace sidebar, chat transcript/composer, History, Model Center, Settings, About, and exit confirmation screens. It uses OrbisGL's DualShock 4 focus navigation and PS4 text-box path.
+
+The branch also references [Ps4-UI](https://github.com/d4v1-sudo/Ps4-UI) as visual inspiration only. That project is an HTML/CSS/JavaScript browser recreation; its browser implementation is not copied into the native OrbisGL app. License notices for both projects are retained under LICENSES/.
+
+The supplied OrbisAI logo is included as assets/orbisai-logo.png and package/sce_sys/icon0.png. The latter is the planned PS4 launcher icon asset, not a complete package.
+
+**This is still only a UI shell:** the native C++ inference engine is not connected, the C++ conversation codec is not connected to the C# UI, and the model weights are not bundled. Sending a prompt therefore shows an explicit local status message instead of faking an AI response or contacting a remote service.
+
+OrbisGL's PS4 route depends on a Mono runtime integration. The related PS4-OpenOrbis-Mono README reports tests on firmware 6.72 and 9.00 only; this does not establish compatibility with firmware 14.00. No PS4 build, PKG, or on-console test is claimed. See docs/orbisgl-integration.md and docs/ui-attributions.md.
+
+### 5. Local conversation storage
+
+The storage component defines a versioned binary format for conversation and message data. It includes defensive limits intended to reject malformed or unexpectedly large records rather than accepting unbounded input.
+
+Current format limits include:
+- Conversation titles: up to 120 bytes.
+- Messages per conversation: up to 512.
+- Individual message text: up to 16 KiB.
+- Total message text in one serialized conversation: up to 2 MiB.
+
+The codec checks the format magic and version, validates message roles, and rejects truncated records, invalid sizes, and unexpected trailing data. Host-side tests cover serialization round-trips and several invalid-input cases.
+
+The codec is not yet a complete PS4 storage system. Console-specific file operations, safe replacement behavior, a conversation index, and a user-facing history browser remain to be implemented.
+
+## Repository structure
+
+The repository is organized around focused development branches and small, reviewable components. The exact file tree may evolve as platform integration progresses.
+
+| Area | Responsibility |
+| --- | --- |
+| `engine/` | llama.cpp submodule integration and build configuration |\n| `app/OrbisAI.UI/` | C# OrbisGL graphical application shell |\n| `assets/` | Project-owned OrbisAI logo asset |\n| `package/sce_sys/` | Planned PS4 launcher icon asset; not a full package |\n| `third_party/` | Upstream llama.cpp and OrbisGL submodules |
+| `models/` | Model manifest and runtime metadata |
+| `src/` | Native application and platform-neutral components as they are added |
+| `tests/` | Host-side regression tests for portable components |
+| `scripts/` | Validation and developer helper scripts |
+| `docs/` | Porting notes, validation guidance, and release checklists |
+| `.github/workflows/` | Automated host-side validation workflow |
+
+Some directories and responsibilities are still being expanded. Consult the branch contents before relying on a path or assuming a component is complete.
+
+## Development branches
+
+Work is separated into the following branches:
+
+| Branch | Focus |
+| --- | --- |
+| [`engine/llama-cpp-orbis`](../../tree/engine/llama-cpp-orbis) | Pinned llama.cpp source, CMake integration scaffold, and Orbis porting notes |
+| [`feature/model-smollm2`](../../tree/feature/model-smollm2) | SmolLM2 model candidate, manifest, and runtime metadata |
+| [`feature/controller-ui`](../../tree/feature/controller-ui) | Controller action map, chat navigation state, and regression test |
+| [`feature/local-storage`](../../tree/feature/local-storage) | Conversation structures, bounded serialization codec, and tests |
+| [`ci/ps4-validation`](../../tree/ci/ps4-validation) | Combined development work and host-validation scripts/workflow |\n| [`feature/orbisgl-ui`](../../tree/feature/orbisgl-ui) | OrbisGL app shell, controller-first screens, and PS4 logo asset |
+
+These branches are development workspaces. Their existence does not mean that all work has been merged into `main`. Review the branch and its latest commits to see the current state of each component.
+
+## Build and validation
+
+### Current host-side checks
+
+Portable components are intended to be checked on a regular development machine before console integration. The storage codec and controller state tests have been compiled and run with a strict C++17 compiler configuration:
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -pedantic
+```
+
+The recorded host-side test results include:
+
+- `conversation codec tests passed`
+- `controller state tests passed`
+
+These checks validate the portable code paths covered by those tests. They do not validate PS4 system calls, graphics, controller hardware, the Orbis SDK toolchain, or model inference on a console.
+
+### Validation scripts
+
+The validation branch contains scripts intended to check different parts of the development setup:
+
+- `scripts/verify-engine-submodule.sh` checks that the expected engine submodule is present.
+- `scripts/run-storage-tests.sh` runs the portable conversation codec tests.
+- `scripts/run-controller-tests.sh` runs the controller-state tests.
+- `scripts/check-openorbis-env.sh` checks for parts of an OpenOrbis development environment.\n- `scripts/verify-orbisgl-ui.sh` checks the OrbisGL submodule and UI asset paths; it does not compile the C# app or validate PS4 runtime support.
+- `tools/validate-model-manifest.py` validates the model manifest structure.
+
+Run shell scripts through `sh` where needed:
+
+```sh
+sh scripts/verify-engine-submodule.sh
+sh scripts/run-storage-tests.sh
+sh scripts/run-controller-tests.sh
+sh scripts/check-openorbis-env.sh
+python3 tools/validate-model-manifest.py
+```
+
+The commands above describe the validation helpers in the development work. Their presence does not guarantee that every environment check will pass on every machine. Read the script output and the validation documentation before interpreting a result.
+
+### PS4 build status
+
+A complete OpenOrbis build has not yet been verified. A successful desktop compiler run is not a substitute for a target build. The project still needs a confirmed toolchain configuration, an Orbis application entry point, platform-specific linking, and a real console test.
+
+When reporting build status, keep these categories separate:
+
+- **Host tests:** portable C++ components compiled and tested on a development computer.
+- **Host engine build:** must be confirmed by the actual build output; do not infer success from CMake configuration alone.
+- **Orbis target build:** not yet verified.
+- **Console runtime:** not yet verified.
+- **PKG installation and launch:** not yet verified.
+- **Local model inference on PS4:** not yet verified.
+
+## Intended user experience
+
+The eventual application should feel like a straightforward console utility rather than a complicated development tool.
+
+The planned core flow is:
+
+1. Launch OrbisAI from the console.
+2. Open a chat screen without signing in.
+3. Select or load a model that is already available locally.
+4. Enter a prompt using the supported console text-entry method.
+5. Generate a response locally.
+6. Stop generation when needed.
+7. Start another conversation or revisit locally saved conversations.
+8. Exit the application without leaving a background network service running.
+
+This describes the target experience, not a currently completed sequence. Each step must be connected to real platform functionality before the flow can be called implemented.
+
+## Privacy and network behavior
+
+The design goal is local-first operation. Prompts, generated responses, model loading, and conversation storage are intended to remain on the console.
+
+The intended runtime should not:
+- Require a provider API key.
+- Require account registration or login.
+- Send prompts to a hosted inference provider.
+- Depend on a remote server to generate responses.
+- Require an internet connection for normal local inference.
+
+The project may use network access during development to obtain source code or dependencies. That is separate from the intended behavior of the finished application. Any future feature that introduces networking would need to be clearly documented and must not silently change the offline-only design.
+
+## Performance and resource considerations
+
+A PS4 is not a desktop workstation. Model size alone does not determine whether inference will be practical. Memory available to the application, model quantization, context length, tokenizer behavior, CPU implementation, thread scheduling, and the cost of the surrounding interface all affect the result.
+
+For that reason, OrbisAI is taking a measurement-first approach:
+
+- Start with a compact model candidate.
+- Keep initial context settings conservative.
+- Avoid allocating large buffers without a clear need.
+- Measure peak memory use during model loading and generation.
+- Measure prompt processing and token generation separately.
+- Check whether the application remains responsive while generating.
+- Test repeated prompts, long conversations, and clean shutdown.
+- Record the exact console, build, model file, and settings used for each result.
+
+Until these measurements exist, the project should not advertise a particular tokens-per-second figure, a guaranteed frame rate, or a promise that a specific model will run smoothly.
+
+## Roadmap
+
+The following sequence describes the engineering work needed to move from the current foundation toward a usable console application.
+
+### Phase 1 — Stabilize the foundation
+- Keep the upstream engine revision pinned.
+- Make host-side tests repeatable.
+- Review branch changes for portability and memory safety.
+- Keep model metadata separate from model weights.
+- Document the exact development environment.
+
+### Phase 2 — Establish the Orbis target
+- Select and verify the supported Orbis toolchain.
+- Add a minimal native application entry point.
+- Confirm the correct build and link settings.
+- Add platform logging and error reporting.
+- Produce a minimal target artifact and verify launch on compatible hardware.
+
+### Phase 3 — Connect local inference
+- Complete the engine port needed by the selected toolchain.
+- Load a real, verified GGUF model from local storage.
+- Handle model-load errors and insufficient-memory conditions.
+- Run a short prompt through the full inference path.
+- Measure resource use and generation behavior on the console.
+
+### Phase 4 — Build the controller-first application
+- Implement the rendered chat screen.
+- Connect real controller input events to navigation state.
+- Add prompt entry and text editing.
+- Show generation progress and a reliable stop action.
+- Make settings and error states accessible without a touchscreen.
+
+### Phase 5 — Complete local persistence
+- Connect the codec to console file operations.
+- Add safe save and replacement behavior.
+- Add a conversation list with create, open, rename, and delete actions.
+- Test interrupted writes and malformed saved data.
+- Keep storage limits visible and predictable.
+
+### Phase 6 — Package and validate
+- Package the application and the legally distributable model assets.
+- Document model attribution and license terms.
+- Verify installation and launch on the target environment.
+- Test offline behavior with network access unavailable.
+- Publish only results that have been reproduced on real hardware.
+
+## Contributing
+
+Contributions should be focused, testable, and consistent with the offline PS4 direction.
+
+Before making a change:
+1. Check the current branch and inspect the relevant source files.
+2. Read the existing documentation and tests.
+3. Confirm which toolchain and dependencies the change actually uses.
+4. Avoid assuming that desktop behavior automatically applies to Orbis.
+
+When submitting a change:
+- Explain the problem it solves.
+- Keep unrelated refactors out of the same change.
+- Add or update tests for portable behavior.
+- Include the exact commands used for validation.
+- State clearly whether validation was performed on a host computer or on a PS4.
+- Do not describe scaffolding as a finished feature.
+- Do not add placeholder model files that could be mistaken for real weights.
+
+Useful contributions include platform research, reproducible build fixes, defensive parsing, controller navigation improvements, storage reliability, documentation corrections, and measured performance reports.
+
+## Reporting bugs
+
+When reporting a problem, include as much non-sensitive technical context as possible:
+
+- Repository branch and commit.
+- Operating system and development toolchain.
+- Exact build or test command.
+- Complete error message or relevant log excerpt.
+- Whether the issue occurred on a host computer or on a PS4.
+- For model issues, the model filename, format, quantization, and checksum if available.
+- Steps that reproduce the problem.
+
+Do not include account credentials, private keys, or other secrets in an issue.
+
+## Licensing and third-party components
+
+OrbisAI integrates upstream open-source work and may eventually distribute model files. Each component has its own license and attribution requirements.
+
+The llama.cpp source remains an upstream submodule and should be reviewed under its own license and notices. OrbisGL is included as an MIT-licensed submodule, and Ps4-UI is referenced for visual inspiration only; their notices are kept under LICENSES/. Any model weights added later must have their source, license, attribution requirements, and checksum documented before redistribution. Do not assume that a model's availability for download automatically grants permission to bundle or redistribute it.
+
+A final release should include a clear inventory of third-party code and assets, along with the applicable notices.
+
+## Frequently asked questions
+
+### Does OrbisAI need an API key?
+No API key is intended for local inference. The goal is to run the model on the console rather than send prompts to a hosted AI provider.
+
+### Do I need to create an account?
+No. Mandatory account registration or login is not part of the intended application flow.
+
+### Does it need internet access?
+Normal inference is intended to work offline once the application and model files are installed. Development and initial file acquisition may require a separate internet-connected computer.
+
+### Is the PS4 version finished?
+No. The repository is still under development. The engine port, complete application, model integration, packaging, and on-console validation remain unfinished.
+
+### Are the model weights included?
+No. The current model manifest describes a candidate; it does not contain the GGUF weights.
+
+### Is llama.cpp already running on PS4?
+Not yet verified. The repository pins upstream llama.cpp and contains an integration scaffold, but a working Orbis target has not been demonstrated.
+
+### Will it run smoothly?
+That has not been established. Performance must be measured on the target console with the exact model and settings that will ship.
+
+### Can I use it with a controller?
+The repository includes a proposed DualShock 4 mapping and portable navigation state. Complete PS4 input integration and the finished interface are still future work.
+
+## Project principles
+
+OrbisAI should remain useful, transparent, and realistic about what it can do. A small feature that works reliably is more valuable than a long feature list that has not been tested.
+
+The project follows these principles:
+
+- Local inference first.
+- No mandatory login or API key.
+- No hidden cloud fallback.
+- Controller-first interaction.
+- Conservative resource use.
+- Explicit errors instead of silent failure.
+- Tests for portable components.
+- Hardware claims backed by measurements.
+- Third-party licenses respected.
+- Development status documented honestly.
+
+## Links
+
+- [Repository](https://github.com/worstpossibleuserlol/OrbisAi)
+- [Engine branch](../../tree/engine/llama-cpp-orbis)
+- [Model branch](../../tree/feature/model-smollm2)
+- [Controller UI branch](../../tree/feature/controller-ui)
+- [Local storage branch](../../tree/feature/local-storage)
+- [Validation branch](../../tree/ci/ps4-validation)
+- [llama.cpp upstream](https://github.com/ggml-org/llama.cpp)
+
+---
+
+<p align="center">
+  <strong>OrbisAI</strong><br />
+  Local intelligence. Console-first design. No cloud required.
+</p>
