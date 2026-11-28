@@ -84,16 +84,25 @@ jobs:
         shell: pwsh
         run: ./tests/bin/Release/OrbisAI.Storage.Tests.exe
 
-      - name: Publish managed build output to the temporary build branch
+      - name: Publish managed build output to an isolated artifact branch
         shell: bash
         run: |
+          OUTPUT="$RUNNER_TEMP/orbisai-managed-output"
+          mkdir -p "$OUTPUT"
+          cp -a app/OrbisAI.UI/bin/Release/. "$OUTPUT/"
+
+          # Keep generated output isolated from workflow source files. A new
+          # orphan branch avoids requiring the separate workflows permission.
+          git switch --orphan orbisai-managed-artifacts
+          git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
           mkdir -p .ci-artifacts/managed-output
-          cp -a app/OrbisAI.UI/bin/Release/. .ci-artifacts/managed-output/
+          cp -a "$OUTPUT/." .ci-artifacts/managed-output/
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f .ci-artifacts/managed-output
-          git commit -m "build: publish managed output [skip ci]"
-          git push --force origin HEAD:refs/heads/orbisai-managed-output
+          git commit -m "build: publish managed application output [skip ci]"
+          git push --force origin HEAD:refs/heads/orbisai-managed-artifacts
 
   build-native:
     name: Cross-compile llama.cpp native PRX
@@ -137,16 +146,24 @@ jobs:
         shell: bash
         run: bash scripts/build-orbis-prx.sh
 
-      - name: Publish native PRX to the temporary build branch
+      - name: Publish native PRX to an isolated artifact branch
         shell: bash
         run: |
+          OUTPUT="$RUNNER_TEMP/orbisai-native-prx"
+          mkdir -p "$OUTPUT"
+          cp package/sce_module/liborbisai_native.prx "$OUTPUT/liborbisai_native.prx"
+
+          # Keep the source workflows out of the generated-output commit.
+          git switch --orphan orbisai-native-artifacts
+          git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
           mkdir -p .ci-artifacts/native-prx
-          cp package/sce_module/liborbisai_native.prx .ci-artifacts/native-prx/liborbisai_native.prx
+          cp "$OUTPUT/liborbisai_native.prx" .ci-artifacts/native-prx/liborbisai_native.prx
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f .ci-artifacts/native-prx/liborbisai_native.prx
-          git commit -m "build: publish native PRX [skip ci]"
-          git push --force origin HEAD:refs/heads/orbisai-native-output
+          git commit -m "build: publish native inference module [skip ci]"
+          git push --force origin HEAD:refs/heads/orbisai-native-artifacts
 
   build-package:
     name: Assemble and validate OrbisAI PKG
@@ -163,15 +180,15 @@ jobs:
       - name: Fetch managed output branch
         shell: bash
         run: |
-          git fetch origin refs/heads/orbisai-managed-output:refs/remotes/origin/orbisai-managed-output
-          git checkout origin/orbisai-managed-output -- .ci-artifacts/managed-output
+          git fetch origin refs/heads/orbisai-managed-artifacts:refs/remotes/origin/orbisai-managed-artifacts
+          git checkout origin/orbisai-managed-artifacts -- .ci-artifacts/managed-output
           test -s .ci-artifacts/managed-output/main.exe
 
       - name: Fetch native PRX output branch
         shell: bash
         run: |
-          git fetch origin refs/heads/orbisai-native-output:refs/remotes/origin/orbisai-native-output
-          git checkout origin/orbisai-native-output -- .ci-artifacts/native-prx
+          git fetch origin refs/heads/orbisai-native-artifacts:refs/remotes/origin/orbisai-native-artifacts
+          git checkout origin/orbisai-native-artifacts -- .ci-artifacts/native-prx
           test -s .ci-artifacts/native-prx/liborbisai_native.prx
 
       - name: Install package tools
@@ -264,7 +281,7 @@ jobs:
           export PKG_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
           bash scripts/package-orbisai.sh
 
-      - name: Publish OrbisAI v1.0.0 PKG to the private output branch
+      - name: Publish OrbisAI v1.0.0 PKG to an isolated private artifact branch
         shell: bash
         run: |
           PKG="$GITHUB_WORKSPACE/dist/OrbisAI_1.0.0.pkg"
@@ -276,15 +293,16 @@ jobs:
             exit 1
           fi
           sha256sum "$PKG"
+
+          OUTPUT="$RUNNER_TEMP/OrbisAI_1.0.0.pkg"
+          cp "$PKG" "$OUTPUT"
+          git switch --orphan orbisai-pkg-artifacts
+          git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
           mkdir -p .ci-artifacts/package
-          cp "$PKG" .ci-artifacts/package/OrbisAI_1.0.0.pkg
+          cp "$OUTPUT" .ci-artifacts/package/OrbisAI_1.0.0.pkg
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f .ci-artifacts/package/OrbisAI_1.0.0.pkg
-          if git diff --cached --quiet; then
-            echo "The private package output branch already contains this exact PKG."
-          else
-            git commit -m "build: publish private OrbisAI v1.0.0 PKG [skip ci]"
-          fi
-          git push --force origin HEAD:refs/heads/orbisai-package-output
-          echo "Private package branch updated: orbisai-package-output"
+          git commit -m "build: publish private OrbisAI v1.0.0 PKG [skip ci]"
+          git push --force origin HEAD:refs/heads/orbisai-pkg-artifacts
+          echo "Private package branch updated: orbisai-pkg-artifacts"
