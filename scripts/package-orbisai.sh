@@ -82,6 +82,27 @@ rm -f "${SFO}"
     cd "${STAGE}"
     FILES="$(find . -type f ! -name '*.gp4' ! -name '*.pkg' -printf '%P\n' | sort | paste -sd' ' -)"
     "${CREATE_GP4}" -out OrbisAI.gp4 --content-id="${CONTENT_ID}" --files "$FILES"
+
+    # OpenOrbis' create-gp4 omits the nested Mono directory nodes on this
+    # layout. The upstream PS4-OpenOrbis-Mono Makefile applies this same GP4 fix.
+    python3 - OrbisAI.gp4 <<'PY'
+from pathlib import Path
+import sys
+
+gp4 = Path(sys.argv[1])
+content = gp4.read_text(encoding="utf-8")
+sce_sys = '<dir targ_name="sce_sys">'
+mono_dirs = '<dir targ_name="mono">\n\t\t\t<dir targ_name="4.5" />\n\t\t</dir>\n\t\t'
+
+if sce_sys not in content:
+    raise SystemExit("Generated GP4 has no sce_sys directory node.")
+if '<dir targ_name="mono">' not in content:
+    content = content.replace(sce_sys, mono_dirs + sce_sys, 1)
+
+gp4.write_text(content, encoding="utf-8")
+print("Verified GP4 includes the required mono/4.5 directory tree.")
+PY
+
     "${PKG_TOOL}" pkg_build OrbisAI.gp4 .
 )
 
