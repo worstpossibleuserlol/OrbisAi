@@ -11,10 +11,8 @@ namespace Orbis
         {
             try
             {
-                using (var application = new OrbisAIApplication())
-                {
-                    application.RunApplication();
-                }
+                var application = new OrbisAIApplication();
+                application.RunApplication();
             }
             catch (Exception error)
             {
