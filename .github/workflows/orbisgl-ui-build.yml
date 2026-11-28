@@ -1,0 +1,38 @@
+name: OrbisAI OrbisGL UI build
+
+on:
+  push:
+    branches:
+      - "feature/orbisgl-ui"
+  pull_request:
+    branches:
+      - "feature/orbisgl-ui"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-orbisgl-ui:
+    runs-on: windows-2022
+    steps:
+      - name: Check out OrbisAI with pinned nested dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore app/OrbisAI.UI/OrbisAI.UI.csproj -NonInteractive
+
+      - name: Compile the OrbisGL application
+        run: >
+          msbuild app/OrbisAI.UI/OrbisAI.UI.csproj
+          /t:Rebuild
+          /p:Configuration=Release
+          /p:Platform=AnyCPU
+          /m
+          /verbosity:minimal
+
