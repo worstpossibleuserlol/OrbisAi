@@ -66,3 +66,26 @@ jobs:
         shell: pwsh
         run: ./tests/bin/Release/OrbisAI.Storage.Tests.exe
 
+  build-launcher-icon:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out OrbisAI
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install image tooling
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Generate and validate the PS4 launcher icon
+        run: python scripts/generate-icon0.py
+
+      - name: Upload launcher icon artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrbisAI-ICON0
+          path: package/sce_sys/icon0.png
+          if-no-files-found: error
