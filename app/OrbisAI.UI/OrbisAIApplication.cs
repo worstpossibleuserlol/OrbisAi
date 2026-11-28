@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Globalization;
 using System.Numerics;
 using System.Reflection;
 using System.Threading;
@@ -26,7 +27,7 @@ namespace OrbisAI.UI
     internal interface ILocalInferenceBackend
     {
         bool IsReady { get; }
-        bool LoadModel(string modelPath, out string error);
+        bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error);
         bool TryGenerate(string prompt, out string response, out string error);
         void Cancel();
     }
@@ -35,7 +36,7 @@ namespace OrbisAI.UI
     {
         public bool IsReady { get { return false; } }
 
-        public bool LoadModel(string modelPath, out string error)
+        public bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error)
         {
             error = "The native local inference module is unavailable in this build.";
             return false;
@@ -68,6 +69,15 @@ namespace OrbisAI.UI
         private TextBox _modelPathBox;
         private Button _modelLoadButton;
         private Label _modelRuntimeStatus;
+        private TextBox _threadsBox;
+        private TextBox _contextTokensBox;
+        private TextBox _maxNewTokensBox;
+        private TextBox _temperatureBox;
+        private TextBox _topPBox;
+        private Button _saveSettingsButton;
+        private Label _settingsStatus;
+        private RuntimeInferenceSettings _runtimeSettings = RuntimeInferenceSettings.Defaults();
+        private RuntimeSettingsStore _settingsStore;
         private ConversationStore _conversationStore;
         private StoredConversation _currentConversation;
         private ulong _selectedHistoryId;
@@ -226,7 +236,17 @@ namespace OrbisAI.UI
             {
                 _ps4Storage = new Ps4ConversationStorage();
                 _conversationStore = _ps4Storage.Conversations;
+                _settingsStore = _ps4Storage.Settings;
                 _storageError = null;
+                try
+                {
+                    _runtimeSettings = _settingsStore.Load();
+                }
+                catch (Exception settingsError)
+                {
+                    _runtimeSettings = RuntimeInferenceSettings.Defaults();
+                    _storageError = "Saved settings were invalid; defaults are active: " + settingsError.Message;
+                }
             }
             catch (Exception error)
             {
@@ -294,7 +314,7 @@ namespace OrbisAI.UI
             _navChat.Links = new ControlLink { Up = _navExit, Down = _navHistory, Right = _promptBox };
             _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels, Right = _historyBackButton };
             _navModels.Links = new ControlLink { Up = _navHistory, Down = _navSettings, Right = _modelPathBox };
-            _navSettings.Links = new ControlLink { Up = _navModels, Down = _navAbout };
+            _navSettings.Links = new ControlLink { Up = _navModels, Down = _navAbout, Right = _threadsBox };
             _navAbout.Links = new ControlLink { Up = _navSettings, Down = _navExit };
             _navExit.Links = new ControlLink { Up = _navAbout, Down = _navChat };
             _historyBackButton.Links = new ControlLink { Left = _navHistory, Up = _navHistory, Down = _navChat };
@@ -413,14 +433,106 @@ namespace OrbisAI.UI
         {
             _settingsPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
             AddText(_settingsPage, "Settings", 34, 28, 36, TextPrimary);
-            AddText(_settingsPage, "Current interface and runtime configuration", 36, 80, 19, TextMuted);
+            AddText(_settingsPage, "Runtime values are saved locally and applied on the next model load", 36, 80, 19, TextMuted);
 
-            AddInfoCard(_settingsPage, "DISPLAY", "1920 × 1080 target canvas  •  60 FPS render-loop target", 28, 140, 1436, 112);
-            AddInfoCard(_settingsPage, "CONTROLLER", "DualShock 4  •  D-pad / left stick navigation  •  Cross confirm", 28, 270, 1436, 112);
-            AddInfoCard(_settingsPage, "PRIVACY", "No sign-in screen, API-key field, cloud endpoint, or remote inference fallback.", 28, 400, 1436, 112);
-            AddInfoCard(_settingsPage, "ENGINE", "Thread count, context length, and model loading become configurable after the native bridge is integrated.", 28, 530, 1436, 132);
-            AddText(_settingsPage, "These are status panels, not pretend controls. Runtime tuning is not exposed until it changes the actual engine.",
-                32, 715, 17, TextMuted);
+            Panel runtime = AddPanel(_settingsPage, 28, 135, 1436, 500, SurfaceRaised, 1.7f);
+            AddText(runtime, "LOCAL INFERENCE CONFIGURATION", 26, 20, 16, Accent);
+            AddSettingField(runtime, "CPU THREADS  (1–16)", "4", 26, 72, 400, out _threadsBox);
+            AddSettingField(runtime, "CONTEXT TOKENS  (128–4096)", "512", 500, 72, 400, out _contextTokensBox);
+            AddSettingField(runtime, "MAX OUTPUT TOKENS  (1–1024)", "192", 974, 72, 400, out _maxNewTokensBox);
+            AddSettingField(runtime, "TEMPERATURE  (0–2)", "0.7", 26, 235, 400, out _temperatureBox);
+            AddSettingField(runtime, "TOP-P  (>0–1)", "0.9", 500, 235, 400, out _topPBox);
+
+            _saveSettingsButton = AddButton(runtime, "Save Settings", 974, 250, 400, 72, true,
+                delegate { SaveRuntimeSettings(); });
+            _settingsStatus = AddText(runtime, "Changes take effect on the next model load.", 28, 395, 18, TextMuted);
+
+            _threadsBox.Links = new ControlLink { Right = _contextTokensBox, Down = _temperatureBox, Left = _navSettings };
+            _contextTokensBox.Links = new ControlLink { Left = _threadsBox, Right = _maxNewTokensBox, Down = _topPBox };
+            _maxNewTokensBox.Links = new ControlLink { Left = _contextTokensBox, Down = _saveSettingsButton };
+            _temperatureBox.Links = new ControlLink { Up = _threadsBox, Right = _topPBox, Down = _saveSettingsButton };
+            _topPBox.Links = new ControlLink { Left = _temperatureBox, Up = _contextTokensBox, Right = _saveSettingsButton };
+            _saveSettingsButton.Links = new ControlLink { Up = _topPBox, Left = _topPBox, Down = _navAbout };
+
+            AddInfoCard(_settingsPage, "DISPLAY", "1920 × 1080 target canvas  •  60 FPS render-loop target", 28, 660, 690, 90);
+            AddInfoCard(_settingsPage, "CONTROLLER / PRIVACY", "DualShock 4  •  no login  •  no API key  •  no cloud endpoint", 740, 660, 724, 90);
+            PopulateSettingsFields();
+        }
+
+        private void AddSettingField(Panel parent, string title, string initialValue,
+            int x, int y, int width, out TextBox textBox)
+        {
+            AddText(parent, title, x, y, 15, TextMuted);
+            textBox = new TextBox(width, 22);
+            textBox.Position = new Vector2(x, y + 28);
+            textBox.BackgroundColor = Canvas;
+            textBox.ForegroundColor = TextPrimary;
+            textBox.PrimaryBackgroundColor = AccentBlue;
+            textBox.PrimaryForegroundColor = TextPrimary;
+            textBox.Text = initialValue;
+            parent.AddChild(textBox);
+        }
+
+        private void PopulateSettingsFields()
+        {
+            if (_threadsBox == null)
+                return;
+
+            _threadsBox.Text = _runtimeSettings.Threads.ToString(CultureInfo.InvariantCulture);
+            _contextTokensBox.Text = _runtimeSettings.ContextTokens.ToString(CultureInfo.InvariantCulture);
+            _maxNewTokensBox.Text = _runtimeSettings.MaxNewTokens.ToString(CultureInfo.InvariantCulture);
+            _temperatureBox.Text = _runtimeSettings.Temperature.ToString("0.##", CultureInfo.InvariantCulture);
+            _topPBox.Text = _runtimeSettings.TopP.ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
+        private void SaveRuntimeSettings()
+        {
+            int threads;
+            uint contextTokens;
+            uint maxNewTokens;
+            float temperature;
+            float topP;
+
+            if (!int.TryParse(_threadsBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out threads) ||
+                !uint.TryParse(_contextTokensBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out contextTokens) ||
+                !uint.TryParse(_maxNewTokensBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out maxNewTokens) ||
+                !float.TryParse(_temperatureBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out temperature) ||
+                !float.TryParse(_topPBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out topP))
+            {
+                _settingsStatus.Text = "Invalid value. Use numbers and a dot for decimal values.";
+                return;
+            }
+
+            RuntimeInferenceSettings candidate = new RuntimeInferenceSettings
+            {
+                Threads = threads,
+                ContextTokens = contextTokens,
+                MaxNewTokens = maxNewTokens,
+                Temperature = temperature,
+                TopP = topP
+            };
+
+            string validationError;
+            if (!candidate.Validate(out validationError))
+            {
+                _settingsStatus.Text = validationError;
+                return;
+            }
+
+            try
+            {
+                if (_settingsStore != null)
+                    _settingsStore.Save(candidate);
+
+                _runtimeSettings = candidate;
+                _settingsStatus.Text = _settingsStore != null
+                    ? "Settings saved locally. Reload the model to apply these values."
+                    : "Settings updated for this session only; PS4 Savedata is unavailable.";
+            }
+            catch (Exception error)
+            {
+                _settingsStatus.Text = "Could not save settings: " + error.Message;
+            }
         }
 
         private void BuildAboutPage()
@@ -608,6 +720,8 @@ namespace OrbisAI.UI
                 RefreshHistory();
             if (page == UiPage.Models)
                 UpdateRuntimeStatus();
+            if (page == UiPage.Settings)
+                PopulateSettingsFields();
         }
 
         private void CreateNewConversation()
@@ -996,7 +1110,7 @@ namespace OrbisAI.UI
             _inferenceThread = new Thread(delegate()
             {
                 string error;
-                bool loaded = _inference.LoadModel(modelPath, out error);
+                bool loaded = _inference.LoadModel(modelPath, _runtimeSettings.Copy(), out error);
                 _uiActions.Enqueue(delegate
                 {
                     _inferenceBusy = false;
