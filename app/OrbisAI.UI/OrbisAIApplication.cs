@@ -314,7 +314,7 @@ namespace OrbisAI.UI
             try
             {
                 using (Stream stream = Assembly.GetExecutingAssembly()
-                    .GetManifestResourceStream("OrbisAI.UI.Assets.orbisai-logo.png"))
+                    .GetManifestResourceStream("OrbisAI.UI.Assets.orbisai-logo.jpg"))
                 {
                     if (stream == null)
                         return;
