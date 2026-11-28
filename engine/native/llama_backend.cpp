@@ -135,8 +135,13 @@ void orbisai_engine_destroy(OrbisAiEngine * engine) {
     }
 
     engine->cancelled.store(true, std::memory_order_relaxed);
-    std::lock_guard<std::mutex> lock(engine->mutex);
-    release_model(engine);
+    {
+        // Wait for an active operation before releasing model state.
+        std::lock_guard<std::mutex> lock(engine->mutex);
+        release_model(engine);
+    }
+
+    // The mutex must be unlocked before its owning engine object is destroyed.
     delete engine;
 }
 
