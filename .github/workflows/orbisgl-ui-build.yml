@@ -4,9 +4,25 @@ on:
   push:
     branches:
       - "feature/orbisgl-ui"
+    paths:
+      - "app/OrbisAI.UI/**"
+      - "tests/**"
+      - "third_party/OrbisGL"
+      - "third_party/OrbisGL/**"
+      - ".gitmodules"
+      - "scripts/patch-orbisgl-net45.ps1"
+      - "scripts/verify-mono-entrypoint.py"
   pull_request:
     branches:
       - "feature/orbisgl-ui"
+    paths:
+      - "app/OrbisAI.UI/**"
+      - "tests/**"
+      - "third_party/OrbisGL"
+      - "third_party/OrbisGL/**"
+      - ".gitmodules"
+      - "scripts/patch-orbisgl-net45.ps1"
+      - "scripts/verify-mono-entrypoint.py"
   workflow_dispatch:
 
 permissions:
