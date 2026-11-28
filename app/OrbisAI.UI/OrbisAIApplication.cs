@@ -360,9 +360,9 @@ namespace OrbisAI.UI
                 "CROSS  SELECT     CIRCLE  BACK     SQUARE  STOP     TRIANGLE  NEW CHAT     OPTIONS  SETTINGS",
                 26, 817, 15, TextMuted);
 
-            AddMessageBubble(MessageKind.Assistant,
+            RenderMessageBubble(MessageKind.Assistant,
                 "Welcome to OrbisAI. Your conversations stay on this console. Load a local GGUF model in Model Center to start chatting.");
-            AddMessageBubble(MessageKind.System,
+            RenderMessageBubble(MessageKind.System,
                 _inferenceInitializationError ?? "Native inference module initialized. No model is loaded yet; no prompt is sent to a server.");
         }
 
@@ -738,7 +738,7 @@ namespace OrbisAI.UI
             _chatTitle.Text = "New conversation";
             _runtimeStatus.Text = _inferenceInitializationError ??
                 (_inference != null && _inference.IsReady ? "MODEL READY  •  OFFLINE" : "NATIVE ENGINE READY  •  NO MODEL LOADED");
-            AddMessageBubble(MessageKind.Assistant,
+            RenderMessageBubble(MessageKind.Assistant,
                 "New conversation started. Load a local model in Model Center to begin.");
             ShowPage(UiPage.Chat);
             _promptBox.Focus();
@@ -770,10 +770,10 @@ namespace OrbisAI.UI
                     _currentConversation = _conversationStore.Create("New conversation");
                     ClearTranscript();
                     _chatTitle.Text = _currentConversation.Title;
-                    AddMessageBubble(MessageKind.Assistant,
+                    RenderMessageBubble(MessageKind.Assistant,
                         "Welcome to OrbisAI. Your conversations are saved locally on this PS4.");
-                    AddMessageBubble(MessageKind.System,
-                        "The local model runtime is not connected yet. No prompt is sent to a server.");
+                    RenderMessageBubble(MessageKind.System,
+                        _inferenceInitializationError ?? "Load a local model to begin. No prompt is sent to a server.");
                 }
 
                 if (warnings.Count > 0)
@@ -1045,6 +1045,7 @@ namespace OrbisAI.UI
             }
 
             AddMessageBubble(MessageKind.User, prompt);
+            string formattedPrompt = BuildConversationPrompt();
             _promptBox.Text = string.Empty;
             _runtimeStatus.Text = "GENERATING LOCALLY...";
             _sendButton.Text = "Stop";
@@ -1055,7 +1056,7 @@ namespace OrbisAI.UI
             {
                 string response;
                 string error;
-                bool succeeded = _inference.TryGenerate(prompt, out response, out error);
+                bool succeeded = _inference.TryGenerate(formattedPrompt, out response, out error);
                 _uiActions.Enqueue(delegate
                 {
                     _inferenceBusy = false;
@@ -1085,6 +1086,52 @@ namespace OrbisAI.UI
             _inferenceThread.IsBackground = true;
             _inferenceThread.Name = "OrbisAI local generation";
             _inferenceThread.Start();
+        }
+
+        private string BuildConversationPrompt()
+        {
+            const int maximumContextCharactersPerToken = 3;
+            const int systemReserveCharacters = 192;
+            int characterBudget = (int)_runtimeSettings.ContextTokens * maximumContextCharactersPerToken;
+            int historyBudget = Math.Max(0, characterBudget - systemReserveCharacters);
+
+            List<string> history = new List<string>();
+            int usedCharacters = 0;
+
+            if (_currentConversation != null)
+            {
+                for (int index = _currentConversation.Messages.Count - 1; index >= 0; index--)
+                {
+                    StoredMessage message = _currentConversation.Messages[index];
+                    if (message.Role == StoredMessageRole.System)
+                        continue;
+
+                    string text = message.Text ?? string.Empty;
+                    int remaining = historyBudget - usedCharacters;
+                    if (remaining <= 0)
+                        break;
+
+                    if (text.Length > remaining)
+                        text = text.Substring(text.Length - remaining);
+
+                    string role = message.Role == StoredMessageRole.User ? "user" : "assistant";
+                    history.Add("<|im_start|>" + role + "\n" + text + "\n<|im_end|>\n");
+                    usedCharacters += text.Length;
+                }
+            }
+
+            history.Reverse();
+            StringBuilder result = new StringBuilder();
+            result.Append("<|im_start|>system\n");
+            result.Append("You are OrbisAI, a helpful offline assistant running locally on a PlayStation 4. ");
+            result.Append("Answer clearly and honestly. Do not claim to access the internet or remote services. ");
+            result.Append("If unsure, say so.\n<|im_end|>\n");
+
+            foreach (string turn in history)
+                result.Append(turn);
+
+            result.Append("<|im_start|>assistant\n");
+            return result.ToString();
         }
 
         private void BeginModelLoad()
