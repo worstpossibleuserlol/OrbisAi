@@ -24,9 +24,6 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Restore NuGet packages
-        run: nuget restore app/OrbisAI.UI/OrbisAI.UI.csproj -NonInteractive
-
       - name: Install .NET Framework 4.5 reference assemblies
         shell: pwsh
         run: |
@@ -35,6 +32,13 @@ jobs:
           $target = Join-Path "${env:ProgramFiles(x86)}" "Reference Assemblies/Microsoft/Framework/.NETFramework/v4.5"
           New-Item -ItemType Directory -Force -Path $target | Out-Null
           Copy-Item -Path (Join-Path $source "*") -Destination $target -Recurse -Force
+
+      - name: Restore NuGet packages for the complete project graph
+        run: >
+          msbuild app/OrbisAI.UI/OrbisAI.UI.csproj
+          /t:Restore
+          /p:RestorePackagesConfig=true
+          /verbosity:minimal
 
       - name: Compile the OrbisGL application
         run: >
