@@ -1,0 +1,24 @@
+name: OrbisAI runner diagnostic
+
+on:
+  push:
+    branches:
+      - "feature/orbisgl-ui"
+    paths:
+      - ".github/workflows/orbisai-runner-diagnostic.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-smoke:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 2
+    steps:
+      - name: Confirm hosted runner allocation
+        run: |
+          echo "runner allocation succeeded"
+          echo "runner: $RUNNER_NAME"
+          echo "os: $RUNNER_OS"
+          uname -a
