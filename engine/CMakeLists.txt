@@ -43,3 +43,9 @@ if(MSVC)
 else()
     target_compile_options(orbisai_native PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# Explicit host-only regression test for the native cancellation state. It is
+# excluded from the default build so it is never packaged into the PS4 PRX.
+add_executable(orbisai_native_cancel_test EXCLUDE_FROM_ALL
+    "${CMAKE_CURRENT_LIST_DIR}/../tests/native_cancel_test.cpp")
+target_link_libraries(orbisai_native_cancel_test PRIVATE orbisai_native)

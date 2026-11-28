@@ -66,6 +66,10 @@ namespace OrbisAI.UI
             IntPtr engine, byte[] prompt, byte[] outputBuffer, UIntPtr outputCapacity,
             out UIntPtr outputBytes, byte[] errorBuffer, UIntPtr errorCapacity);
 
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_reset_cancel",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern void NativeResetCancel(IntPtr engine);
+
         [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_cancel",
             CallingConvention = CallingConvention.Cdecl)]
         private static extern void NativeCancel(IntPtr engine);
@@ -195,6 +199,17 @@ namespace OrbisAI.UI
                 }
 
                 return true;
+            }
+        }
+
+        public void ResetCancellation()
+        {
+            lock (_sync)
+            {
+                if (_engine == IntPtr.Zero)
+                    throw new InvalidOperationException("The native inference engine is not available.");
+
+                NativeResetCancel(_engine);
             }
         }
 

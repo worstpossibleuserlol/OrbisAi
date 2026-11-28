@@ -30,6 +30,7 @@ namespace OrbisAI.UI
         bool IsReady { get; }
         bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error);
         bool TryGenerate(string prompt, out string response, out string error);
+        void ResetCancellation();
         void Cancel();
     }
 
@@ -51,6 +52,7 @@ namespace OrbisAI.UI
             return false;
         }
 
+        public void ResetCancellation() { }
         public void Cancel() { }
     }
 
@@ -1135,6 +1137,18 @@ namespace OrbisAI.UI
                 return;
             }
 
+            try
+            {
+                _inference.ResetCancellation();
+            }
+            catch (Exception resetError)
+            {
+                AddMessageBubble(MessageKind.System,
+                    "Could not prepare local inference: " + resetError.Message);
+                _runtimeStatus.Text = "LOCAL INFERENCE ERROR";
+                return;
+            }
+
             AddMessageBubble(MessageKind.User, prompt);
             _promptBox.Text = string.Empty;
             _runtimeStatus.Text = "GENERATING LOCALLY...";
@@ -1144,9 +1158,18 @@ namespace OrbisAI.UI
 
             _inferenceThread = new Thread(delegate()
             {
-                string response;
-                string error;
-                bool succeeded = _inference.TryGenerate(formattedPrompt, out response, out error);
+                string response = null;
+                string error = null;
+                bool succeeded = false;
+                try
+                {
+                    succeeded = _inference.TryGenerate(formattedPrompt, out response, out error);
+                }
+                catch (Exception workerError)
+                {
+                    error = "Local generation failed unexpectedly: " + workerError.Message;
+                }
+
                 _uiActions.Enqueue(delegate
                 {
                     _inferenceBusy = false;
@@ -1251,6 +1274,16 @@ namespace OrbisAI.UI
             }
 
             string modelPath = (_modelPathBox.Text ?? string.Empty).Trim();
+            try
+            {
+                _inference.ResetCancellation();
+            }
+            catch (Exception resetError)
+            {
+                _modelRuntimeStatus.Text = "Could not prepare model loading: " + resetError.Message;
+                return;
+            }
+
             _modelLoadButton.Text = "Loading...";
             _modelRuntimeStatus.Text = "LOADING GGUF FROM LOCAL STORAGE...";
             _inferenceBusy = true;
@@ -1258,8 +1291,17 @@ namespace OrbisAI.UI
 
             _inferenceThread = new Thread(delegate()
             {
-                string error;
-                bool loaded = _inference.LoadModel(modelPath, _runtimeSettings.Copy(), out error);
+                string error = null;
+                bool loaded = false;
+                try
+                {
+                    loaded = _inference.LoadModel(modelPath, _runtimeSettings.Copy(), out error);
+                }
+                catch (Exception workerError)
+                {
+                    error = "Model loading failed unexpectedly: " + workerError.Message;
+                }
+
                 _uiActions.Enqueue(delegate
                 {
                     _inferenceBusy = false;

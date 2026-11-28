@@ -51,6 +51,7 @@ int32_t orbisai_engine_generate(
     char * error_buffer,
     size_t error_capacity);
 
+void orbisai_engine_reset_cancel(OrbisAiEngine * engine);
 void orbisai_engine_cancel(OrbisAiEngine * engine);
 int32_t orbisai_engine_is_ready(const OrbisAiEngine * engine);
 

@@ -16,13 +16,14 @@ on:
       - "tests/**"
       - "third_party/llama.cpp"
       - "third_party/OrbisGL"
+      - "!**/.gitkeep"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: orbisai-final-package
+  group: orbisai-final-package-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

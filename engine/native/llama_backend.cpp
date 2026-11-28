@@ -165,7 +165,10 @@ int32_t orbisai_engine_load_model(
     }
 
     std::lock_guard<std::mutex> lock(engine->mutex);
-    engine->cancelled.store(false, std::memory_order_relaxed);
+    if (engine->cancelled.load(std::memory_order_relaxed)) {
+        set_error(error_buffer, error_capacity, "Model loading was cancelled.");
+        return ORBISAI_ENGINE_CANCELLED;
+    }
     release_model(engine);
 
     try {
@@ -175,6 +178,11 @@ int32_t orbisai_engine_load_model(
         model_params.n_gpu_layers = 0;
 
         engine->model = llama_model_load_from_file(model_path, model_params);
+        if (engine->cancelled.load(std::memory_order_relaxed)) {
+            release_model(engine);
+            set_error(error_buffer, error_capacity, "Model loading was cancelled.");
+            return ORBISAI_ENGINE_CANCELLED;
+        }
         if (engine->model == nullptr) {
             set_error(error_buffer, error_capacity, "llama.cpp could not load this GGUF model file.");
             return ORBISAI_ENGINE_MODEL_LOAD_FAILED;
@@ -192,9 +200,12 @@ int32_t orbisai_engine_load_model(
 
         engine->context = llama_init_from_model(engine->model, context_params);
         if (engine->context == nullptr) {
+            const bool was_cancelled = engine->cancelled.load(std::memory_order_relaxed);
             release_model(engine);
-            set_error(error_buffer, error_capacity, "llama.cpp could not create the inference context.");
-            return ORBISAI_ENGINE_MODEL_LOAD_FAILED;
+            set_error(error_buffer, error_capacity, was_cancelled
+                ? "Model loading was cancelled."
+                : "llama.cpp could not create the inference context.");
+            return was_cancelled ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_MODEL_LOAD_FAILED;
         }
 
         engine->vocab = llama_model_get_vocab(engine->model);
@@ -205,19 +216,29 @@ int32_t orbisai_engine_load_model(
             return ORBISAI_ENGINE_MODEL_LOAD_FAILED;
         }
 
+        if (engine->cancelled.load(std::memory_order_relaxed)) {
+            release_model(engine);
+            set_error(error_buffer, error_capacity, "Model loading was cancelled.");
+            return ORBISAI_ENGINE_CANCELLED;
+        }
         if (error_buffer != nullptr && error_capacity > 0)
             error_buffer[0] = '\0';
         return ORBISAI_ENGINE_OK;
     }
     catch (const std::exception & error) {
+        const bool was_cancelled = engine->cancelled.load(std::memory_order_relaxed);
         release_model(engine);
-        set_error(error_buffer, error_capacity, error.what());
-        return ORBISAI_ENGINE_INTERNAL_ERROR;
+        set_error(error_buffer, error_capacity, was_cancelled
+            ? "Model loading was cancelled." : error.what());
+        return was_cancelled ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_INTERNAL_ERROR;
     }
     catch (...) {
+        const bool was_cancelled = engine->cancelled.load(std::memory_order_relaxed);
         release_model(engine);
-        set_error(error_buffer, error_capacity, "Unexpected error while loading the local model.");
-        return ORBISAI_ENGINE_INTERNAL_ERROR;
+        set_error(error_buffer, error_capacity, was_cancelled
+            ? "Model loading was cancelled."
+            : "Unexpected error while loading the local model.");
+        return was_cancelled ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_INTERNAL_ERROR;
     }
 }
 
@@ -249,12 +270,14 @@ int32_t orbisai_engine_generate(
     }
 
     std::lock_guard<std::mutex> lock(engine->mutex);
+    if (engine->cancelled.load(std::memory_order_relaxed)) {
+        set_error(error_buffer, error_capacity, "Generation was cancelled.");
+        return ORBISAI_ENGINE_CANCELLED;
+    }
     if (engine->model == nullptr || engine->context == nullptr || engine->vocab == nullptr) {
         set_error(error_buffer, error_capacity, "No local model is loaded.");
         return ORBISAI_ENGINE_NOT_READY;
     }
-
-    engine->cancelled.store(false, std::memory_order_relaxed);
 
     try {
         llama_memory_clear(llama_get_memory(engine->context), true);
@@ -403,13 +426,22 @@ int32_t orbisai_engine_generate(
         return result;
     }
     catch (const std::exception & error) {
-        set_error(error_buffer, error_capacity, error.what());
-        return ORBISAI_ENGINE_INTERNAL_ERROR;
+        const bool was_cancelled = engine->cancelled.load(std::memory_order_relaxed);
+        set_error(error_buffer, error_capacity, was_cancelled
+            ? "Generation was cancelled." : error.what());
+        return was_cancelled ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_INTERNAL_ERROR;
     }
     catch (...) {
-        set_error(error_buffer, error_capacity, "Unexpected error during local inference.");
-        return ORBISAI_ENGINE_INTERNAL_ERROR;
+        const bool was_cancelled = engine->cancelled.load(std::memory_order_relaxed);
+        set_error(error_buffer, error_capacity, was_cancelled
+            ? "Generation was cancelled." : "Unexpected error during local inference.");
+        return was_cancelled ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_INTERNAL_ERROR;
     }
+}
+
+void orbisai_engine_reset_cancel(OrbisAiEngine * engine) {
+    if (engine != nullptr)
+        engine->cancelled.store(false, std::memory_order_relaxed);
 }
 
 void orbisai_engine_cancel(OrbisAiEngine * engine) {
