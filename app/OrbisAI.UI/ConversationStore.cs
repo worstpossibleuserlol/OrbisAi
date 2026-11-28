@@ -305,10 +305,26 @@ namespace OrbisAI.UI
             if (value.Length == 0)
                 value = "New conversation";
 
-            while (StrictUtf8.GetByteCount(value) > MaxTitleBytes && value.Length > 0)
-                value = value.Substring(0, value.Length - 1);
+            if (StrictUtf8.GetByteCount(value) <= MaxTitleBytes)
+                return value;
 
-            return value;
+            StringBuilder safe = new StringBuilder();
+            int byteCount = 0;
+            for (int index = 0; index < value.Length;)
+            {
+                int characterLength = char.IsHighSurrogate(value[index]) &&
+                    index + 1 < value.Length && char.IsLowSurrogate(value[index + 1]) ? 2 : 1;
+                string character = value.Substring(index, characterLength);
+                int characterBytes = StrictUtf8.GetByteCount(character);
+                if (byteCount + characterBytes > MaxTitleBytes)
+                    break;
+
+                safe.Append(character);
+                byteCount += characterBytes;
+                index += characterLength;
+            }
+
+            return safe.Length == 0 ? "New conversation" : safe.ToString();
         }
 
         private static ulong UnixNow()
