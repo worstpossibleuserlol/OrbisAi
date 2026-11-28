@@ -328,7 +328,7 @@ namespace OrbisAI.UI
             _historySearchBox.Links = new ControlLink { Left = _navHistory, Right = _historySearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
             _historySearchButton.Links = new ControlLink { Left = _historySearchBox, Right = _historyClearSearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
             _historyClearSearchButton.Links = new ControlLink { Left = _historySearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
-            _historyOpenButton.Links = new ControlLink { Up = _historyButtons.Count > 0 ? _historyButtons[0] : _historySearchBox, Right = _historyRenameButton };
+            _historyOpenButton.Links = new ControlLink { Up = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : _historySearchBox, Right = _historyRenameButton };
             _historyRenameButton.Links = new ControlLink { Left = _historyOpenButton, Right = _historyDeleteButton };
             _historyDeleteButton.Links = new ControlLink { Left = _historyRenameButton, Right = _historyBackButton };
             _historyBackButton.Links = new ControlLink { Left = _historyDeleteButton, Up = _navHistory };
@@ -972,7 +972,7 @@ namespace OrbisAI.UI
 
                 _historyOpenButton.Links = new ControlLink
                 {
-                    Up = _historyButtons.Count > 0 ? _historyButtons[_historyButtons.Count - 1] : _historySearchBox,
+                    Up = _historyButtons.Count > 0 ? (Control)_historyButtons[_historyButtons.Count - 1] : _historySearchBox,
                     Right = _historyRenameButton
                 };
             }
