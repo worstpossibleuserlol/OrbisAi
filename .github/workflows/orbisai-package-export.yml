@@ -6,6 +6,8 @@ on:
       - "feature/orbisgl-ui"
     paths:
       - ".github/workflows/orbisai-package-export.yml"
+      - "scripts/**"
+      - "package/**"
   workflow_dispatch:
 
 permissions:
