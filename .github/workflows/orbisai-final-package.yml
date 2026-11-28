@@ -10,6 +10,9 @@ on:
       - "include/**"
       - "cmake/**"
       - "package/**"
+      - "!package/README.md"
+      - "scripts/**"
+      - ".github/workflows/orbisai-final-package.yml"
       - "tests/**"
       - "third_party/llama.cpp"
       - "third_party/OrbisGL"
@@ -175,7 +178,15 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full curl xz-utils file binutils libicu-dev python3 python3-pil
+          sudo apt-get install -y p7zip-full curl xz-utils file binutils libicu-dev
+
+      - name: Set up modern Python for package tooling
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Pillow
+        run: python -m pip install --disable-pip-version-check Pillow
 
       - name: Generate the supplied-logo PS4 launcher icon
         shell: bash
@@ -206,18 +217,74 @@ jobs:
           test -x "$SDK_ROOT/bin/linux/create-gp4"
           echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
 
+      - name: Set up .NET 10 for the patched package builder
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build LibOrbisPkg with extra PlayGo chunk-hash reservation
+        shell: bash
+        run: |
+          git clone --quiet https://github.com/maxton/LibOrbisPkg.git "$RUNNER_TEMP/LibOrbisPkg"
+          git -C "$RUNNER_TEMP/LibOrbisPkg" checkout --quiet 643477263b2644e0803e0f58b8726ea4e3f3b7d4
+          python - "$RUNNER_TEMP/LibOrbisPkg" <<'PY'
+          from pathlib import Path
+          import sys
+
+          root = Path(sys.argv[1])
+          source = root / "LibOrbisPkg/PKG/PkgBuilder.cs"
+          source_text = source.read_text(encoding="utf-8-sig")
+          old_line = "e.DataSize = (uint)(pkgSize / 0x10000L) * 4;"
+          new_line = "e.DataSize = (uint)(pkgSize / 0x10000L) * 4 + 0x10000; // reserve extra PlayGo chunk-hash space"
+          if source_text.count(old_line) != 1:
+              raise SystemExit("Pinned LibOrbisPkg PlayGo sizing line changed; refusing an unreviewed patch.")
+          source.write_text(source_text.replace(old_line, new_line), encoding="utf-8")
+          for project in ("PkgTool.Core/PkgTool.Core.csproj", "LibOrbisPkg.Core/LibOrbisPkg.Core.csproj"):
+              path = root / project
+              value = path.read_text(encoding="utf-8-sig")
+              old_target = "<TargetFramework>netcoreapp3.0</TargetFramework>"
+              if value.count(old_target) != 1:
+                  raise SystemExit(f"Unexpected target framework in {project}")
+              path.write_text(value.replace(old_target, "<TargetFramework>net10.0</TargetFramework>"), encoding="utf-8")
+          print("Applied the pinned PlayGo allocation fix.")
+          PY
+          export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+          dotnet publish "$RUNNER_TEMP/LibOrbisPkg/PkgTool.Core/PkgTool.Core.csproj" \
+            --configuration Release \
+            --output "$RUNNER_TEMP/pkgtool-fixed"
+          test -x "$RUNNER_TEMP/pkgtool-fixed/PkgTool.Core"
+
       - name: Build the unsigned PS4 package
         shell: bash
         run: |
           export MONO_TEMPLATE_DIR="$RUNNER_TEMP/orbisai-mono-template"
           export APP_OUTPUT_DIR="$GITHUB_WORKSPACE/.ci-artifacts/managed-output"
           export NATIVE_PRX_PATH="$GITHUB_WORKSPACE/.ci-artifacts/native-prx/liborbisai_native.prx"
+          export PKG_TOOL_PATH="$RUNNER_TEMP/pkgtool-fixed/PkgTool.Core"
           export PKG_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
           bash scripts/package-orbisai.sh
 
-      - name: Publish OrbisAI v1.0.0 PKG to the workflow run
+      - name: Publish OrbisAI v1.0.0 PKG to the private output branch
         shell: bash
         run: |
-          echo "Unsigned PKG created at dist/OrbisAI_1.0.0.pkg"
-          ls -lh dist/OrbisAI_1.0.0.pkg
-          sha256sum dist/OrbisAI_1.0.0.pkg
+          PKG="$GITHUB_WORKSPACE/dist/OrbisAI_1.0.0.pkg"
+          test -s "$PKG"
+          SIZE="$(stat -c '%s' "$PKG")"
+          echo "OrbisAI_1.0.0.pkg: $SIZE bytes"
+          if [ "$SIZE" -ge 100000000 ]; then
+            echo "PKG is at least 100 MB; refusing to commit a file GitHub rejects." >&2
+            exit 1
+          fi
+          sha256sum "$PKG"
+          mkdir -p .ci-artifacts/package
+          cp "$PKG" .ci-artifacts/package/OrbisAI_1.0.0.pkg
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f .ci-artifacts/package/OrbisAI_1.0.0.pkg
+          if git diff --cached --quiet; then
+            echo "The private package output branch already contains this exact PKG."
+          else
+            git commit -m "build: publish private OrbisAI v1.0.0 PKG [skip ci]"
+          fi
+          git push --force origin HEAD:refs/heads/orbisai-package-output
+          echo "Private package branch updated: orbisai-package-output"
