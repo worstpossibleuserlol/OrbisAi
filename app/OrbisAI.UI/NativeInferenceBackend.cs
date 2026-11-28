@@ -194,10 +194,10 @@ namespace OrbisAI.UI
 
         public void Cancel()
         {
-            IntPtr engine;
-            lock (_sync)
-                engine = _engine;
-
+            // Cancel must not wait for TryGenerate's lock: generation owns that
+            // lock while llama.cpp runs, and the native cancellation flag is atomic.
+            IntPtr engine = System.Threading.Interlocked.CompareExchange(
+                ref _engine, IntPtr.Zero, IntPtr.Zero);
             if (engine != IntPtr.Zero)
                 NativeCancel(engine);
         }
