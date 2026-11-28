@@ -124,6 +124,7 @@ jobs:
           export MONO_TEMPLATE_DIR="$RUNNER_TEMP/orbisai-mono-template"
           export APP_OUTPUT_DIR="$GITHUB_WORKSPACE/.ci-artifacts/managed-output"
           export NATIVE_PRX_PATH="$GITHUB_WORKSPACE/.ci-artifacts/native-prx/liborbisai_native.prx"
+          export PKG_TOOL_PATH="$RUNNER_TEMP/pkgtool-fixed/PkgTool.Core"
           export PKG_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
           bash scripts/package-orbisai.sh
           PKG="$GITHUB_WORKSPACE/dist/OrbisAI_1.0.0.pkg"
