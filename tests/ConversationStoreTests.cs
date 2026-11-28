@@ -17,6 +17,51 @@ namespace OrbisAI.Storage.Tests
                 throw new InvalidOperationException("Assertion failed: " + message);
         }
 
+        private static void RunSettingsTests(string directory)
+        {
+            RuntimeSettingsStore settingsStore = new RuntimeSettingsStore(directory);
+            RuntimeInferenceSettings settings = settingsStore.Load();
+            Assert(settings.Threads == 4, "default thread count");
+            Assert(settings.ContextTokens == 512, "default context size");
+            Assert(settings.MaxNewTokens == 192, "default output limit");
+
+            settings.Threads = 6;
+            settings.ContextTokens = 1024;
+            settings.MaxNewTokens = 256;
+            settings.Temperature = 0.65f;
+            settings.TopP = 0.92f;
+            settingsStore.Save(settings);
+
+            RuntimeInferenceSettings loaded = settingsStore.Load();
+            Assert(loaded.Threads == 6, "thread setting round trip");
+            Assert(loaded.ContextTokens == 1024, "context setting round trip");
+            Assert(loaded.MaxNewTokens == 256, "generation limit round trip");
+            Assert(Math.Abs(loaded.Temperature - 0.65f) < 0.0001f, "temperature round trip");
+            Assert(Math.Abs(loaded.TopP - 0.92f) < 0.0001f, "top-p round trip");
+
+            RuntimeInferenceSettings invalid = loaded.Copy();
+            invalid.Threads = 0;
+            bool rejected = false;
+            try { settingsStore.Save(invalid); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "invalid settings must not be saved");
+
+            string path = Path.Combine(directory, "runtime.cfg");
+            string backup = path + ".bak";
+            File.Copy(path, backup, true);
+            File.Delete(path);
+            settingsStore = new RuntimeSettingsStore(directory);
+            loaded = settingsStore.Load();
+            Assert(loaded.Threads == 6, "settings store recovers interrupted replacement");
+            Assert(!File.Exists(backup), "settings backup is consumed during recovery");
+
+            File.WriteAllText(path, "not-a-valid-config", new UTF8Encoding(false));
+            rejected = false;
+            try { settingsStore.Load(); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "malformed settings file must be rejected");
+        }
+
         public static int Main(string[] args)
         {
             string root = Path.Combine(Path.GetTempPath(), "orbisai-storage-" + Guid.NewGuid().ToString("N"));
@@ -97,7 +142,9 @@ namespace OrbisAI.Storage.Tests
                 Assert(store.Load(conversation.Id) == null, "deleted conversation should no longer load");
                 Assert(!store.Delete(conversation.Id), "deleting a missing conversation should return false");
 
-                Console.WriteLine("ConversationStore tests passed (" + _assertions + " assertions).");
+                RunSettingsTests(Path.Combine(root, "settings"));
+
+                Console.WriteLine("ConversationStore and runtime settings tests passed (" + _assertions + " assertions).");
                 return 0;
             }
             catch (Exception error)
