@@ -9,6 +9,7 @@ on:
       - ".github/workflows/orbisai-package-export.yml"
       - "scripts/**"
       - "package/**"
+      - "!package/README.md"
   workflow_dispatch:
 
 permissions:
