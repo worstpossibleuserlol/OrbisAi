@@ -10,8 +10,14 @@ OrbisAI is a strictly offline AI assistant designed for jailbroken PlayStation 4
 - **Execution:** CPU-first, with conservative build flags until PS4 hardware testing proves which optimizations are safe
 - **Runtime:** local model files and local conversation storage only
 
+## Development branches
+
+- [engine/llama-cpp-orbis](../../tree/engine/llama-cpp-orbis) — pinned inference engine and Orbis CMake profile
+- [feature/model-smollm2](../../tree/feature/model-smollm2) — local GGUF model manifest and runtime defaults
+- [feature/controller-ui](../../tree/feature/controller-ui) — DualShock 4 action map and chat navigation state
+- [feature/local-storage](../../tree/feature/local-storage) — bounded local conversation format and portable tests
+- [ci/ps4-validation](../../tree/ci/ps4-validation) — combined development branch with host-validation workflow
+
 ## Development status
 
-This repository is an early engineering scaffold. A pinned copy of the inference engine and separate feature branches are being prepared. The upstream llama.cpp project does not provide a verified PS4/Orbis target, so an Orbis-specific port and an actual console build are still required. No smooth-performance or hardware-compatibility claim is made until it is measured on a real PS4.
-
-See the feature branches for the engine integration, model manifest, controller UI, local conversation storage, and validation workflow.
+The repository now contains an engine integration scaffold and separate feature branches. The llama.cpp upstream source is pinned as a real Git submodule, but upstream does not provide a verified PS4/Orbis target. An Orbis-specific port and actual console build are still required. The model weights are not yet included, and smooth performance has not been measured on PS4 hardware.
