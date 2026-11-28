@@ -29,9 +29,10 @@ set(CMAKE_CXX_COMPILER_TARGET x86_64-pc-freebsd12-elf)
 set(ORBIS_COMMON_FLAGS
     "-fPIC -funwind-tables -DPS4 -D_LIBUNWIND_IS_BAREMETAL=1")
 
-set(CMAKE_C_FLAGS_INIT "${ORBIS_COMMON_FLAGS}")
+set(CMAKE_C_FLAGS_INIT
+    "${ORBIS_COMMON_FLAGS} -isystem ${ORBIS_SDK}/include")
 set(CMAKE_CXX_FLAGS_INIT
-    "${ORBIS_COMMON_FLAGS} -isystem ${ORBIS_SDK}/include/c++/v1")
+    "${ORBIS_COMMON_FLAGS} -isystem ${ORBIS_SDK}/include/c++/v1 -isystem ${ORBIS_SDK}/include")
 
 set(CMAKE_FIND_ROOT_PATH "${ORBIS_SDK}")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
