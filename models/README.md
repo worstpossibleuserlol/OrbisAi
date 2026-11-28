@@ -8,7 +8,8 @@ OrbisAI is offline-only at runtime. Model weights must be present in the console
 - Format: GGUF
 - Quantization: Q4_K_M
 - Approximate artifact size: 105 MB
-- Suggested install path: /data/OrbisAI/models/SmolLM2-135M-Instruct-Q4_K_M.gguf
+- Manifest install path: data/models/SmolLM2-135M-Instruct-Q4_K_M.gguf, relative to the OrbisAI data root.
+- Model Center default absolute path: /data/OrbisAI/models/SmolLM2-135M-Instruct-Q4_K_M.gguf.
 - Source model card: https://huggingface.co/tensorblock/SmolLM2-135M-Instruct-GGUF
 - License reported by the model card: Apache-2.0
 
