@@ -1,5 +1,5 @@
 # PS4 package assets
 
-sce_sys/icon0.png contains the OrbisAI icon artwork supplied by the project owner, resized to 512×512 PNG for the planned PS4 application package.
+The supplied OrbisAI logo is embedded in the UI from `assets/orbisai-logo.jpg.base64`. The required PS4 `sce_sys/icon0.png` still needs to be generated at 512×512 during packaging.
 
-This directory is not a complete package. The required application metadata, executable/bootstrap, runtime, package manifest, and final PKG have not been generated or validated. Do not rename this folder as a finished installable build.
+This directory is not a complete package. Application metadata, executable/bootstrap, runtime, package manifest, and final PKG have not been generated or validated. Do not treat this folder as an installable build.
