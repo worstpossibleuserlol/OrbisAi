@@ -1,0 +1,24 @@
+{
+  "display": {
+    "fullscreen": true,
+    "target_width": 1920,
+    "target_height": 1080,
+    "safe_margin_px": 48
+  },
+  "chat": {
+    "font_size_px": 24,
+    "message_max_width_percent": 78,
+    "show_timestamps": true,
+    "auto_scroll_to_latest": true
+  },
+  "controller": {
+    "confirm": "cross",
+    "back": "circle",
+    "stop_generation": "square",
+    "new_conversation": "triangle",
+    "settings": "options",
+    "scroll_previous": "l1",
+    "scroll_next": "r1",
+    "allow_touch_controls": false
+  }
+}
