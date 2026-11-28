@@ -7,7 +7,27 @@ on:
       - "engine/**"
       - "feature/**"
       - "ci/**"
+    paths:
+      - "engine/**"
+      - "include/**"
+      - "cmake/**"
+      - "tests/**"
+      - "tools/**"
+      - "data/**"
+      - "scripts/verify-engine-submodule.sh"
+      - "scripts/run-storage-tests.sh"
+      - "scripts/run-controller-tests.sh"
   pull_request:
+    paths:
+      - "engine/**"
+      - "include/**"
+      - "cmake/**"
+      - "tests/**"
+      - "tools/**"
+      - "data/**"
+      - "scripts/verify-engine-submodule.sh"
+      - "scripts/run-storage-tests.sh"
+      - "scripts/run-controller-tests.sh"
   workflow_dispatch:
 
 permissions:
