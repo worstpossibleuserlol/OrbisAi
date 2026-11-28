@@ -5,7 +5,8 @@
 OrbisAI's initial model candidate is SmolLM2 135M Instruct in GGUF Q4_K_M format. The repository includes model metadata only; it does not include the model weights.
 
 - Candidate file: SmolLM2-135M-Instruct-Q4_K_M.gguf
-- Suggested local path: /data/OrbisAI/models/SmolLM2-135M-Instruct-Q4_K_M.gguf
+- Manifest path: data/models/SmolLM2-135M-Instruct-Q4_K_M.gguf, relative to the OrbisAI data root.
+- Model Center default absolute path: /data/OrbisAI/models/SmolLM2-135M-Instruct-Q4_K_M.gguf.
 - Format: GGUF
 - Prompt template: ChatML
 - Reported license: Apache-2.0; verify the exact artifact and model card before redistribution.
