@@ -79,8 +79,8 @@ missing=()
 [[ -n "$MONO_45" ]] || missing+=("mono/4.5")
 [[ -n "$RIGHT_SPRX" ]] || missing+=("sce_sys/about/right.sprx")
 
-if [[ "\${#missing[@]}" -gt 0 ]]; then
-    printf 'The official Mono archive is missing required component(s): %s\n' "\${missing[*]}" >&2
+if [[ "${#missing[@]}" -gt 0 ]]; then
+    printf 'The official Mono archive is missing required component(s): %s\n' "${missing[*]}" >&2
     echo "Archive paths containing relevant names:" >&2
     python3 - "$EXTRACTED" <<'PY'
 from pathlib import Path
@@ -120,7 +120,7 @@ for required in \
     }
 done
 
-echo "PS4-OpenOrbis-Mono template \${RELEASE_TAG} assembled from the official split archive."
+echo "PS4-OpenOrbis-Mono template ${RELEASE_TAG} assembled from the official split archive."
 echo "Template directory: $DESTINATION"
 echo "Archive SHA-256: $(sha256sum "$ARCHIVE" | awk '{print $1}')"
 echo "Template EBOOT: $DESTINATION/eboot.bin"
