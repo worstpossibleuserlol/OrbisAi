@@ -7,7 +7,7 @@ namespace Orbis
     // PS4-OpenOrbis-Mono invokes this exact managed entry point.
     public static class Program
     {
-        public static void Main(string[] args)
+        public static void Main()
         {
             try
             {
