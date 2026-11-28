@@ -18,21 +18,18 @@ namespace OrbisAI.UI
         public float Temperature;
         public uint RandomSeed;
 
-        public static NativeEngineOptions Default
+        public static NativeEngineOptions From(RuntimeInferenceSettings settings)
         {
-            get
+            return new NativeEngineOptions
             {
-                return new NativeEngineOptions
-                {
-                    Threads = 4,
-                    ContextTokens = 512,
-                    MaxNewTokens = 192,
-                    TopK = 40,
-                    TopP = 0.9f,
-                    Temperature = 0.7f,
-                    RandomSeed = 0x4F524249
-                };
-            }
+                Threads = settings.Threads,
+                ContextTokens = settings.ContextTokens,
+                MaxNewTokens = settings.MaxNewTokens,
+                TopK = 40,
+                TopP = settings.TopP,
+                Temperature = settings.Temperature,
+                RandomSeed = 0x4F524249
+            };
         }
     }
 
@@ -99,9 +96,22 @@ namespace OrbisAI.UI
             }
         }
 
-        public bool LoadModel(string modelPath, out string error)
+        public bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error)
         {
             error = null;
+            if (settings == null)
+            {
+                error = "Runtime settings are missing.";
+                return false;
+            }
+
+            string settingsError;
+            if (!settings.Validate(out settingsError))
+            {
+                error = settingsError;
+                return false;
+            }
+
             if (string.IsNullOrWhiteSpace(modelPath))
             {
                 error = "Enter the full path to a local GGUF model.";
@@ -123,7 +133,7 @@ namespace OrbisAI.UI
                 }
 
                 byte[] errorBuffer = new byte[ErrorCapacity];
-                NativeEngineOptions options = NativeEngineOptions.Default;
+                NativeEngineOptions options = NativeEngineOptions.From(settings);
                 int result = NativeLoadModel(_engine, NullTerminatedUtf8(modelPath), ref options,
                     errorBuffer, new UIntPtr(ErrorCapacity));
                 if (result != 0)
