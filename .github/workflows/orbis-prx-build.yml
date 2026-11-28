@@ -1,0 +1,78 @@
+name: OrbisAI OpenOrbis PRX build
+
+on:
+  push:
+    branches:
+      - "feature/orbisgl-ui"
+  pull_request:
+    branches:
+      - "feature/orbisgl-ui"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: orbisai-orbis-prx-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-native-prx:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out OrbisAI and pinned llama.cpp
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install LLVM 18 and build tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build python3 curl xz-utils file binutils
+          curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 18
+          clang-18 --version
+          ld.lld-18 --version
+
+      - name: Download pinned OpenOrbis SDK
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/orbis-sdk"
+          curl --fail --location --retry 3 \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz \
+            -o "$RUNNER_TEMP/openorbis-toolchain.tar.gz"
+          tar -xzf "$RUNNER_TEMP/openorbis-toolchain.tar.gz" -C "$RUNNER_TEMP/orbis-sdk"
+          LINK_SCRIPT="$(find "$RUNNER_TEMP/orbis-sdk" -type f -name link.x -print -quit)"
+          if [ -z "$LINK_SCRIPT" ]; then
+            echo "Could not find link.x in the OpenOrbis SDK archive." >&2
+            find "$RUNNER_TEMP/orbis-sdk" -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+          SDK_ROOT="$(dirname "$LINK_SCRIPT")"
+          if [ ! -x "$SDK_ROOT/bin/linux/create-fself" ]; then
+            chmod +x "$SDK_ROOT/bin/linux/create-fself" || true
+          fi
+          test -f "$SDK_ROOT/lib/crtlib.o"
+          echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "OpenOrbis SDK root: $SDK_ROOT"
+
+      - name: Cross-compile llama.cpp and create the PS4 PRX
+        shell: bash
+        run: bash scripts/build-orbis-prx.sh
+
+      - name: Commit the generated native PRX to the build branch
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package/sce_module/liborbisai_native.prx
+          if git diff --cached --quiet; then
+            echo "The generated native PRX is already current."
+          else
+            git commit -m "build(prx): add OpenOrbis native inference module [skip ci]"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
