@@ -44,6 +44,9 @@ jobs:
           /p:RestorePackagesConfig=true
           /verbosity:minimal
 
+      - name: Verify the Mono launcher entrypoint
+        run: python scripts/verify-mono-entrypoint.py
+
       - name: Compile the OrbisGL application
         run: >
           msbuild app/OrbisAI.UI/OrbisAI.UI.csproj
