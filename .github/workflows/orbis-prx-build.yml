@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: orbisai-orbis-prx-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-native-prx:
