@@ -1,4 +1,5 @@
 name: OrbisAI private PKG export
+# Packaging-only workflow: avoid rebuilding the UI or inference engine.
 
 on:
   push:
