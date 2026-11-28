@@ -12,6 +12,7 @@ namespace OrbisAI.UI
         private OrbisSaveData _saveData;
 
         public ConversationStore Conversations { get; private set; }
+        public RuntimeSettingsStore Settings { get; private set; }
 
         public Ps4ConversationStorage()
         {
@@ -39,8 +40,10 @@ namespace OrbisAI.UI
             if (_saveData == null)
                 throw new IOException("PS4 Savedata could not be mounted for OrbisAI.");
 
-            string conversationDirectory = Path.Combine(_saveData.AbsoluteMountedPath, "conversations");
+            string saveRoot = _saveData.AbsoluteMountedPath;
+            string conversationDirectory = Path.Combine(saveRoot, "conversations");
             Conversations = new ConversationStore(conversationDirectory);
+            Settings = new RuntimeSettingsStore(saveRoot);
         }
 
         public void Dispose()
