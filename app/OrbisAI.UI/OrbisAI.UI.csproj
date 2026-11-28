@@ -53,6 +53,7 @@
     <Compile Include="Program.cs" />
     <Compile Include="ConversationStore.cs" />
     <Compile Include="Ps4ConversationStorage.cs" />
+    <Compile Include="NativeInferenceBackend.cs" />
     <Compile Include="OrbisAIApplication.cs" />
     <EmbeddedResource Include="..\..\assets\orbisai-logo.jpg.base64">
       <LogicalName>OrbisAI.UI.Assets.orbisai-logo.jpg.base64</LogicalName>
