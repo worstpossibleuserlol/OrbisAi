@@ -25,8 +25,8 @@ if [ ! -f "$repo_root/app/OrbisAI.UI/OrbisAI.UI.csproj" ] ||
     exit 1
 fi
 
-if [ ! -f "$repo_root/package/sce_sys/icon0.png" ]; then
-    echo "PS4 icon asset is missing." >&2
+if [ ! -f "$repo_root/assets/orbisai-logo.jpg.base64" ]; then
+    echo "Supplied OrbisAI logo source is missing." >&2
     exit 1
 fi
 
