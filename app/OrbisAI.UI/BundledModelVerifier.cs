@@ -11,6 +11,12 @@ namespace OrbisAI.UI
         public static bool Verify(string applicationRoot, ModelDefinition model,
             out string modelPath, out string error)
         {
+            return Verify(applicationRoot, model, null, out modelPath, out error);
+        }
+
+        public static bool Verify(string applicationRoot, ModelDefinition model,
+            Func<bool> isCancellationRequested, out string modelPath, out string error)
+        {
             modelPath = null;
             error = null;
             if (model == null || string.IsNullOrWhiteSpace(applicationRoot))
@@ -47,8 +53,18 @@ namespace OrbisAI.UI
                 using (SHA256 sha = SHA256.Create())
                 using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    byte[] digest = sha.ComputeHash(stream);
-                    actualHash = BitConverter.ToString(digest).Replace("-", string.Empty).ToLowerInvariant();
+                    byte[] buffer = new byte[1024 * 1024];
+                    int read;
+                    while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        if (isCancellationRequested != null && isCancellationRequested())
+                            throw new OperationCanceledException("Model verification was cancelled.");
+                        sha.TransformBlock(buffer, 0, read, buffer, 0);
+                    }
+                    if (isCancellationRequested != null && isCancellationRequested())
+                        throw new OperationCanceledException("Model verification was cancelled.");
+                    sha.TransformFinalBlock(new byte[0], 0, 0);
+                    actualHash = BitConverter.ToString(sha.Hash).Replace("-", string.Empty).ToLowerInvariant();
                 }
 
                 if (string.IsNullOrEmpty(model.ExpectedSha256) ||
@@ -57,6 +73,11 @@ namespace OrbisAI.UI
 
                 modelPath = path;
                 return true;
+            }
+            catch (OperationCanceledException)
+            {
+                error = "Model verification was cancelled.";
+                return false;
             }
             catch (Exception failure)
             {
