@@ -53,7 +53,8 @@ static int test_model(OrbisAiEngine * engine, const char * path, const char * ex
     };
     result = orbisai_engine_format_chat(engine, messages, 2, prompt, sizeof(prompt),
         &prompt_bytes, error, sizeof(error));
-    if (result != ORBISAI_ENGINE_OK || prompt_bytes == 0 || prompt_bytes >= sizeof(prompt)) {
+    if (result != ORBISAI_ENGINE_OK || prompt_bytes == 0 || prompt_bytes >= sizeof(prompt) ||
+        std::memchr(prompt, '\0', prompt_bytes) != nullptr) {
         std::fprintf(stderr, "Model chat-template formatting failed (%d): %s\n", result, error);
         return 1;
     }
