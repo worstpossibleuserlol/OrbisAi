@@ -425,7 +425,7 @@ namespace OrbisAI.UI
                 _toolButtons[i].Links = new ControlLink
                 {
                     Left = i == 0 ? (Control)_navTools : _toolButtons[i - 1],
-                    Right = i + 1 < _toolButtons.Count ? _toolButtons[i + 1] : _toolInputBox,
+                    Right = i + 1 < _toolButtons.Count ? (Control)_toolButtons[i + 1] : (Control)_toolInputBox,
                     Down = _toolInputBox
                 };
             _toolInputBox.Links = new ControlLink { Left = _navTools, Right = _toolLanguageBox, Up = _toolButtons[0], Down = _toolRunButton };
