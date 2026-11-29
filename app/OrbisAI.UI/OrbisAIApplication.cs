@@ -56,7 +56,7 @@ namespace OrbisAI.UI
         private const int ScreenWidth = 1920;
         private const int ScreenHeight = 1080;
         private const int MaxPromptCharacters = 4096;
-        private const string AppVersion = "3.1.0";
+        private const string AppVersion = "3.2.0";
 
         private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
         private readonly ConcurrentQueue<Action> _uiActions = new ConcurrentQueue<Action>();
@@ -1099,6 +1099,18 @@ namespace OrbisAI.UI
                 return;
             }
 
+            try
+            {
+                // Reset once before the entire benchmark. Resetting before every
+                // prompt could erase a stop request made between test runs.
+                _inference.ResetCancellation();
+            }
+            catch (Exception resetError)
+            {
+                _benchmarkSummaryLabel.Text = "Could not prepare benchmark: " + resetError.Message;
+                return;
+            }
+
             string modelId = string.IsNullOrEmpty(_loadedModelId) ? _selectedModelId : _loadedModelId;
             string[] prompts =
             {
@@ -1122,7 +1134,6 @@ namespace OrbisAI.UI
                 {
                     for (int index = 0; index < prompts.Length; index++)
                     {
-                        _inference.ResetCancellation();
                         List<InferenceMessage> messages = new List<InferenceMessage>
                         {
                             new InferenceMessage
@@ -1838,8 +1849,8 @@ namespace OrbisAI.UI
             _lastSubmittedPrompt = null;
             _editingLastPrompt = false;
             _promptBox.Text = string.Empty;
-            _lastPersistedDraft = string.Empty;
-            _lastPersistedDraftConversationId = _currentConversation == null ? 0 : _currentConversation.Id;
+            // ClearSavedDraft updates the cache after a successful delete. On failure,
+            // keep the prior cache so a later autosave retries the new conversation's draft.
             ClearSavedDraft();
             _chatTitle.Text = "New conversation";
             _runtimeStatus.Text = _inference != null && _inference.IsReady
@@ -2215,7 +2226,13 @@ namespace OrbisAI.UI
         {
             string title = (prompt ?? string.Empty).Replace('\n', ' ').Replace('\r', ' ').Trim();
             if (title.Length > 36)
-                title = title.Substring(0, 36).Trim();
+            {
+                int length = 36;
+                if (length > 0 && char.IsHighSurrogate(title[length - 1]) &&
+                    length < title.Length && char.IsLowSurrogate(title[length]))
+                    length--;
+                title = title.Substring(0, length).Trim();
+            }
             return title.Length == 0 ? "New conversation" : title;
         }
 
@@ -2378,7 +2395,8 @@ namespace OrbisAI.UI
             BeginAssistantStream();
             _promptBox.Text = string.Empty;
             ClearSavedDraft();
-            _lastPersistedDraft = string.Empty;
+            // ClearSavedDraft updates its cache only after disk deletion succeeds.
+            // Leave the old cache intact on failure so the next autosave retries it.
             _runtimeStatus.Text = "Thinking…";
             _sendButton.Text = "Stop";
             _inferenceBusy = true;
