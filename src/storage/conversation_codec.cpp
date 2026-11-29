@@ -78,6 +78,9 @@ bool validUtf8(const std::string& value) noexcept {
     std::size_t index = 0;
     while (index < value.size()) {
         const unsigned char first = bytes[index];
+        if (first == 0U) {
+            return false;
+        }
         if (first <= 0x7fU) {
             ++index;
             continue;
