@@ -195,6 +195,64 @@ namespace OrbisAI.Storage.Tests
             try { settingsStore.Load(); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "malformed settings file must be rejected");
+            RunSettingsRetryRecoveryTests(Path.Combine(directory, "retry-write"));
+        }
+
+        private static void RunSettingsRetryRecoveryTests(string directory)
+        {
+            RuntimeSettingsStore store = new RuntimeSettingsStore(directory);
+            RuntimeInferenceSettings committed = RuntimeInferenceSettings.Defaults();
+            committed.Threads = 6;
+            store.Save(committed);
+
+            string path = Path.Combine(directory, "runtime.cfg");
+            string backup = path + ".bak";
+            File.Move(path, backup);
+            Directory.CreateDirectory(path);
+
+            RuntimeInferenceSettings retry = committed.Copy();
+            retry.Threads = 8;
+            bool failed = false;
+            try { store.Save(retry); }
+            catch (IOException) { failed = true; }
+
+            Assert(failed && File.Exists(backup),
+                "a failed settings retry preserves the only committed backup");
+            Directory.Delete(path);
+            RuntimeInferenceSettings recovered = new RuntimeSettingsStore(directory).Load();
+            Assert(recovered.Threads == 6,
+                "settings retry recovery restores the last committed values after the failed retry");
+        }
+
+        private static void RunConversationSaveRetryRecoveryTests(string directory)
+        {
+            ConversationStore store = new ConversationStore(directory);
+            StoredConversation conversation = store.Create("Committed conversation");
+            conversation.Messages.Add(new StoredMessage
+            {
+                Role = StoredMessageRole.User,
+                Text = "previous committed message"
+            });
+            store.Save(conversation);
+
+            string path = Path.Combine(directory, conversation.Id.ToString("D20") + ".orba");
+            string backup = path + ".bak";
+            File.Move(path, backup);
+            Directory.CreateDirectory(path);
+
+            conversation.Messages[0].Text = "uncommitted retry message";
+            bool failed = false;
+            try { store.Save(conversation); }
+            catch (IOException) { failed = true; }
+
+            Assert(failed && File.Exists(backup),
+                "a failed conversation retry preserves the only committed ORBA backup");
+            Directory.Delete(path);
+
+            StoredConversation recovered = new ConversationStore(directory).Load(conversation.Id);
+            Assert(recovered != null &&
+                recovered.Messages[0].Text == "previous committed message",
+                "conversation retry recovery restores the previously committed transcript");
         }
 
         public static int Main(string[] args)
@@ -357,6 +415,7 @@ namespace OrbisAI.Storage.Tests
                 File.Delete(misplacedPath);
 
                 RunArchiveTests(store, conversation, root);
+                RunConversationSaveRetryRecoveryTests(Path.Combine(root, "retry-conversation"));
 
                 Assert(store.Delete(conversation.Id), "delete should remove an existing conversation");
                 Assert(store.Load(conversation.Id) == null, "deleted conversation should no longer load");
