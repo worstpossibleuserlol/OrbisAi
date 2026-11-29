@@ -323,6 +323,12 @@ namespace OrbisAI.UI
                     _selectedModelId = _runtimeSettings.ModelId;
                     _runtimeSettings.ModelLibraryRoot = GetApplicationRoot();
                 }
+                catch (Exception settingsError)
+                {
+                    _runtimeSettings = RuntimeInferenceSettings.Defaults();
+                    _storageError = "Saved settings were invalid; defaults are active: " + settingsError.Message;
+                }
+
                 try
                 {
                     string workspaceDirectory = _ps4Storage.WorkspaceDirectory;
@@ -334,11 +340,6 @@ namespace OrbisAI.UI
                 catch (Exception workspaceError)
                 {
                     _storageError = "Workspace features could not be initialized: " + workspaceError.Message;
-                }
-                catch (Exception settingsError)
-                {
-                    _runtimeSettings = RuntimeInferenceSettings.Defaults();
-                    _storageError = "Saved settings were invalid; defaults are active: " + settingsError.Message;
                 }
             }
             catch (Exception error)
