@@ -139,6 +139,7 @@ rm -f "${SFO}"
     # layout. The upstream PS4-OpenOrbis-Mono Makefile applies this same GP4 fix.
     python3 - OrbisAI.gp4 <<'PY'
 from pathlib import Path
+import re
 import sys
 
 gp4 = Path(sys.argv[1])
