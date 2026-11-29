@@ -99,7 +99,11 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
 '@ @'
             Disposed = true;
             if (CurrentFocus == this)
-                CurrentFocus = null;
+            {
+                try { OnLostFocus(this, EventArgs.Empty); }
+                catch { }
+                finally { CurrentFocus = null; }
+            }
 
             foreach (var Child in Children.ToArray())
 '@
@@ -276,6 +280,29 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Panel.cs" @'
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Controls/Button.cs" @'
+            get => _Text; 
+            set 
+            {
+                if (_Text == value)
+                    return;
+
+                _Text = value;
+                Invalidate();
+            } 
+'@ @'
+            get => _Text;
+            set
+            {
+                value = value ?? string.Empty;
+                if (_Text == value)
+                    return;
+
+                _Text = value;
+                Invalidate();
+            }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Button.cs" @'
             OnButtonDown += (sender, args) =>
             {
                 if (!Focused || args.Button != OrbisPadButton.Cross)
@@ -359,6 +386,22 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
                 TextChanged?.Invoke(this, EventArgs.Empty);
                 Invalidate();
             }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
+        float CurrentTextXOffset = 0;
+'@ @'
+        public override void Dispose()
+        {
+            try { base.Dispose(); }
+            finally
+            {
+                TypeWriter?.Dispose();
+                TypeWriter = null;
+            }
+        }
+
+        float CurrentTextXOffset = 0;
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Controls/Label.cs" @'
@@ -494,6 +537,15 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisKeyboard.cs" @'
         private IntPtr KeyboardEventArgument = IntPtr.Zero;
         private int InitializedUserId = -1;
         private OrbisKeyboardEventHandler KeyboardEventHandler;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisKeyboard.cs" @'
+            return Initialized = true;
+'@ @'
+            if (KeyboardLayout == null)
+                KeyboardLayout = Layouts[0];
+
+            return Initialized = true;
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisKeyboard.cs" @'
@@ -698,6 +750,47 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
                 {
                     Marshal.FreeHGlobal(CurrentDataBuffer);
                     CurrentDataBuffer = IntPtr.Zero;
+                }
+            }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
+        public void Dispose()
+        {
+            if (IMEOpen)
+            {
+                sceImeDialogAbort();
+                sceImeDialogTerm();
+            }
+
+            if (Buffer == IntPtr.Zero)
+                return;
+
+            Marshal.FreeHGlobal(Buffer);
+            Buffer = IntPtr.Zero;
+        }
+'@ @'
+        public void Dispose()
+        {
+            try
+            {
+                if (IMEOpen)
+                {
+                    try { sceImeDialogAbort(); }
+                    finally
+                    {
+                        IMEOpen = false;
+                        sceImeDialogTerm();
+                    }
+                }
+            }
+            finally
+            {
+                if (Buffer != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(Buffer);
+                    Buffer = IntPtr.Zero;
                 }
             }
         }
@@ -922,6 +1015,16 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
 
             try { GLDisplay?.Dispose(); }
             catch { }
+            if (Control.Cursor != null)
+            {
+                try { Control.Cursor.Dispose(); }
+                catch { }
+                Control.Cursor = null;
+            }
+            Control.LastCursorControl = null;
+            Control.MouseInteracted = false;
+            Control.CurrentCursorPosition = Vector2.Zero;
+
             GLDisplay = null;
 
             if (Default == this)
