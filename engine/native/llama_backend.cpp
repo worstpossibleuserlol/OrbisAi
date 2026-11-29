@@ -22,6 +22,7 @@ struct OrbisAiEngine {
     llama_context * context = nullptr;
     const llama_vocab * vocab = nullptr;
     OrbisAiEngineOptions options = {};
+    uint64_t generation_count = 0;
 };
 
 namespace {
@@ -258,6 +259,7 @@ int32_t orbisai_engine_load_model(
 
         engine->vocab = llama_model_get_vocab(engine->model);
         engine->options = selected;
+        engine->generation_count = 0;
         if (engine->vocab == nullptr) {
             release_model(engine);
             set_error(error_buffer, error_capacity, "The loaded model does not expose a tokenizer vocabulary.");
@@ -530,7 +532,11 @@ static int32_t generate_internal(
                 llama_vocab_n_tokens(engine->vocab), engine->options.repeat_last_n,
                 engine->options.repeat_penalty, 0.0f, 0.0f));
             llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(engine->options.temperature));
-            llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(engine->options.random_seed));
+            const uint64_t generation_sequence = engine->generation_count++;
+            const uint32_t generation_seed = engine->options.random_seed ^
+                static_cast<uint32_t>(generation_sequence) ^
+                static_cast<uint32_t>(generation_sequence >> 32);
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(generation_seed));
         }
 
         int32_t result = ORBISAI_ENGINE_OK;
