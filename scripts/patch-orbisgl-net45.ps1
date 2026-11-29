@@ -124,9 +124,17 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
                     return LastChildFocus.Focus();
                 }
 '@ @'
+        private bool CanReceiveFocus()
+        {
+            // Visible also becomes false when a scrollable parent clips this control.
+            // Clipping should not prevent focus from scrolling the control into view.
+            return _Visible && Enabled &&
+                (Parent == null || Parent.CanReceiveFocus());
+        }
+
         public bool Focus()
         {
-            if (!Visible || !Enabled)
+            if (!CanReceiveFocus())
                 return false;
 
             if (FocusedControl == this)
@@ -137,8 +145,8 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
 
             if (!Focusable)
             {
-                if (LastChildFocus != null && LastChildFocus.Visible &&
-                    LastChildFocus.Enabled && LastChildFocus.Focus())
+                if (LastChildFocus != null && LastChildFocus.CanReceiveFocus() &&
+                    LastChildFocus.Focus())
                     return true;
 '@
 
@@ -959,6 +967,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
                 if (InitializedMouse != MouseDriver)
                 {
                     KeyboardDriver?.RefreshData();
+                    Gamepad?.RefreshData();
                     return;
                 }
 
@@ -1041,4 +1050,67 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
         }
 '@
 
-Write-Host "Applied and verified pinned OrbisGL UI, scrolling, focus, text and lifecycle patches."
+
+# Keep the panel's own scrollbar subscription count stable across child rebuilds.
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Panel.cs" @'
+        public override void RemoveChildren(bool Dispose)
+        {
+            foreach (var Child in Childs)
+            {
+                Child.OnControlMoved -= Child_OnControlMoved;
+                Child.OnControlResized -= Child_OnControlResized;
+            }
+
+            PositionMap.Clear();
+
+            if (ScrollBar != null)
+                RemoveChild(ScrollBar);
+
+            base.RemoveChildren(Dispose);
+
+            if (ScrollBar != null)
+                AddChild(ScrollBar);
+        }
+'@ @'
+        public override void RemoveChildren(bool Dispose)
+        {
+            // Remove the internal scrollbar while its PositionMap entry still
+            // exists, so its move/resize subscriptions are detached exactly once.
+            if (ScrollBar != null)
+                RemoveChild(ScrollBar);
+
+            foreach (var Child in Childs)
+            {
+                Child.OnControlMoved -= Child_OnControlMoved;
+                Child.OnControlResized -= Child_OnControlResized;
+            }
+
+            PositionMap.Clear();
+            base.RemoveChildren(Dispose);
+
+            if (ScrollBar != null)
+                AddChild(ScrollBar);
+        }
+'@
+
+# Reuse the global cursor if a physical mouse is absent or fails to initialize.
+Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
+            Control.Cursor = new Cursor()
+            {
+                ContourWidth = Coordinates2D.Height / 720f,
+                Height = (int)((Coordinates2D.Height / 720f) * 19),
+                Visible = false
+            };
+'@ @'
+            if (Control.Cursor == null)
+            {
+                Control.Cursor = new Cursor()
+                {
+                    ContourWidth = Coordinates2D.Height / 720f,
+                    Height = (int)((Coordinates2D.Height / 720f) * 19),
+                    Visible = false
+                };
+            }
+'@
+
+Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
