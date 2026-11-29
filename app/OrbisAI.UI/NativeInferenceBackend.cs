@@ -48,6 +48,7 @@ namespace OrbisAI.UI
         private const int ErrorCapacity = 1024;
         private const int OutputCapacity = 16 * 1024;
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
+        private static readonly Encoding ErrorUtf8 = new UTF8Encoding(false, false);
 
         private readonly object _sync = new object();
         private IntPtr _engine;
@@ -406,8 +407,7 @@ namespace OrbisAI.UI
             byte[] errorBuffer = new byte[ErrorCapacity];
             UIntPtr outputBytes;
             string callbackError = null;
-            Decoder decoder = Utf8.GetDecoder();
-            char[] decodedChars = new char[1024];
+            StreamingUtf8Decoder decoder = new StreamingUtf8Decoder();
             NativeTokenCallback callback = null;
 
             if (onToken != null)
@@ -422,9 +422,9 @@ namespace OrbisAI.UI
 
                         byte[] chunk = new byte[(int)length];
                         Marshal.Copy(chunkPointer, chunk, 0, chunk.Length);
-                        int charCount = decoder.GetChars(chunk, 0, chunk.Length, decodedChars, 0, false);
-                        if (charCount > 0)
-                            onToken(new string(decodedChars, 0, charCount));
+                        string decodedChunk = decoder.Decode(chunk, false);
+                        if (decodedChunk.Length > 0)
+                            onToken(decodedChunk);
                         return 0;
                     }
                     catch (Exception callbackFailure)
@@ -460,9 +460,9 @@ namespace OrbisAI.UI
             {
                 if (onToken != null && result == 0)
                 {
-                    int trailingChars = decoder.GetChars(new byte[0], 0, 0, decodedChars, 0, true);
-                    if (trailingChars > 0)
-                        onToken(new string(decodedChars, 0, trailingChars));
+                    string trailingText = decoder.Decode(new byte[0], true);
+                    if (trailingText.Length > 0)
+                        onToken(trailingText);
                 }
             }
             catch (Exception decodeFailure)
@@ -584,7 +584,10 @@ namespace OrbisAI.UI
             if (length == 0)
                 return null;
 
-            return Utf8.GetString(buffer, 0, length);
+            // Native error buffers are byte-limited and may end part-way through
+            // a multibyte UTF-8 character. Preserve the diagnostic with replacement
+            // fallback rather than throwing and hiding the original native error.
+            return ErrorUtf8.GetString(buffer, 0, length);
         }
     }
 }
