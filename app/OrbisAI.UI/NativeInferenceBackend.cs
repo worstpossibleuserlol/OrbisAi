@@ -53,6 +53,9 @@ namespace OrbisAI.UI
         private static readonly Encoding ErrorUtf8 = new UTF8Encoding(false, false);
 
         private readonly object _sync = new object();
+        // Cancel bypasses _sync so it can interrupt active llama work. This
+        // separate lock protects the native handle lifetime against Dispose().
+        private readonly object _engineLifetimeSync = new object();
         private IntPtr _engine;
         private string _loadError;
         private string _modelArchitecture;
@@ -562,23 +565,30 @@ namespace OrbisAI.UI
 
         public void Cancel()
         {
-            // Cancel must not wait for TryGenerate's lock: generation owns that
-            // lock while llama.cpp runs, and the native cancellation flag is atomic.
-            IntPtr engine = System.Threading.Interlocked.CompareExchange(
-                ref _engine, IntPtr.Zero, IntPtr.Zero);
-            if (engine != IntPtr.Zero)
-                NativeCancel(engine);
+            // Cancel must not wait for TryGenerate's lock: generation owns _sync
+            // while llama.cpp runs. The lifetime lock only coordinates this short
+            // native cancellation call with handle destruction.
+            lock (_engineLifetimeSync)
+            {
+                IntPtr engine = _engine;
+                if (engine != IntPtr.Zero)
+                    NativeCancel(engine);
+            }
         }
 
         public void Dispose()
         {
             lock (_sync)
             {
-                if (_engine == IntPtr.Zero)
-                    return;
+                lock (_engineLifetimeSync)
+                {
+                    if (_engine == IntPtr.Zero)
+                        return;
 
-                NativeDestroy(_engine);
-                _engine = IntPtr.Zero;
+                    IntPtr engine = _engine;
+                    _engine = IntPtr.Zero;
+                    NativeDestroy(engine);
+                }
             }
         }
 
