@@ -2802,9 +2802,17 @@ namespace OrbisAI.UI
                         }, out modelPath, out error))
                         throw new InvalidDataException(error ?? "Bundled model verification failed.");
 
+                    if (Interlocked.CompareExchange(ref _operationCancellationRequested, 0, 0) != 0)
+                        throw new OperationCanceledException("Model verification was cancelled before switching.");
+
                     if (_inference.IsReady &&
                         !string.Equals(previouslyLoadedModelId, selectedModel.Id, StringComparison.Ordinal))
                     {
+                        // Recheck immediately before the destructive step. A stop
+                        // request during hashing must not unload the working model.
+                        if (Interlocked.CompareExchange(ref _operationCancellationRequested, 0, 0) != 0)
+                            throw new OperationCanceledException("Model switching was cancelled.");
+
                         string unloadError;
                         if (!_inference.UnloadModel(out unloadError))
                             throw new InvalidOperationException("Could not switch models safely: " + (unloadError ?? "unload failed."));
