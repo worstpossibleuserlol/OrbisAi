@@ -62,6 +62,8 @@ bool valid_options(const OrbisAiEngineOptions & options) {
            options.context_tokens >= 128 && options.context_tokens <= 4096 &&
            options.max_new_tokens >= 1 && options.max_new_tokens <= 1024 &&
            options.top_k >= 1 && options.top_k <= 1000 &&
+           options.repeat_last_n >= 0 && options.repeat_last_n <= 4096 &&
+           options.repeat_penalty >= 1.0f && options.repeat_penalty <= 1.5f &&
            options.top_p > 0.0f && options.top_p <= 1.0f &&
            options.temperature >= 0.0f && options.temperature <= 2.0f;
 }
@@ -136,7 +138,8 @@ uint32_t orbisai_engine_capabilities(void) {
         ORBISAI_CAP_TOKEN_STREAMING |
         ORBISAI_CAP_MODEL_ARCHITECTURE |
         ORBISAI_CAP_CANCELLATION |
-        ORBISAI_CAP_CHAT_TEMPLATE_VALIDATION;
+        ORBISAI_CAP_CHAT_TEMPLATE_VALIDATION |
+        ORBISAI_CAP_REPEAT_PENALTY;
 }
 
 const char * orbisai_engine_runtime_version(void) {
@@ -149,6 +152,8 @@ OrbisAiEngineOptions orbisai_engine_default_options(void) {
     options.context_tokens = 512;
     options.max_new_tokens = 192;
     options.top_k = 40;
+    options.repeat_last_n = 64;
+    options.repeat_penalty = 1.1f;
     options.top_p = 0.9f;
     options.temperature = 0.7f;
     options.random_seed = 0x4F524249U;
@@ -510,6 +515,11 @@ static int32_t generate_internal(
         } else {
             llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(engine->options.top_k));
             llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(engine->options.top_p, 1));
+            // The pinned llama.cpp API recommends top-k/top-p before penalties to
+            // avoid scanning the full vocabulary for repeated tokens.
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(
+                llama_vocab_n_tokens(engine->vocab), engine->options.repeat_last_n,
+                engine->options.repeat_penalty, 0.0f, 0.0f));
             llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(engine->options.temperature));
             llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(engine->options.random_seed));
         }
