@@ -9,6 +9,7 @@
 #include <exception>
 #include <limits>
 #include <mutex>
+#include <memory>
 #include <new>
 #include <string>
 #include <vector>
@@ -108,6 +109,18 @@ int32_t process_tokens(
 
     return ORBISAI_ENGINE_OK;
 }
+
+struct BatchDeleter {
+    void operator()(llama_batch_ext * batch) const {
+        if (batch != nullptr) llama_batch_ext_free(batch);
+    }
+};
+
+struct SamplerDeleter {
+    void operator()(llama_sampler * sampler) const {
+        if (sampler != nullptr) llama_sampler_free(sampler);
+    }
+};
 
 } // namespace
 
@@ -468,35 +481,37 @@ static int32_t generate_internal(
             return ORBISAI_ENGINE_TOKENIZE_FAILED;
         }
 
-        llama_batch_ext * batch = llama_batch_ext_init(engine->context);
-        if (batch == nullptr) {
+        llama_batch_ext * raw_batch = llama_batch_ext_init(engine->context);
+        if (raw_batch == nullptr) {
             set_error(error_buffer, error_capacity, "Could not allocate a llama.cpp token batch.");
             return ORBISAI_ENGINE_INTERNAL_ERROR;
         }
 
+        std::unique_ptr<llama_batch_ext, BatchDeleter> batch(raw_batch);
         llama_pos next_position = 0;
-        int32_t status = process_tokens(engine, batch, prompt_tokens, next_position);
+        int32_t status = process_tokens(engine, batch.get(), prompt_tokens, next_position);
         if (status != ORBISAI_ENGINE_OK) {
-            llama_batch_ext_free(batch);
+            
             set_error(error_buffer, error_capacity,
                 status == ORBISAI_ENGINE_CANCELLED ? "Generation was cancelled." : "Prompt evaluation failed.");
             return status;
         }
 
-        llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
-        if (sampler == nullptr) {
-            llama_batch_ext_free(batch);
+        llama_sampler * raw_sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        if (raw_sampler == nullptr) {
+            
             set_error(error_buffer, error_capacity, "Could not create the local sampling chain.");
             return ORBISAI_ENGINE_INTERNAL_ERROR;
         }
 
+        std::unique_ptr<llama_sampler, SamplerDeleter> sampler(raw_sampler);
         if (engine->options.temperature <= 0.001f) {
-            llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
         } else {
-            llama_sampler_chain_add(sampler, llama_sampler_init_top_k(engine->options.top_k));
-            llama_sampler_chain_add(sampler, llama_sampler_init_top_p(engine->options.top_p, 1));
-            llama_sampler_chain_add(sampler, llama_sampler_init_temp(engine->options.temperature));
-            llama_sampler_chain_add(sampler, llama_sampler_init_dist(engine->options.random_seed));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(engine->options.top_k));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(engine->options.top_p, 1));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(engine->options.temperature));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(engine->options.random_seed));
         }
 
         int32_t result = ORBISAI_ENGINE_OK;
@@ -506,7 +521,7 @@ static int32_t generate_internal(
                 break;
             }
 
-            const llama_token token = llama_sampler_sample(sampler, engine->context, -1);
+            const llama_token token = llama_sampler_sample(sampler.get(), engine->context, -1);
             if (llama_vocab_is_eog(engine->vocab, token))
                 break;
 
@@ -550,8 +565,8 @@ static int32_t generate_internal(
             // will be requested. Skipping the final decode keeps the position
             // counter inside the configured context window.
             if (generated + 1U < generation_budget) {
-                llama_batch_ext_clear(batch);
-                const int32_t batch_index = llama_batch_ext_add_token(batch, 0, token);
+                llama_batch_ext_clear(batch.get());
+                const int32_t batch_index = llama_batch_ext_add_token(batch.get(), 0, token);
                 if (batch_index < 0) {
                     result = ORBISAI_ENGINE_DECODE_FAILED;
                     set_error(error_buffer, error_capacity, "Could not append a generated token to the context.");
@@ -559,14 +574,14 @@ static int32_t generate_internal(
                 }
 
                 const llama_pos position = next_position++;
-                if (!llama_batch_ext_set_pos(batch, batch_index, &position) ||
-                    !llama_batch_ext_set_output_logits(batch, batch_index, true)) {
+                if (!llama_batch_ext_set_pos(batch.get(), batch_index, &position) ||
+                    !llama_batch_ext_set_output_logits(batch.get(), batch_index, true)) {
                     result = ORBISAI_ENGINE_DECODE_FAILED;
                     set_error(error_buffer, error_capacity, "Could not configure the next-token evaluation.");
                     break;
                 }
 
-                const int32_t decode_result = llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, batch);
+                const int32_t decode_result = llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
                 if (decode_result != 0) {
                     result = engine->cancelled.load(std::memory_order_relaxed)
                         ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_DECODE_FAILED;
@@ -577,8 +592,8 @@ static int32_t generate_internal(
             }
         }
 
-        llama_sampler_free(sampler);
-        llama_batch_ext_free(batch);
+        
+        
 
         if (result == ORBISAI_ENGINE_OK && error_buffer != nullptr && error_capacity > 0)
             error_buffer[0] = '\0';
