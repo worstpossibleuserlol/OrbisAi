@@ -292,7 +292,9 @@ int32_t orbisai_engine_format_chat(
     size_t output_capacity,
     size_t * output_bytes,
     char * error_buffer,
-    size_t error_capacity) {
+    size_t error_capacity,
+    OrbisAiTokenCallback token_callback,
+    void * user_data) {
 
     if (output_bytes != nullptr)
         *output_bytes = 0;
@@ -366,7 +368,7 @@ int32_t orbisai_engine_format_chat(
     return ORBISAI_ENGINE_OK;
 }
 
-int32_t orbisai_engine_generate(
+static int32_t generate_internal(
     OrbisAiEngine * engine,
     const char * formatted_prompt,
     char * output_buffer,
@@ -511,6 +513,13 @@ int32_t orbisai_engine_generate(
             *output_bytes += static_cast<size_t>(piece_length);
             output_buffer[*output_bytes] = '\0';
 
+            if (token_callback != nullptr &&
+                token_callback(piece, static_cast<size_t>(piece_length), user_data) != 0) {
+                result = ORBISAI_ENGINE_CALLBACK_FAILED;
+                set_error(error_buffer, error_capacity, "The token callback aborted generation.");
+                break;
+            }
+
             // The sampled token only needs to be decoded when another sample
             // will be requested. Skipping the final decode keeps the position
             // counter inside the configured context window.
@@ -561,6 +570,37 @@ int32_t orbisai_engine_generate(
             ? "Generation was cancelled." : "Unexpected error during local inference.");
         return was_cancelled ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_INTERNAL_ERROR;
     }
+}
+
+int32_t orbisai_engine_generate(
+    OrbisAiEngine * engine,
+    const char * formatted_prompt,
+    char * output_buffer,
+    size_t output_capacity,
+    size_t * output_bytes,
+    char * error_buffer,
+    size_t error_capacity) {
+    return generate_internal(engine, formatted_prompt, output_buffer, output_capacity,
+        output_bytes, error_buffer, error_capacity, nullptr, nullptr);
+}
+
+int32_t orbisai_engine_generate_stream(
+    OrbisAiEngine * engine,
+    const char * formatted_prompt,
+    char * output_buffer,
+    size_t output_capacity,
+    size_t * output_bytes,
+    OrbisAiTokenCallback token_callback,
+    void * user_data,
+    char * error_buffer,
+    size_t error_capacity) {
+    if (token_callback == nullptr) {
+        set_error(error_buffer, error_capacity, "A token callback is required for streaming generation.");
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+    }
+
+    return generate_internal(engine, formatted_prompt, output_buffer, output_capacity,
+        output_bytes, error_buffer, error_capacity, token_callback, user_data);
 }
 
 void orbisai_engine_reset_cancel(OrbisAiEngine * engine) {

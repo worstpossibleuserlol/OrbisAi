@@ -15,6 +15,9 @@ int main() {
         null_engine, nullptr, 0, architecture, sizeof(architecture),
         &formatted_bytes, null_error, sizeof(null_error)) == ORBISAI_ENGINE_INVALID_ARGUMENT);
     assert(orbisai_engine_is_ready(null_engine) == 0);
+    assert(orbisai_engine_generate_stream(null_engine, nullptr, architecture,
+        sizeof(architecture), &formatted_bytes, nullptr, nullptr,
+        null_error, sizeof(null_error)) == ORBISAI_ENGINE_INVALID_ARGUMENT);
 
     OrbisAiEngine * engine = orbisai_engine_create();
     if (engine == nullptr) {
