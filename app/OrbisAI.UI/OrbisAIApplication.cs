@@ -2039,6 +2039,7 @@ namespace OrbisAI.UI
                 ConversationWorkspaceMetadata metadata = _workspaceMetadataStore.Get(_selectedHistoryId);
                 _workspaceMetadataStore.SetPinned(_selectedHistoryId, !metadata.Pinned);
                 RefreshHistory();
+                FocusSelectedHistoryEntry();
             }
             catch (Exception error) { _historySummary.Text = "Pin update failed: " + error.Message; }
         }
@@ -2050,6 +2051,9 @@ namespace OrbisAI.UI
             {
                 _workspaceMetadataStore.SetFolder(_selectedHistoryId, _historyFolderBox.Text);
                 RefreshHistory();
+                // A folder change can remove the current row from an active
+                // folder search. Return focus to a visible row or the search box.
+                FocusSelectedHistoryEntry();
                 _historySummary.Text = "Folder saved for the selected conversation.";
             }
             catch (Exception error) { _historySummary.Text = "Folder save failed: " + error.Message; }
