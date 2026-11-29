@@ -27,7 +27,10 @@ namespace OrbisAI.UI
             {
                 if (manager.Exists(saveIdentifier, true))
                 {
-                    _saveData = manager.Open(saveIdentifier);
+                    // Open() in OrbisGL mounts Savedata with RDONLY. This app
+                    // writes conversations, settings and workspace files, so
+                    // existing saves must use Update(false) (RDWR) instead.
+                    _saveData = manager.Update(false, saveIdentifier);
                 }
                 else
                 {
