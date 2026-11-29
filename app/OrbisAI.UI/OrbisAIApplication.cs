@@ -2027,11 +2027,32 @@ namespace OrbisAI.UI
             {
                 IList<string> warnings;
                 IList<StoredConversation> conversations = _conversationStore.List(out warnings);
-                if (conversations.Count > 0)
+                bool opened = false;
+                int unreadableStartupEntries = 0;
+
+                // The index validates archive headers and metadata, but opening a
+                // transcript also validates every message body. Skip a damaged
+                // newest archive instead of leaving startup without an active chat.
+                foreach (StoredConversation candidate in conversations)
                 {
-                    OpenConversation(conversations[0].Id);
+                    try
+                    {
+                        OpenConversation(candidate.Id);
+                        if (_currentConversation != null && _currentConversation.Id == candidate.Id)
+                        {
+                            opened = true;
+                            break;
+                        }
+                        unreadableStartupEntries++;
+                    }
+                    catch (Exception openError)
+                    {
+                        unreadableStartupEntries++;
+                        RecordStorageWarning("A recent conversation could not be opened: " + openError.Message);
+                    }
                 }
-                else
+
+                if (!opened)
                 {
                     _currentConversation = _conversationStore.Create("New conversation");
                     SaveCurrentConversation();
@@ -2040,10 +2061,15 @@ namespace OrbisAI.UI
                     _chatTitle.Text = _currentConversation.Title;
                     RenderMessageBubble(MessageKind.Assistant,
                         "Welcome to OrbisAI. Your conversations are saved locally on this PS4. Choose a model to begin.");
+                    if (unreadableStartupEntries > 0)
+                        RenderMessageBubble(MessageKind.System,
+                            unreadableStartupEntries + " damaged conversation(s) were skipped. Other saved chats remain in History.");
                 }
 
                 if (warnings.Count > 0)
-                    _storageError = warnings.Count + " saved conversation file(s) could not be read.";
+                    RecordStorageWarning(warnings.Count + " saved conversation file(s) could not be read.");
+                if (unreadableStartupEntries > 0 && opened)
+                    RecordStorageWarning(unreadableStartupEntries + " damaged recent conversation(s) were skipped during startup.");
                 RefreshHistory();
             }
             catch (Exception error)
