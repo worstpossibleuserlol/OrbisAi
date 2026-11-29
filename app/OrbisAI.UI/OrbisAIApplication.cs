@@ -2648,7 +2648,7 @@ namespace OrbisAI.UI
             // response. Do not accept another prompt when autosave can no longer
             // persist it; otherwise it would appear successful and vanish on restart.
             if (_currentConversation != null &&
-                _currentConversation.Messages.Count > ConversationStore.MaxMessages - 2)
+                !ConversationStore.CanAppendTurn(_currentConversation.Messages.Count))
             {
                 const string historyLimitMessage =
                     "This conversation reached its saved-history limit. Start a new conversation to keep future messages saved.";
