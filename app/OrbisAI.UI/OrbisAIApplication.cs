@@ -214,18 +214,51 @@ namespace OrbisAI.UI
 
         public OrbisAIApplication() : base(ScreenWidth, ScreenHeight, 60)
         {
-            EnableDualshock(new DualshockSettings
+            try
             {
-                LeftAnalogAsPad = true,
-                PadAsSelector = true,
-                Mouse = VirtualMouse.Disabled
-            });
+                EnableDualshock(new DualshockSettings
+                {
+                    LeftAnalogAsPad = true,
+                    PadAsSelector = true,
+                    Mouse = VirtualMouse.Disabled
+                });
 
-            InitializeLocalStorage();
-            InitializeInferenceBackend();
-            BuildInterface();
-            OpenMostRecentOrStart();
-            BeginModelLoad();
+                InitializeLocalStorage();
+                InitializeInferenceBackend();
+                BuildInterface();
+                OpenMostRecentOrStart();
+                BeginModelLoad();
+            }
+            catch
+            {
+                // If construction fails after opening native/PS4 resources,
+                // RunApplication() is never entered and cannot perform its normal
+                // finally cleanup. Release anything acquired so far here.
+                CancelActiveOperation(true);
+                if (_inferenceThread != null && _inferenceThread.IsAlive)
+                {
+                    try { _inferenceThread.Join(); }
+                    catch { }
+                }
+
+                IDisposable inferenceLifetime = _inference as IDisposable;
+                if (inferenceLifetime != null)
+                {
+                    try { inferenceLifetime.Dispose(); }
+                    catch { }
+                }
+#if ORBIS
+                if (_ps4Storage != null)
+                {
+                    try { _ps4Storage.Dispose(); }
+                    catch { }
+                    _ps4Storage = null;
+                }
+#endif
+                try { _shutdown.Dispose(); }
+                catch { }
+                throw;
+            }
         }
 
         public void RunApplication()
@@ -2821,8 +2854,23 @@ namespace OrbisAI.UI
                             line = string.Empty;
                         }
 
-                        for (int offset = 0; offset < word.Length; offset += maxCharacters)
-                            result.Add(word.Substring(offset, Math.Min(maxCharacters, word.Length - offset)));
+                        int offset = 0;
+                        while (offset < word.Length)
+                        {
+                            int chunkLength = Math.Min(maxCharacters, word.Length - offset);
+                            if (offset + chunkLength < word.Length && chunkLength > 0 &&
+                                char.IsHighSurrogate(word[offset + chunkLength - 1]) &&
+                                char.IsLowSurrogate(word[offset + chunkLength]))
+                                chunkLength--;
+
+                            // Keep a surrogate pair together, even if a caller
+                            // supplies a wrap width smaller than two characters.
+                            if (chunkLength == 0)
+                                chunkLength = Math.Min(2, word.Length - offset);
+
+                            result.Add(word.Substring(offset, chunkLength));
+                            offset += chunkLength;
+                        }
                         continue;
                     }
 
@@ -2866,6 +2914,11 @@ namespace OrbisAI.UI
                     HideRenameOverlay();
                 else if (_deleteOverlay.Visible)
                     HideDeleteConfirmation();
+                else if (_promptLibraryOverlay != null && _promptLibraryOverlay.Visible)
+                {
+                    _promptLibraryOverlay.Visible = false;
+                    _promptsButton.Focus();
+                }
                 else if (_exitOverlay.Visible)
                     HideExitConfirmation();
                 else if (_currentPage != UiPage.Chat)
@@ -2877,12 +2930,22 @@ namespace OrbisAI.UI
             {
                 if (_profileOverlay.Visible)
                     HideProfileMenu();
+                if (_renameOverlay.Visible || _deleteOverlay.Visible || _exitOverlay.Visible ||
+                    (_promptLibraryOverlay != null && _promptLibraryOverlay.Visible))
+                    return;
                 CreateNewConversation();
             }
             else if (args.Button.HasFlag(OrbisPadButton.Options))
             {
                 if (_profileOverlay.Visible)
                     HideProfileMenu();
+                if (_renameOverlay.Visible || _deleteOverlay.Visible || _exitOverlay.Visible)
+                    return;
+                if (_promptLibraryOverlay != null && _promptLibraryOverlay.Visible)
+                {
+                    _promptLibraryOverlay.Visible = false;
+                    _promptsButton.Focus();
+                }
                 ShowPage(UiPage.Settings);
             }
             else if (args.Button.HasFlag(OrbisPadButton.Square))
