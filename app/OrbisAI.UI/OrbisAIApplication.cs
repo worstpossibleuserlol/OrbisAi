@@ -2498,22 +2498,25 @@ namespace OrbisAI.UI
                 return false;
             }
 
-            if (_currentConversation != null && _conversationStore != null)
+            if (_currentConversation != null)
             {
                 List<StoredMessage> originalMessages = new List<StoredMessage>(_currentConversation.Messages);
                 if (ConversationTurnEditor.TryRemoveLastUserTurn(_currentConversation.Messages, out prompt))
                 {
-                    try
+                    if (_conversationStore != null)
                     {
-                        _conversationStore.Save(_currentConversation);
-                    }
-                    catch (Exception saveError)
-                    {
-                        _currentConversation.Messages.Clear();
-                        _currentConversation.Messages.AddRange(originalMessages);
-                        _storageError = "Could not save the edited conversation: " + saveError.Message;
-                        _runtimeStatus.Text = _storageError;
-                        return false;
+                        try
+                        {
+                            _conversationStore.Save(_currentConversation);
+                        }
+                        catch (Exception saveError)
+                        {
+                            _currentConversation.Messages.Clear();
+                            _currentConversation.Messages.AddRange(originalMessages);
+                            _storageError = "Could not save the edited conversation: " + saveError.Message;
+                            _runtimeStatus.Text = _storageError;
+                            return false;
+                        }
                     }
 
                     ClearTranscript();
