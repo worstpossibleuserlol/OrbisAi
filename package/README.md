@@ -1,68 +1,54 @@
-# PS4 package assets
+# OrbisAI 2.0.0 — single bundled PS4 package
 
-The supplied OrbisAI logo is embedded in the managed UI from `assets/orbisai-logo.jpg.base64`.
+## Package contents
 
-The launcher icon is generated from that exact logo by running:
+The deliverable is **one unsigned PS4 application PKG** named OrbisAI_2.0.0.pkg. It contains:
 
-```sh
-python scripts/generate-icon0.py
-```
+- OrbisAI's 16:9 OrbisGL application and UI assets.
+- The PS4-OpenOrbis-Mono runtime files required by the launcher.
+- The native llama.cpp inference PRX.
+- Orbis Nano, Orbis Lite and Orbis Plus GGUF weight files.
 
-The script creates and validates the 512×512 `package/sce_sys/icon0.png` asset.
+All three GGUF weights are installed inside the same application at:
 
-## OrbisAI 2.0.0 package
+- /app0/models/nano/SmolLM2-360M-Instruct-Q4_K_M.gguf
+- /app0/models/lite/Qwen_Qwen3-0.6B-Q4_K_M.gguf
+- /app0/models/plus/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf
 
-The final package workflow is `.github/workflows/orbisai-final-package.yml`. On release commit `f08143c5204029c401c1dda4a047bf5ec5e7564f`, all three jobs completed successfully:
+Their exact combined weight size is 1,740,859,392 bytes (about 1.62 GiB), before the managed app, native PRX, Mono runtime and package metadata. The final package must remain below 2 GiB to fit the GitHub Release asset limit.
 
-- [Managed OrbisGL application and storage/tool regression tests](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525375).
-- Native llama.cpp PRX cross-compilation using the pinned OpenOrbis SDK.
-- Assembly of the PS4 PKG using the PS4-OpenOrbis-Mono 2.0 template and pinned LibOrbisPkg build.
+## No separate model installation
 
-**Published file:** [OrbisAI_2.0.0.pkg](https://raw.githubusercontent.com/worstpossibleuserlol/OrbisAi/orbisai-pkg-artifacts/.ci-artifacts/package/OrbisAI_2.0.0.pkg)
+The app project does not compile the model importer. On a fresh launch OrbisAI starts the default bundled assistant, Orbis Nano. Model Center lets the user select Nano, Lite or Plus and load the selection directly from /app0/models. Only one model is kept resident in memory at a time. There is no model file picker, model import, model removal, model copy operation or console-side model download.
 
-| Property | Value |
-| --- | --- |
-| File name | `OrbisAI_2.0.0.pkg` |
-| Size | 85,131,264 bytes (81.19 MiB) |
-| SHA-256 | `f9cfc46a8561bb5ba190247b213ce0bac732cf988ea3b4e34ec88e08556fb392` |
-| Title ID | `ORBI26001` |
-| Content ID | `IV0000-ORBI26001_00-ORBISAI000000000` |
-| Package type | Unsigned PS4 PKG |
+Conversation archive import/export is separate and only handles the user's chat history.
 
-The package was built from source commit `f08143c5204029c401c1dda4a047bf5ec5e7564f`. CI passed the managed application and regression tests, host/model/native tests, OpenOrbis PRX cross-build and final PKG assembly.
+## Reproducible package build
 
-## Model files and first-run setup
+The final workflow is .github/workflows/orbisai-final-package.yml. It:
 
-The PKG does not bundle the three GGUF weights. Their immutable Hugging Face revisions, exact byte sizes and LFS SHA-256 digests are pinned in `models/manifest.json`. The external files total 1,740,859,392 bytes.
+1. Builds the PS4-configured managed application and runs managed regression tests.
+2. Cross-compiles the native llama.cpp PRX with the pinned OpenOrbis SDK.
+3. Downloads the three immutable GGUF artifacts from pinned Hugging Face revisions.
+4. Checks each exact file's byte size and SHA-256.
+5. Independently rechecks every model and stages it under the package's /app0/models tree.
+6. Creates the PS4 PKG, checks its header and size, and computes its SHA-256.
+7. Publishes the large PKG as a GitHub Release asset instead of committing it to Git or using the smaller Actions-artifact storage quota.
 
-Download and verify them on a connected computer with:
+The model binaries are never committed to source-control history. The build-time downloader is not part of the PS4 application's first-run experience.
 
-```sh
-python3 tools/download-models.py
-python3 tools/download-models.py --verify-only
-```
+## Model identities
 
-The downloader uses immutable revision URLs, streams to temporary files, checks exact byte size and SHA-256, then atomically promotes the verified GGUF files. It stores them under the ignored `models/downloads/` directory and does not add model binaries to Git or the PKG. Copy the verified files to a PS4-visible location supported by the target build, then import each file in Model Center.
+| Assistant | Source model | Architecture | Quantization | File size |
+|---|---|---|---|---:|
+| Orbis Nano | SmolLM2 360M Instruct | llama | Q4_K_M | 270,590,560 bytes |
+| Orbis Lite | Qwen3 0.6B | qwen3 | Q4_K_M | 484,220,320 bytes |
+| Orbis Plus | Qwen2.5 1.5B Instruct | qwen2 | Q4_K_M | 986,048,512 bytes |
 
-The production importer rejects any source whose exact byte size or SHA-256 differs from the pinned catalog. GGUF architecture, `general.file_type=15` Q4_K_M metadata and embedded chat template are also checked before promotion.
+The immutable revisions, filenames, SHA-256 hashes, model cards and license sources are pinned in models/manifest.json. The upstream model cards report Apache-2.0; retain attribution and notices with redistributed model files.
 
-## Validation scope and remaining checks
+## Validation boundaries
 
-CI checks cover the manifest validator, downloader unit tests, model import regressions, portable storage/controller tests, native host tests, the PS4-configured managed application, the OpenOrbis PRX cross-build and unsigned PKG assembly. The package is not retail-signed.
+Host CI can verify model downloads and hashes, build the managed application, run managed/native tests, cross-compile the PRX and assemble the PKG. Host-side llama.cpp smoke tests previously loaded the real GGUF files, applied their embedded chat templates, generated output, exercised cancellation/reset and unloaded them.
 
-CI **does** establish that the exact pinned Nano, Lite and Plus GGUF files were downloaded and passed file-size/SHA-256 verification. The native smoke job loaded each real model with llama.cpp on an Ubuntu host, formatted its embedded chat template, generated non-empty output, exercised cancellation/reset and unloaded it successfully ([run #46233525335](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525335)). This is a host-side smoke test, not a PS4-target test or a model-quality/performance benchmark.
-
-CI does **not** establish that:
-
-- Mono or the PRX loads on a physical PS4 or on the user's firmware.
-- The unsigned PKG installs and launches on hardware, or accepts controller input.
-- The three models fit within PS4 memory limits or deliver acceptable speed, thermals or stability.
-- The PKG installs, launches, accepts controller input or generates model output on hardware.
-- Memory use, generation speed, thermals, stability or the 1.6–2.0 GB installed-size target are acceptable on a console.
-
-The final 2.0.0 product must not be described as fully hardware-verified until those checks pass.
-
-
-## Configurable model-library folder
-
-Model Center's full installed-model path field can point to the catalog-relative model file below any already-mounted writable directory. The app derives the root by checking the selected model's exact catalog path suffix and persists it in ORBSCFG3 runtime settings. Older ORBSCFG1/2 settings migrate to the default `/data/OrbisAI` root. Import, removal and installed-model loading all use the saved root; before loading, the app rechecks the catalog-pinned file size and SHA-256 sidecar. A custom folder must already be mounted by the console environment; automatic USB mounting is not implemented or hardware-verified.
+CI cannot prove that a physical PS4 installs and launches the package, that Mono and the PRX load on a specific firmware, or that all three models fit and perform acceptably on the console. Peak memory, generation speed, thermals, controller behavior and stability must be measured on physical hardware. The PKG is unsigned and is not a retail-signed Sony release.
