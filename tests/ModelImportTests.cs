@@ -29,6 +29,31 @@ namespace OrbisAI.Storage.Tests
             WriteFakeGguf(plusSource, 1024, "qwen2", true);
             ModelImportService importer = new ModelImportService(delegate { return 1024L * 1024L * 1024L; });
 
+            byte[] hashFixture = Encoding.UTF8.GetBytes("OrbisAI verifier hash regression");
+            string expectedFixtureHash;
+            using (SHA256 sha = SHA256.Create())
+                expectedFixtureHash = BitConverter.ToString(sha.ComputeHash(hashFixture)).Replace("-", string.Empty).ToLowerInvariant();
+            using (MemoryStream hashStream = new MemoryStream(hashFixture))
+                Assert(BundledModelVerifier.ComputeSha256(hashStream, null) == expectedFixtureHash,
+                    "cancellable verifier hash helper computes the standard SHA-256 digest");
+
+            bool cancellationObserved = false;
+            bool cancellationRejected = false;
+            using (MemoryStream largeHashStream = new MemoryStream(new byte[2 * 1024 * 1024]))
+            {
+                try
+                {
+                    BundledModelVerifier.ComputeSha256(largeHashStream, delegate
+                    {
+                        cancellationObserved = true;
+                        return true;
+                    });
+                }
+                catch (OperationCanceledException) { cancellationRejected = true; }
+            }
+            Assert(cancellationObserved && cancellationRejected,
+                "bundled model hash verification stops immediately when cancellation is requested");
+
             Assert(ModelCatalog.All.Count == 3, "catalog contains Nano, Lite and Plus");
             Assert(ModelCatalog.Find("orbis-nano").Architecture == "llama", "Nano uses llama architecture");
             Assert(ModelCatalog.Find("orbis-lite").Architecture == "qwen3", "Lite uses qwen3 architecture");
