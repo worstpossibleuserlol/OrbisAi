@@ -38,6 +38,16 @@ class ModelManifestTests(unittest.TestCase):
         data["models"][0]["install_path"] = "models/../../private.gguf"
         self.assertTrue(any("safe relative path" in e for e in VALIDATOR.validate_manifest(data)))
 
+    def test_rejects_install_path_filename_mismatch(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["install_path"] = "models/nano/another-name.gguf"
+        self.assertTrue(any("filename must match" in e for e in VALIDATOR.validate_manifest(data)))
+
+    def test_rejects_non_boolean_repository_flag(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["included_in_repository"] = 0
+        self.assertTrue(any("must be a boolean" in e for e in VALIDATOR.validate_manifest(data)))
+
     def test_rejects_network_required_model(self):
         data = copy.deepcopy(self.manifest)
         data["models"][0]["network_required_at_runtime"] = True
