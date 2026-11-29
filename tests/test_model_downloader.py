@@ -51,6 +51,8 @@ class ModelDownloaderTests(unittest.TestCase):
             r"models\\test\\test-model-Q4_K_M.gguf",
             "/tmp/test-model.gguf",
             "models/test/../test-model-Q4_K_M.gguf",
+            "models/./test/test-model-Q4_K_M.gguf",
+            "models//test/test-model-Q4_K_M.gguf",
         )
         for install_path in invalid_paths:
             model = dict(self.model)
