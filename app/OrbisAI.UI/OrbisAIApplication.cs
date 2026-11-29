@@ -1024,6 +1024,18 @@ namespace OrbisAI.UI
             }
         }
 
+        private void SetToolControlsEnabled(bool enabled)
+        {
+            for (int i = 0; i < _toolButtons.Count; i++)
+                _toolButtons[i].Enabled = enabled;
+
+            if (_toolInputBox != null) _toolInputBox.Enabled = enabled;
+            if (_toolLanguageBox != null) _toolLanguageBox.Enabled = enabled;
+            if (_toolRunButton != null) _toolRunButton.Enabled = enabled;
+            if (_toolClearButton != null) _toolClearButton.Enabled = enabled;
+            if (_toolUseResultButton != null) _toolUseResultButton.Enabled = enabled;
+        }
+
         private void RunSelectedTool()
         {
             string input = (_toolInputBox.Text ?? string.Empty).Trim();
@@ -1076,7 +1088,7 @@ namespace OrbisAI.UI
             Interlocked.Exchange(ref _operationCancellationRequested, 0);
             _inferenceBusy = true;
             _sendButton.Text = "Stop";
-            _toolRunButton.Enabled = false;
+            SetToolControlsEnabled(false);
             _toolStatusLabel.Text = "Running with the active local model...";
             _toolResult.Clear();
             _toolResultLabel.Text = "Working...";
@@ -1093,7 +1105,7 @@ namespace OrbisAI.UI
                     _inferenceBusy = false;
                     _inferenceThread = null;
                     _sendButton.Text = "Send";
-                    _toolRunButton.Enabled = true;
+                    SetToolControlsEnabled(true);
                     if (operation != _operationId) return;
                     if (succeeded)
                     {
@@ -1121,7 +1133,7 @@ namespace OrbisAI.UI
                 _inferenceBusy = false;
                 _inferenceThread = null;
                 _sendButton.Text = "Send";
-                _toolRunButton.Enabled = true;
+                SetToolControlsEnabled(true);
                 _toolResult.Clear();
                 _toolResultLabel.Text = _toolResult.GetDisplayText(92);
                 _toolStatusLabel.Text = "Could not start local tool: " + startError.Message;
