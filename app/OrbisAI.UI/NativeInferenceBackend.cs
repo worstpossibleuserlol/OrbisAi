@@ -26,7 +26,7 @@ namespace OrbisAI.UI
                 Threads = settings.Threads,
                 ContextTokens = settings.ContextTokens,
                 MaxNewTokens = settings.MaxNewTokens,
-                TopK = 40,
+                TopK = settings.TopK,
                 TopP = settings.TopP,
                 Temperature = settings.Temperature,
                 RandomSeed = 0x4F524249
