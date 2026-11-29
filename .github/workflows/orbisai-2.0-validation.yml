@@ -64,7 +64,7 @@ jobs:
         run: cmake -S engine -B build/llama-host -DCMAKE_BUILD_TYPE=Release
 
       - name: Build native inference bridge and cancellation test
-        run: cmake --build build/llama-host --target orbisai_native orbisai_native_cancel_test --parallel 2
+        run: cmake --build build/llama-host --target orbisai_native orbisai_native_cancel_test orbisai_model_smoke_test --parallel 2
 
       - name: Run native cancellation regression test
         run: ./build/llama-host/orbisai_native_cancel_test

@@ -67,7 +67,7 @@ jobs:
           -DCMAKE_BUILD_TYPE=Release
 
       - name: Build llama.cpp and the OrbisAI native inference bridge
-        run: cmake --build build/llama-host --target orbisai_native orbisai_native_cancel_test --parallel 2
+        run: cmake --build build/llama-host --target orbisai_native orbisai_native_cancel_test orbisai_model_smoke_test --parallel 2
 
       - name: Verify native cancellation can be stopped and reset
         run: ./build/llama-host/orbisai_native_cancel_test
