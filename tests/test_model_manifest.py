@@ -59,6 +59,23 @@ class ModelManifestTests(unittest.TestCase):
         data["models"][0]["gguf_repository"] = "../../private/model"
         self.assertTrue(any("owner/repository format" in e for e in VALIDATOR.validate_manifest(data)))
 
+    def test_non_string_quantization_returns_validation_error(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["quantization"] = []
+        errors = VALIDATOR.validate_manifest(data)
+        self.assertTrue(any("gguf_file_type" in e for e in errors))
+
+    def test_unhashable_default_model_returns_validation_error(self):
+        data = copy.deepcopy(self.manifest)
+        data["default_model"] = ["orbis-nano"]
+        errors = VALIDATOR.validate_manifest(data)
+        self.assertTrue(any("default_model" in e for e in errors))
+
+    def test_rejects_dot_segment_repository(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["gguf_repository"] = "../model"
+        self.assertTrue(any("safe owner/repository" in e for e in VALIDATOR.validate_manifest(data)))
+
     def test_rejects_install_path_filename_mismatch(self):
         data = copy.deepcopy(self.manifest)
         data["models"][0]["install_path"] = "models/nano/another-name.gguf"
