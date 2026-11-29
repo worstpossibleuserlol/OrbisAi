@@ -1170,13 +1170,10 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/Gamepad.cs" @'
 '@
 
 # Allocate A and B independently when two new touch contacts arrive in one frame.
+# Allocate a single free identity to each new contact, including two contacts
+# that appear in the same hardware sample. Never map both contacts to Finger.A.
 Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/GamepadListener.cs" @'
                 Finger Current = FingerMap.TryGetValue(i, out var value) ? value : FreeFinger;
-
-                if (Current == Finger.Both)
-                    Current = Finger.A;
-
-                ActiveFingers |= Current;
 '@ @'
                 Finger Current;
                 if (FingerMap.TryGetValue(i, out var value))
@@ -1197,8 +1194,13 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/GamepadListener.cs" @'
                 {
                     continue;
                 }
+'@
 
-                ActiveFingers |= Current;
+Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/GamepadListener.cs" @'
+                if (Current == Finger.Both)
+                    Current = Finger.A;
+'@ @'
+                // Current is always assigned a single free finger identity.
 '@
 
 # Map touchpad X/Y using their distinct hardware dimensions and keep the
