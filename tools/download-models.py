@@ -22,6 +22,42 @@ ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "models" / "manifest.json"
 USER_AGENT = "OrbisAI-model-downloader/2.0"
 CHUNK_BYTES = 4 * 1024 * 1024
+MODEL_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+REVISION_PATTERN = re.compile(r"^[0-9a-fA-F]{40}$")
+SHA256_PATTERN = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+def validate_model_entry(model: dict) -> None:
+    """Reject malformed manifest entries before they can affect filesystem paths."""
+    if not isinstance(model, dict):
+        raise ValueError("A model manifest entry must be an object.")
+
+    model_id = model.get("id")
+    if not isinstance(model_id, str) or not MODEL_ID_PATTERN.fullmatch(model_id):
+        raise ValueError("Model id must contain only lowercase letters, digits and single hyphens.")
+
+    filename = model.get("filename")
+    if (not isinstance(filename, str) or not filename.endswith(".gguf") or
+            filename in (".gguf", ".", "..") or "/" in filename or "\\" in filename or
+            Path(filename).name != filename):
+        raise ValueError("Model filename must be a plain .gguf filename without path separators.")
+
+    repository = model.get("gguf_repository")
+    if not isinstance(repository, str) or not REPOSITORY_PATTERN.fullmatch(repository):
+        raise ValueError("Model repository must use the owner/repository format.")
+
+    revision = model.get("source_revision")
+    if not isinstance(revision, str) or not REVISION_PATTERN.fullmatch(revision):
+        raise ValueError("Model source revision must be a full 40-character commit SHA.")
+
+    expected_size = model.get("size_bytes")
+    if not isinstance(expected_size, int) or isinstance(expected_size, bool) or expected_size <= 0:
+        raise ValueError("Model size_bytes must be a positive integer.")
+
+    expected_sha = model.get("sha256")
+    if not isinstance(expected_sha, str) or not SHA256_PATTERN.fullmatch(expected_sha):
+        raise ValueError("Model SHA-256 must be a 64-character hexadecimal digest.")
 
 
 def load_models(manifest_path: Path = MANIFEST_PATH) -> list[dict]:
@@ -33,6 +69,7 @@ def load_models(manifest_path: Path = MANIFEST_PATH) -> list[dict]:
 
 
 def build_download_url(model: dict) -> str:
+    validate_model_entry(model)
     repo = model["gguf_repository"]
     revision = model["source_revision"]
     filename = quote(model["filename"], safe="")
@@ -54,10 +91,11 @@ def calculate_sha256(path: Path) -> str:
 
 def verify_model_file(model: dict, path: Path) -> bool:
     try:
+        validate_model_entry(model)
         if path.stat().st_size != model["size_bytes"]:
             return False
         return calculate_sha256(path).lower() == model["sha256"].lower()
-    except (OSError, KeyError, TypeError):
+    except (OSError, KeyError, TypeError, ValueError):
         return False
 
 
@@ -69,6 +107,7 @@ def download_model(
     urlopen_fn: Callable = urlopen,
     progress: Callable[[int, int], None] | None = None,
 ) -> Path:
+    validate_model_entry(model)
     destination_dir = output_dir / model["id"]
     destination_dir.mkdir(parents=True, exist_ok=True)
     destination = destination_dir / model["filename"]
