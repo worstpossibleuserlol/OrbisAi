@@ -1336,6 +1336,9 @@ namespace OrbisAI.UI
                 "A library has 24 shelves with 18 books on each shelf. How many books are there? Show the calculation."
             };
             _benchmarkButton.Enabled = false;
+            // Keep controller navigation on an enabled control while the
+            // focused benchmark button is temporarily disabled.
+            _diagnosticsRefreshButton.Focus();
             _benchmarkSummaryLabel.Text = "Running three fixed prompts against " + modelId +
                 ". Keep the app open; cancel is available through the normal stop control.";
             Interlocked.Exchange(ref _operationCancellationRequested, 0);
@@ -3183,6 +3186,8 @@ namespace OrbisAI.UI
 
             _modelLoadButton.Text = "Loading...";
             _modelLoadButton.Enabled = false;
+            // Do not leave controller focus on the disabled Load button.
+            _navModels.Focus();
             _modelRuntimeStatus.Text = "Verifying and loading " + selectedModel.DisplayName + " from this app...";
             _runtimeStatus.Text = "Loading " + selectedModel.DisplayName;
             Interlocked.Exchange(ref _operationCancellationRequested, 0);
