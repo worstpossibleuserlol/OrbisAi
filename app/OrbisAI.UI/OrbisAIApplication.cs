@@ -97,6 +97,7 @@ namespace OrbisAI.UI
         private int _draftFrameCounter;
         private ConversationStore _conversationStore;
         private StoredConversation _currentConversation;
+        private List<StoredMessage> _pendingEditHistory;
         private ulong _selectedHistoryId;
         private int _historyPageIndex;
         private string _storageError;
@@ -1038,7 +1039,7 @@ namespace OrbisAI.UI
 
         private void RunSelectedTool()
         {
-            string input = (_toolInputBox.Text ?? string.Empty).Trim();
+            string input = _toolInputBox.Text ?? string.Empty;
             if (_activeToolKind == BuiltInToolKind.Calculator)
             {
                 string result, error;
@@ -2078,6 +2079,7 @@ namespace OrbisAI.UI
             SaveCurrentConversation();
             _lastSubmittedPrompt = null;
             _editingLastPrompt = false;
+            _pendingEditHistory = null;
             _promptBox.Text = string.Empty;
             // ClearSavedDraft updates the cache after a successful delete. On failure,
             // keep the prior cache so a later autosave retries the new conversation's draft.
@@ -2226,6 +2228,7 @@ namespace OrbisAI.UI
             _promptBox.Text = string.Empty;
             _lastSubmittedPrompt = null;
             _editingLastPrompt = false;
+            _pendingEditHistory = null;
             _lastPersistedDraft = string.Empty;
             _lastPersistedDraftConversationId = id;
             RestoreComposerDraft();
@@ -2674,40 +2677,14 @@ namespace OrbisAI.UI
                 return false;
             }
 
+            _pendingEditHistory = null;
             if (_currentConversation != null)
             {
-                List<StoredMessage> originalMessages = new List<StoredMessage>(_currentConversation.Messages);
-                if (ConversationTurnEditor.TryRemoveLastUserTurn(_currentConversation.Messages, out prompt))
-                {
-                    if (_conversationStore != null)
-                    {
-                        try
-                        {
-                            _conversationStore.Save(_currentConversation);
-                        }
-                        catch (Exception saveError)
-                        {
-                            _currentConversation.Messages.Clear();
-                            _currentConversation.Messages.AddRange(originalMessages);
-                            _storageError = "Could not save the edited conversation: " + saveError.Message;
-                            _runtimeStatus.Text = _storageError;
-                            return false;
-                        }
-                    }
-
-                    ClearTranscript();
-                    _chatTitle.Text = _currentConversation.Title;
-                    foreach (StoredMessage message in _currentConversation.Messages)
-                    {
-                        MessageKind kind = message.Role == StoredMessageRole.User
-                            ? MessageKind.User
-                            : message.Role == StoredMessageRole.System ? MessageKind.System : MessageKind.Assistant;
-                        RenderMessageBubble(kind, message.Text);
-                    }
-                    if (_currentConversation.Messages.Count == 0)
-                        RenderMessageBubble(MessageKind.Assistant,
-                            "Your earlier conversation context is clear. Edit the prompt below and send it when ready.");
-                }
+                // Build a private snapshot for context generation. Do not mutate
+                // or save the current conversation until the edited prompt is sent.
+                List<StoredMessage> candidateHistory = new List<StoredMessage>(_currentConversation.Messages);
+                if (ConversationTurnEditor.TryRemoveLastUserTurn(candidateHistory, out prompt))
+                    _pendingEditHistory = candidateHistory;
             }
 
             if (string.IsNullOrWhiteSpace(prompt))
@@ -2801,8 +2778,11 @@ namespace OrbisAI.UI
             // A user turn needs room for both the user message and its assistant
             // response. Do not accept another prompt when autosave can no longer
             // persist it; otherwise it would appear successful and vanish on restart.
+            int effectiveHistoryCount = _pendingEditHistory != null
+                ? _pendingEditHistory.Count
+                : _currentConversation == null ? 0 : _currentConversation.Messages.Count;
             if (_currentConversation != null &&
-                !ConversationStore.CanAppendTurn(_currentConversation.Messages.Count))
+                !ConversationStore.CanAppendTurn(effectiveHistoryCount))
             {
                 const string historyLimitMessage =
                     "This conversation reached its saved-history limit. Start a new conversation to keep future messages saved.";
@@ -2841,8 +2821,18 @@ namespace OrbisAI.UI
 
             Interlocked.Exchange(ref _operationCancellationRequested, 0);
             _lastSubmittedPrompt = prompt;
+            bool replacingEditedTurn = _pendingEditHistory != null && _currentConversation != null;
+            if (replacingEditedTurn)
+            {
+                if (!CommitPendingEdit(prompt))
+                    return;
+                RenderCurrentConversationTranscript();
+            }
+            else
+            {
+                AddMessageBubble(MessageKind.User, prompt);
+            }
             _editingLastPrompt = false;
-            AddMessageBubble(MessageKind.User, prompt);
             BeginAssistantStream();
             _promptBox.Text = string.Empty;
             ClearSavedDraft();
@@ -2945,12 +2935,81 @@ namespace OrbisAI.UI
             }
         }
 
+        private bool CommitPendingEdit(string prompt)
+        {
+            if (_pendingEditHistory == null || _currentConversation == null)
+                return false;
+
+            List<StoredMessage> originalMessages = new List<StoredMessage>(_currentConversation.Messages);
+            string originalTitle = _currentConversation.Title;
+            try
+            {
+                _currentConversation.Messages.Clear();
+                _currentConversation.Messages.AddRange(_pendingEditHistory);
+                UpdateConversationTitleForUserMessage(prompt);
+                _currentConversation.Messages.Add(new StoredMessage
+                {
+                    Role = StoredMessageRole.User,
+                    Text = prompt ?? string.Empty
+                });
+
+                // The replacement prompt and trimmed history are committed together.
+                // A failed archive write restores the exact original in-memory history.
+                if (_conversationStore != null)
+                    _conversationStore.Save(_currentConversation);
+
+                _pendingEditHistory = null;
+                _chatTitle.Text = _currentConversation.Title;
+                return true;
+            }
+            catch (Exception saveError)
+            {
+                _currentConversation.Messages.Clear();
+                _currentConversation.Messages.AddRange(originalMessages);
+                _currentConversation.Title = originalTitle;
+                _chatTitle.Text = originalTitle;
+                _storageError = "Could not save the edited conversation: " + saveError.Message;
+                _runtimeStatus.Text = _storageError;
+                return false;
+            }
+        }
+
+        private void UpdateConversationTitleForUserMessage(string text)
+        {
+            if (_currentConversation == null || _currentConversation.Title != "New conversation")
+                return;
+
+            foreach (StoredMessage existing in _currentConversation.Messages)
+            {
+                if (existing != null && existing.Role == StoredMessageRole.User)
+                    return;
+            }
+
+            _currentConversation.Title = MakeConversationTitle(text);
+        }
+
+        private void RenderCurrentConversationTranscript()
+        {
+            if (_currentConversation == null)
+                return;
+
+            ClearTranscript();
+            foreach (StoredMessage message in _currentConversation.Messages)
+            {
+                MessageKind kind = message.Role == StoredMessageRole.User
+                    ? MessageKind.User
+                    : message.Role == StoredMessageRole.System ? MessageKind.System : MessageKind.Assistant;
+                RenderMessageBubble(kind, message.Text);
+            }
+        }
+
         private IList<InferenceMessage> BuildConversationMessages(string currentPrompt, out string error)
         {
             string systemPrompt = string.IsNullOrWhiteSpace(_activeSystemPrompt)
                 ? null : _activeSystemPrompt;
-            IList<StoredMessage> history = _currentConversation == null
-                ? null : _currentConversation.Messages;
+            IList<StoredMessage> history = _pendingEditHistory != null
+                ? (IList<StoredMessage>)_pendingEditHistory
+                : _currentConversation == null ? null : _currentConversation.Messages;
             uint activeContextTokens = _inference != null && _inference.IsReady && _loadedRuntimeSettings != null
                 ? _loadedRuntimeSettings.ContextTokens
                 : _runtimeSettings.ContextTokens;
@@ -3274,16 +3333,8 @@ namespace OrbisAI.UI
 
             if (kind == MessageKind.User)
             {
-                bool hasUserMessage = false;
-                foreach (StoredMessage existing in _currentConversation.Messages)
-                    if (existing.Role == StoredMessageRole.User)
-                        hasUserMessage = true;
-
-                if (!hasUserMessage && _currentConversation.Title == "New conversation")
-                {
-                    _currentConversation.Title = MakeConversationTitle(text);
-                    _chatTitle.Text = _currentConversation.Title;
-                }
+                UpdateConversationTitleForUserMessage(text);
+                _chatTitle.Text = _currentConversation.Title;
             }
 
             _currentConversation.Messages.Add(new StoredMessage { Role = role, Text = text ?? string.Empty });

@@ -48,6 +48,11 @@ namespace OrbisAI.Storage.Tests
             Assert(BuiltInToolService.BuildPrompt(BuiltInToolKind.CodeExplanation,
                 "print(1)", null, out error)[0].Content.Contains("Never execute"),
                 "code explanation explicitly forbids execution");
+            const string formattedCode = "\n    int answer = 42;\n        return answer;\n";
+            prompt = BuiltInToolService.BuildPrompt(
+                BuiltInToolKind.CodeExplanation, formattedCode, null, out error);
+            Assert(prompt != null && prompt[1].Content.EndsWith(formattedCode, StringComparison.Ordinal),
+                "code explanation preserves leading indentation and trailing line breaks");
             Assert(BuiltInToolService.BuildPrompt(BuiltInToolKind.Summarize,
                 new string('x', BuiltInToolService.MaximumInputCharacters + 1), null, out error) == null,
                 "model-assisted tool enforces input size");

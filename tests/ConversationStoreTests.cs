@@ -419,6 +419,22 @@ namespace OrbisAI.Storage.Tests
             Assert(messages[1].Text == "first question" && messages[2].Text == "first answer",
                 "earlier conversation context should remain");
 
+            List<StoredMessage> savedHistory = new List<StoredMessage>
+            {
+                new StoredMessage { Role = StoredMessageRole.User, Text = "keep this saved question" },
+                new StoredMessage { Role = StoredMessageRole.Assistant, Text = "keep this saved answer" },
+                new StoredMessage { Role = StoredMessageRole.User, Text = "edit this question" },
+                new StoredMessage { Role = StoredMessageRole.Assistant, Text = "edit this answer" }
+            };
+            List<StoredMessage> pendingEdit = new List<StoredMessage>(savedHistory);
+            Assert(ConversationTurnEditor.TryRemoveLastUserTurn(pendingEdit, out prompt),
+                "an edit snapshot can prepare the latest turn for replacement");
+            Assert(prompt == "edit this question" && pendingEdit.Count == 2,
+                "the pending edit contains only earlier context");
+            Assert(savedHistory.Count == 4 && savedHistory[2].Text == "edit this question" &&
+                savedHistory[3].Text == "edit this answer",
+                "preparing an edit snapshot never mutates saved history");
+
             List<StoredMessage> noUserMessages = new List<StoredMessage>
             {
                 new StoredMessage { Role = StoredMessageRole.System, Text = "system" },

@@ -73,8 +73,8 @@ namespace OrbisAI.UI
             BuiltInToolKind tool, string input, string targetLanguage, out string error)
         {
             error = null;
-            string text = input == null ? string.Empty : input.Trim();
-            if (text.Length == 0)
+            string text = input ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(text))
             {
                 error = "Enter text for this tool.";
                 return null;
