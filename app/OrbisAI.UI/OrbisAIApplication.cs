@@ -2631,7 +2631,13 @@ namespace OrbisAI.UI
                     succeeded = _inference.TryGenerateChat(chatMessages, delegate(string chunk)
                     {
                         Interlocked.Increment(ref generatedTokens);
-                        _uiActions.Enqueue(delegate { AppendAssistantStream(chunk); });
+                        _uiActions.Enqueue(delegate
+                        {
+                            // A queued chunk may outlive its conversation if the
+                            // user switches chats before the UI queue drains.
+                            if (operation == _operationId)
+                                AppendAssistantStream(chunk);
+                        });
                     }, out response, out error);
                 }
                 catch (Exception workerError)
