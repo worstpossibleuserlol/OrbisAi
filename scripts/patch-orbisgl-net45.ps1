@@ -192,6 +192,15 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Controls/Panel.cs" @'
+                if (ScrollBar != null && (ScrollBar.TotalHeight != TotalHeight || ScrollBarWidth != (int)ScrollBar.Size.X))
+'@ @'
+                if (ScrollBar != null &&
+                    (ScrollBar.TotalHeight != TotalHeight ||
+                     ScrollBar.Size.Y != (int)Size.Y ||
+                     ScrollBarWidth != (int)ScrollBar.Size.X))
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Panel.cs" @'
         public override void AddChild(Control Child)
         {
             PositionMap[Child] = Child.Position;
