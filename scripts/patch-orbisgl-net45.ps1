@@ -1318,4 +1318,88 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.Properties.cs" @'
                     MoveFocusToAvailableControl();
 '@
 
+# Switch a focused text box when a physical keyboard connects or disconnects.
+# Preserve the text, selection, caret and unfinished combining sequence.
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
+        public override void Draw(long Tick)
+        {
+            Caret.Visible = Focused && (Tick % Second > HalfSecond);
+'@ @'
+#if ORBIS
+        private void EnsureTypeWriterMatchesAvailableInput()
+        {
+            if (!Focused || Application == null)
+                return;
+
+            bool physicalKeyboardAvailable = Application.PhysicalKeyboardAvailable;
+            if ((physicalKeyboardAvailable && TypeWriter is KeyboardTypewriter) ||
+                (!physicalKeyboardAvailable && TypeWriter is OSKTypewriter))
+                return;
+
+            string currentText = Text ?? string.Empty;
+            string accumulator = TypeWriter == null ? string.Empty : TypeWriter.CurrentAccumulator;
+            int caret = Math.Max(0, Math.Min(SelectionStart, currentText.Length));
+            int selection = Math.Max(0, Math.Min(SelectionLength, currentText.Length - caret));
+
+            if (TypeWriter != null)
+            {
+                try { TypeWriter.Exit(); }
+                finally
+                {
+                    TypeWriter.Dispose();
+                    TypeWriter = null;
+                }
+            }
+
+            TypeWriter = physicalKeyboardAvailable
+                ? (ITypewriter)new KeyboardTypewriter()
+                : new OSKTypewriter();
+            TypeWriter.OnTextChanged += TypeWriter_OnTextChanged;
+            TypeWriter.OnCaretMove += TypeWriter_OnCaretMove;
+            TypeWriter.CurrentText = currentText;
+            TypeWriter.CurrentAccumulator = accumulator;
+            TypeWriter.SelectionLength = selection;
+            TypeWriter.CaretPosition = caret;
+
+            if (physicalKeyboardAvailable)
+                TypeWriter.Enter(AbsoluteRectangle);
+        }
+#endif
+
+        public override void Draw(long Tick)
+        {
+#if ORBIS
+            EnsureTypeWriterMatchesAvailableInput();
+#endif
+            Caret.Visible = Focused && (Tick % Second > HalfSecond);
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
+            if (!Application.PhysicalKeyboardAvailable && TypeWriter == null)
+'@ @'
+            if (!Application.PhysicalKeyboardAvailable && !(TypeWriter is OSKTypewriter))
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
+        protected override void OnLostFocus(object Sender, EventArgs Args)
+        {
+            TypeWriter?.Exit();
+            base.OnLostFocus(Sender, Args);
+        }
+'@ @'
+        protected override void OnLostFocus(object Sender, EventArgs Args)
+        {
+            try { TypeWriter?.Exit(); }
+            finally
+            {
+                try { TypeWriter?.Dispose(); }
+                finally
+                {
+                    TypeWriter = null;
+                    base.OnLostFocus(Sender, Args);
+                }
+            }
+        }
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
