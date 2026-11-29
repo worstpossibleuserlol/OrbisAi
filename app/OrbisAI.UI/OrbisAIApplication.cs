@@ -2767,8 +2767,11 @@ namespace OrbisAI.UI
                 try { _settingsStore.Save(_runtimeSettings); }
                 catch (Exception saveError)
                 {
-                    _modelRuntimeStatus.Text = "Model preference could not be saved: " + saveError.Message;
-                    return;
+                    // Preference persistence is optional for this session. A full
+                    // or read-only save area must not prevent a verified bundled
+                    // model from loading with the already validated in-memory values.
+                    RecordStorageWarning("Model preference could not be saved: " + saveError.Message);
+                    _modelRuntimeStatus.Text = "Preference not saved; continuing with this session's model selection.";
                 }
             }
 
