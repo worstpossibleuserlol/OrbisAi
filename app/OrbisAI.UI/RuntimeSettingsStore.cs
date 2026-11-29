@@ -158,7 +158,8 @@ namespace OrbisAI.UI
                 !TryReadFloat(lines[4], "temperature", out temperature) ||
                 !TryReadFloat(lines[5], "top_p", out topP))
                 throw new InvalidDataException("Runtime settings contain a missing or invalid value.");
-            if ((legacyV2 || legacyV3 || current) && !TryReadString(lines[6], "model_id", out result.ModelId))
+            if ((legacyV2 || legacyV3 || legacyV4 || current) &&
+                !TryReadString(lines[6], "model_id", out result.ModelId))
                 throw new InvalidDataException("Runtime settings contain an invalid selected model identifier.");
             if ((legacyV4 || current) && !TryReadInt(lines[7], "top_k", out result.TopK))
                 throw new InvalidDataException("Runtime settings contain an invalid top-k value.");
