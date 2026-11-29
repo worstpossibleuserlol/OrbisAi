@@ -869,7 +869,7 @@ namespace OrbisAI.UI
             if (_storageSummaryLabel == null) return;
             if (_conversationStore == null)
             {
-                _storageSummaryLabel.Text = _storageError ?? "PS4 Savedata is unavailable in this build.";
+                _storageSummaryLabel.Text = WrapText(_storageError ?? "PS4 Savedata is unavailable in this build.", 128);
                 return;
             }
             try
@@ -877,13 +877,13 @@ namespace OrbisAI.UI
                 IList<string> warnings;
                 IList<StoredConversation> conversations = _conversationStore.List(out warnings);
                 long usedBytes = _conversationStore.GetUsedBytes();
-                _storageSummaryLabel.Text = conversations.Count + " valid conversation(s)  •  " +
+                _storageSummaryLabel.Text = WrapText(conversations.Count + " valid conversation(s)  •  " +
                     usedBytes.ToString("N0", CultureInfo.InvariantCulture) + " bytes in ORBA records  •  " +
-                    warnings.Count + " unreadable record(s)";
+                    warnings.Count + " unreadable record(s)", 128);
             }
             catch (Exception error)
             {
-                _storageSummaryLabel.Text = "Storage inspection failed: " + error.Message;
+                _storageSummaryLabel.Text = WrapText("Storage inspection failed: " + error.Message, 128);
             }
         }
 
@@ -899,15 +899,16 @@ namespace OrbisAI.UI
             {
                 StoredConversation imported = _conversationStore.Import(path);
                 _selectedHistoryId = imported.Id;
-                _storageSummaryLabel.Text = "Imported \"" + imported.Title + "\" as a new local conversation.";
+                string importMessage = "Imported \"" + imported.Title + "\" as a new local conversation.";
                 RefreshStorageStatus();
+                _storageSummaryLabel.Text = WrapText(importMessage + "\n" + _storageSummaryLabel.Text, 128);
                 _historySearchBox.Text = string.Empty;
                 _historyPageIndex = 0;
                 RefreshHistory();
             }
             catch (Exception error)
             {
-                _storageSummaryLabel.Text = "Import failed safely: " + error.Message;
+                _storageSummaryLabel.Text = WrapText("Import failed safely: " + error.Message, 128);
             }
         }
 
@@ -922,12 +923,13 @@ namespace OrbisAI.UI
             try
             {
                 string exported = _conversationStore.Export(_selectedHistoryId, path);
-                _storageSummaryLabel.Text = "Conversation exported to " + exported;
                 RefreshStorageStatus();
+                _storageSummaryLabel.Text = WrapText("Conversation exported to " + exported +
+                    "\n" + _storageSummaryLabel.Text, 128);
             }
             catch (Exception error)
             {
-                _storageSummaryLabel.Text = "Export failed safely: " + error.Message;
+                _storageSummaryLabel.Text = WrapText("Export failed safely: " + error.Message, 128);
             }
         }
 
@@ -1170,7 +1172,7 @@ namespace OrbisAI.UI
                 "Native initialization: " + (_inferenceInitializationError ?? "none"),
                 "Network inference: disabled"
             };
-            _diagnosticsSummaryLabel.Text = string.Join("\n", lines);
+            _diagnosticsSummaryLabel.Text = WrapText(string.Join("\n", lines), 118);
         }
 
         private void RefreshBenchmarkSummary()
@@ -1228,7 +1230,7 @@ namespace OrbisAI.UI
                         (sample.Length == 0 ? "no saved output" : sample));
                 }
             }
-            _benchmarkSummaryLabel.Text = string.Join("\n", lines);
+            _benchmarkSummaryLabel.Text = WrapText(string.Join("\n", lines), 124);
         }
 
         private void RunModelBenchmark()
@@ -1353,7 +1355,7 @@ namespace OrbisAI.UI
                     _benchmarkButton.Enabled = true;
                     RefreshBenchmarkSummary();
                     if (operation == _operationId)
-                        _benchmarkSummaryLabel.Text = resultText + "\n\n" + _benchmarkSummaryLabel.Text;
+                        _benchmarkSummaryLabel.Text = WrapText(resultText + "\n\n" + _benchmarkSummaryLabel.Text, 124);
                     UpdateDiagnostics();
                 });
             });
@@ -2337,9 +2339,9 @@ namespace OrbisAI.UI
                             _selectedHistoryId = item.Id;
                             for (int j = 0; j < _historyButtons.Count; j++)
                                 _historyButtons[j].Primary = _historyButtons[j] == entry;
-                            _historySummary.Text = item.Title + "  •  " + item.MessageCount + " message(s)" +
+                            _historySummary.Text = WrapText(item.Title + "  •  " + item.MessageCount + " message(s)" +
                                 "  ·  Page " + (_historyPageIndex + 1).ToString(CultureInfo.InvariantCulture) +
-                                "/" + pageCount.ToString(CultureInfo.InvariantCulture);
+                                "/" + pageCount.ToString(CultureInfo.InvariantCulture), 128);
                             UpdateHistoryMetadataControls(item.Id);
                         });
                     entry.Primary = item.Id == _selectedHistoryId;
@@ -2348,6 +2350,7 @@ namespace OrbisAI.UI
 
                 if (warnings.Count > 0)
                     _historySummary.Text += "  •  " + warnings.Count + " unreadable file(s)";
+                _historySummary.Text = WrapText(_historySummary.Text, 128);
                 UpdateHistoryMetadataControls(_selectedHistoryId);
                 if (_historyButtons.Count > 0)
                     _historyButtons[0].Links = new ControlLink
@@ -2391,9 +2394,32 @@ namespace OrbisAI.UI
                     Up = _historyButtons.Count > 0 ? (Control)_historyButtons[_historyButtons.Count - 1] : _historySearchBox,
                     Right = _historyRenameButton
                 };
-                _historyDeleteButton.Links = new ControlLink { Left = _historyRenameButton, Right = _historyPinButton, Up = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : _historySearchBox };
-                _historyPinButton.Links = new ControlLink { Left = _historyDeleteButton, Right = _historyFolderBox, Down = _historyFolderBox };
-                _historyFolderBox.Links = new ControlLink { Left = _historyPinButton, Right = _historyFolderSaveButton, Up = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : _historySearchBox };
+                _historyDeleteButton.Links = new ControlLink
+                {
+                    Left = _historyRenameButton,
+                    Right = _historyBackButton,
+                    Up = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : _historySearchBox,
+                    Down = _historyPinButton
+                };
+                _historyBackButton.Links = new ControlLink
+                {
+                    Left = _historyDeleteButton,
+                    Up = _historyOpenButton,
+                    Down = _historyFolderBox
+                };
+                _historyPinButton.Links = new ControlLink
+                {
+                    Left = _historyDeleteButton,
+                    Right = _historyFolderBox,
+                    Up = _historyDeleteButton,
+                    Down = _historyFolderBox
+                };
+                _historyFolderBox.Links = new ControlLink
+                {
+                    Left = _historyPinButton,
+                    Right = _historyFolderSaveButton,
+                    Up = _historyBackButton
+                };
                 _historyFolderSaveButton.Links = new ControlLink { Left = _historyFolderBox, Right = _historyPreviousButton, Up = _historyPinButton };
                 _historyPreviousButton.Links = new ControlLink { Left = _historyFolderSaveButton, Right = _historyNextButton, Up = _historyPinButton };
                 _historyNextButton.Links = new ControlLink { Left = _historyPreviousButton, Up = _historyPinButton };
@@ -2401,7 +2427,7 @@ namespace OrbisAI.UI
             catch (Exception error)
             {
                 _storageError = "History read failed: " + error.Message;
-                _historySummary.Text = _storageError;
+                _historySummary.Text = WrapText(_storageError, 128);
                 AddText(_historyEntries, "Saved conversations could not be listed.", 26, 28, 22, TextMuted);
             }
         }
@@ -2451,6 +2477,8 @@ namespace OrbisAI.UI
                 }
                 _renameOverlay.Visible = false;
                 RefreshHistory();
+                if (_currentPage == UiPage.History)
+                    FocusSelectedHistoryEntry();
             }
             catch (Exception error)
             {
@@ -2489,6 +2517,8 @@ namespace OrbisAI.UI
                 _storageError = "Delete failed: " + error.Message;
                 _deleteOverlay.Visible = false;
                 RefreshHistory();
+                if (_currentPage == UiPage.History)
+                    FocusSelectedHistoryEntry();
                 return;
             }
 
@@ -2497,6 +2527,8 @@ namespace OrbisAI.UI
             {
                 _storageError = "The selected conversation was already deleted or is no longer available.";
                 RefreshHistory();
+                if (_currentPage == UiPage.History)
+                    FocusSelectedHistoryEntry();
                 return;
             }
 
@@ -2548,6 +2580,21 @@ namespace OrbisAI.UI
                 }
             }
             RefreshHistory();
+            if (_currentPage == UiPage.History)
+                FocusSelectedHistoryEntry();
+        }
+
+        private void FocusSelectedHistoryEntry()
+        {
+            for (int i = 0; i < _historyButtons.Count; i++)
+            {
+                Button entry = _historyButtons[i];
+                if (entry.Primary && entry.Enabled && entry.Focus())
+                    return;
+            }
+
+            if (_historySearchBox != null && _historySearchBox.Enabled)
+                _historySearchBox.Focus();
         }
 
         private void HideDeleteConfirmation()
@@ -3087,13 +3134,13 @@ namespace OrbisAI.UI
                 ModelDefinition loaded = ModelCatalog.Find(_loadedModelId);
                 ModelDefinition selected = ModelCatalog.Find(_selectedModelId);
                 if (loaded != null && selected != null && loaded.Id != selected.Id)
-                    _modelRuntimeStatus.Text = loaded.DisplayName + " is loaded. " + selected.DisplayName + " is selected; load it to switch.";
+                    _modelRuntimeStatus.Text = WrapText(loaded.DisplayName + " is loaded. " + selected.DisplayName + " is selected; load it to switch.", 112);
                 else
                     _modelRuntimeStatus.Text = (loaded == null ? "MODEL READY" : loaded.DisplayName + " READY") + "  •  CPU INFERENCE";
             }
             else if (!string.IsNullOrEmpty(_inferenceInitializationError))
             {
-                _modelRuntimeStatus.Text = _inferenceInitializationError;
+                _modelRuntimeStatus.Text = WrapText(_inferenceInitializationError, 112);
             }
             else
             {
