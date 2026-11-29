@@ -104,7 +104,10 @@ namespace OrbisAI.UI
             if (!File.Exists(path))
                 return null;
 
-            return ReadConversation(path);
+            StoredConversation conversation = ReadConversation(path);
+            if (conversation.Id != id)
+                throw new InvalidDataException("Conversation filename does not match its stored identifier.");
+            return conversation;
         }
 
         public void Save(StoredConversation conversation)
@@ -225,8 +228,11 @@ namespace OrbisAI.UI
             if (string.IsNullOrWhiteSpace(destinationPath))
                 throw new ArgumentException("An export destination is required.", "destinationPath");
 
-            // Validate the source before copying it outside the application's store.
-            ReadConversation(source);
+            // Validate both the archive structure and its filename/ID pairing
+            // before copying it outside the application's store.
+            StoredConversation archived = ReadConversation(source);
+            if (archived.Id != id)
+                throw new InvalidDataException("Conversation filename does not match its stored identifier.");
             string destination = Path.GetFullPath(destinationPath);
             if (!string.Equals(Path.GetExtension(destination), ".orba", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Conversation exports must use the .orba extension.");
