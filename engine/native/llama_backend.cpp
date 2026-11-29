@@ -516,6 +516,10 @@ static int32_t generate_internal(
 
         std::unique_ptr<llama_sampler, SamplerDeleter> sampler(raw_sampler);
         if (engine->options.temperature <= 0.001f) {
+            // Deterministic decoding still honors the user's repeat-penalty setting.
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(
+                llama_vocab_n_tokens(engine->vocab), engine->options.repeat_last_n,
+                engine->options.repeat_penalty, 0.0f, 0.0f));
             llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
         } else {
             llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(engine->options.top_k));
