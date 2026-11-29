@@ -575,8 +575,20 @@ static int32_t generate_internal(
                 engine->vocab, token, piece_buffer, static_cast<int32_t>(sizeof(piece_buffer)), 0, false);
 
             std::vector<char> expanded_piece;
+            if (piece_length == std::numeric_limits<int32_t>::min()) {
+                result = ORBISAI_ENGINE_DECODE_FAILED;
+                set_error(error_buffer, error_capacity, "A generated token reported an invalid text buffer size.");
+                break;
+            }
             if (piece_length < 0) {
-                expanded_piece.resize(static_cast<size_t>(-piece_length));
+                const size_t required_piece_bytes = static_cast<size_t>(-piece_length);
+                const size_t remaining_output_bytes = output_capacity - 1 - *output_bytes;
+                if (required_piece_bytes > remaining_output_bytes) {
+                    result = ORBISAI_ENGINE_OUTPUT_TOO_SMALL;
+                    set_error(error_buffer, error_capacity, "A generated token exceeds the remaining response buffer.");
+                    break;
+                }
+                expanded_piece.resize(required_piece_bytes);
                 piece_length = llama_token_to_piece(
                     engine->vocab, token, expanded_piece.data(),
                     static_cast<int32_t>(expanded_piece.size()), 0, false);
