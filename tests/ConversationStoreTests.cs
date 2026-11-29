@@ -239,6 +239,7 @@ namespace OrbisAI.Storage.Tests
                 BuiltInToolTests.Run();
                 ConversationTurnEditorTests.Run();
                 ModelImportTests.Run(Path.Combine(root, "model-import"));
+                WorkspaceFeatureTests.Run(Path.Combine(root, "workspace-features"));
 
                 Console.WriteLine("ConversationStore and runtime settings tests passed (" + _assertions + " assertions).");
                 return 0;
