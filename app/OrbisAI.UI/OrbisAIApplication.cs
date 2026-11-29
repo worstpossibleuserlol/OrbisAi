@@ -1596,9 +1596,9 @@ namespace OrbisAI.UI
 
         private void PersistComposerDraft()
         {
-            if (_draftStore == null || _promptBox == null) return;
+            if (_draftStore == null || _promptBox == null || _currentConversation == null) return;
             string text = _promptBox.Text ?? string.Empty;
-            ulong conversationId = _currentConversation == null ? 0 : _currentConversation.Id;
+            ulong conversationId = _currentConversation.Id;
             if (conversationId == _lastPersistedDraftConversationId &&
                 string.Equals(text, _lastPersistedDraft, StringComparison.Ordinal)) return;
             try
@@ -1615,8 +1615,8 @@ namespace OrbisAI.UI
 
         private void ClearSavedDraft()
         {
-            if (_draftStore == null) return;
-            ulong conversationId = _currentConversation == null ? 0 : _currentConversation.Id;
+            if (_draftStore == null || _currentConversation == null) return;
+            ulong conversationId = _currentConversation.Id;
             try
             {
                 _draftStore.Clear(conversationId);
@@ -1628,10 +1628,10 @@ namespace OrbisAI.UI
 
         private void RestoreComposerDraft()
         {
-            if (_draftStore == null || _promptBox == null) return;
+            if (_draftStore == null || _promptBox == null || _currentConversation == null) return;
             try
             {
-                ulong currentId = _currentConversation == null ? 0 : _currentConversation.Id;
+                ulong currentId = _currentConversation.Id;
                 DraftSnapshot draft = _draftStore.Load(currentId);
                 if (draft != null && draft.ConversationId == currentId && !string.IsNullOrEmpty(draft.Text))
                 {
