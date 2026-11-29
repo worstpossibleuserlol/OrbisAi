@@ -2194,12 +2194,16 @@ namespace OrbisAI.UI
             {
                 _storageError = "Could not open conversation: " + error.Message;
                 RefreshHistory();
+                if (_currentPage == UiPage.History)
+                    FocusSelectedHistoryEntry();
                 return;
             }
             if (conversation == null)
             {
                 _storageError = "The selected conversation no longer exists.";
                 RefreshHistory();
+                if (_currentPage == UiPage.History)
+                    FocusSelectedHistoryEntry();
                 return;
             }
 
@@ -2227,6 +2231,7 @@ namespace OrbisAI.UI
             }
 
             ShowPage(UiPage.Chat);
+            _promptBox.Focus();
         }
 
         private void RefreshHistory()
