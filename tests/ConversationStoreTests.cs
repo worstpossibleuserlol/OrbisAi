@@ -17,6 +17,36 @@ namespace OrbisAI.Storage.Tests
                 throw new InvalidOperationException("Assertion failed: " + message);
         }
 
+        private static void RunArchiveTests(ConversationStore store, StoredConversation original, string root)
+        {
+            string exportDirectory = Path.Combine(root, "exports");
+            Directory.CreateDirectory(exportDirectory);
+            string exportedPath = Path.Combine(exportDirectory, "conversation.orba");
+            string actualExport = store.Export(original.Id, exportedPath);
+            Assert(actualExport == exportedPath, "export returns the selected destination");
+            Assert(File.Exists(exportedPath), "export creates a conversation archive");
+
+            StoredConversation imported = store.Import(exportedPath);
+            Assert(imported.Id != original.Id, "import assigns a fresh ID to avoid replacing the source");
+            Assert(imported.Title.IndexOf("(imported)", StringComparison.Ordinal) >= 0, "import marks the new conversation");
+            Assert(imported.Messages.Count == original.Messages.Count, "import preserves message count");
+            Assert(imported.Messages[0].Text == original.Messages[0].Text, "import preserves message content");
+            Assert(store.Load(imported.Id) != null, "imported conversation is persisted");
+
+            bool rejected = false;
+            try { store.Export(original.Id, Path.Combine(exportDirectory, "missing", "bad.orba")); }
+            catch (DirectoryNotFoundException) { rejected = true; }
+            Assert(rejected, "export rejects missing destination folders");
+
+            string invalidArchive = Path.Combine(exportDirectory, "invalid.orba");
+            File.WriteAllBytes(invalidArchive, new byte[] { 1, 2, 3, 4 });
+            rejected = false;
+            try { store.Import(invalidArchive); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "import rejects malformed conversation archives");
+            Assert(store.GetUsedBytes() > 0, "storage usage reports stored conversation bytes");
+        }
+
         private static void RunSettingsTests(string directory)
         {
             RuntimeSettingsStore settingsStore = new RuntimeSettingsStore(directory);
@@ -24,18 +54,21 @@ namespace OrbisAI.Storage.Tests
             Assert(settings.Threads == 4, "default thread count");
             Assert(settings.ContextTokens == 512, "default context size");
             Assert(settings.MaxNewTokens == 192, "default output limit");
+            Assert(settings.ModelId == "orbis-nano", "default selected model");
 
             settings.Threads = 6;
             settings.ContextTokens = 1024;
             settings.MaxNewTokens = 256;
             settings.Temperature = 0.65f;
             settings.TopP = 0.92f;
+            settings.ModelId = "orbis-lite";
             settingsStore.Save(settings);
 
             RuntimeInferenceSettings loaded = settingsStore.Load();
             Assert(loaded.Threads == 6, "thread setting round trip");
             Assert(loaded.ContextTokens == 1024, "context setting round trip");
             Assert(loaded.MaxNewTokens == 256, "generation limit round trip");
+            Assert(loaded.ModelId == "orbis-lite", "selected model round trip");
             Assert(Math.Abs(loaded.Temperature - 0.65f) < 0.0001f, "temperature round trip");
             Assert(Math.Abs(loaded.TopP - 0.92f) < 0.0001f, "top-p round trip");
 
@@ -45,6 +78,12 @@ namespace OrbisAI.Storage.Tests
             try { settingsStore.Save(invalid); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "invalid settings must not be saved");
+            invalid = loaded.Copy();
+            invalid.ModelId = "unknown-model";
+            rejected = false;
+            try { settingsStore.Save(invalid); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "unknown selected model must not be saved");
 
             string path = Path.Combine(directory, "runtime.cfg");
             string backup = path + ".bak";
@@ -138,11 +177,14 @@ namespace OrbisAI.Storage.Tests
                 Assert(loaded != null, "store startup should recover a backup after interrupted replacement");
                 Assert(!File.Exists(backup), "recovered backup should be consumed");
 
+                RunArchiveTests(store, conversation, root);
+
                 Assert(store.Delete(conversation.Id), "delete should remove an existing conversation");
                 Assert(store.Load(conversation.Id) == null, "deleted conversation should no longer load");
                 Assert(!store.Delete(conversation.Id), "deleting a missing conversation should return false");
 
                 RunSettingsTests(Path.Combine(root, "settings"));
+                BuiltInToolTests.Run();
                 ModelImportTests.Run(Path.Combine(root, "model-import"));
 
                 Console.WriteLine("ConversationStore and runtime settings tests passed (" + _assertions + " assertions).");

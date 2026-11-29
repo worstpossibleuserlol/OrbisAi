@@ -23,7 +23,7 @@ using Orbis.Internals;
 
 namespace OrbisAI.UI
 {
-    internal enum UiPage { Chat, History, Models, Settings, About }
+    internal enum UiPage { Chat, History, Models, Storage, Tools, Diagnostics, Settings, About }
     internal enum MessageKind { User, Assistant, System }
 
     internal sealed class InferenceMessage { public string Role; public string Content; }
@@ -105,6 +105,9 @@ namespace OrbisAI.UI
         private Panel _historyPage;
         private Panel _modelsPage;
         private Panel _settingsPage;
+        private Panel _storagePage;
+        private Panel _toolsPage;
+        private Panel _diagnosticsPage;
         private Panel _aboutPage;
         private Panel _chatTranscript;
         private Panel _historyEntries;
@@ -116,8 +119,12 @@ namespace OrbisAI.UI
         private Button _navChat;
         private Button _navHistory;
         private Button _navModels;
+        private Button _navStorage;
+        private Button _navTools;
+        private Button _navDiagnostics;
         private Button _navSettings;
         private Button _navAbout;
+        private readonly List<Button> _modelChoiceButtons = new List<Button>();
         private Button _profileButton;
         private Button _modelSelectorButton;
         private Button _profileSettingsButton;
@@ -137,12 +144,27 @@ namespace OrbisAI.UI
         private Button _renameCancelButton;
         private Button _deleteConfirmButton;
         private Button _deleteCancelButton;
+        private readonly List<Button> _toolButtons = new List<Button>();
+        private Button _toolRunButton;
+        private Button _toolClearButton;
+        private Button _toolUseResultButton;
+        private Button _storageImportButton;
+        private Button _storageExportButton;
+        private Button _diagnosticsRefreshButton;
 
         private TextBox _promptBox;
         private TextBox _renameBox;
+        private TextBox _toolInputBox;
+        private TextBox _toolLanguageBox;
+        private TextBox _storagePathBox;
         private Label _chatTitle;
         private Label _runtimeStatus;
         private Label _historySummary;
+        private Label _toolStatusLabel;
+        private Label _toolResultLabel;
+        private Label _storageSummaryLabel;
+        private Label _diagnosticsSummaryLabel;
+        private BuiltInToolKind _activeToolKind = BuiltInToolKind.Calculator;
 
         private UiPage _currentPage = UiPage.Chat;
         private int _messageY = 18;
@@ -261,6 +283,7 @@ namespace OrbisAI.UI
                 try
                 {
                     _runtimeSettings = _settingsStore.Load();
+                    _selectedModelId = _runtimeSettings.ModelId;
                 }
                 catch (Exception settingsError)
                 {
@@ -289,6 +312,9 @@ namespace OrbisAI.UI
             BuildChatPage();
             BuildHistoryPage();
             BuildModelsPage();
+            BuildStoragePage();
+            BuildToolsPage();
+            BuildDiagnosticsPage();
             BuildSettingsPage();
             BuildAboutPage();
             BuildExitOverlay();
@@ -322,11 +348,14 @@ namespace OrbisAI.UI
             _sidebar = AddPanel(_root, 48, 145, 300, 880, Surface, 1.7f);
             AddText(_sidebar, "MENU", 24, 24, 14, TextMuted);
 
-            _navChat = AddButton(_sidebar, "New chat", 16, 64, 268, 62, true, delegate { CreateNewConversation(); });
-            _navHistory = AddButton(_sidebar, "Conversations", 16, 138, 268, 62, false, delegate { ShowPage(UiPage.History); });
-            _navModels = AddButton(_sidebar, "Models", 16, 212, 268, 62, false, delegate { ShowPage(UiPage.Models); });
-            _navSettings = AddButton(_sidebar, "Settings", 16, 286, 268, 62, false, delegate { ShowPage(UiPage.Settings); });
-            _navAbout = AddButton(_sidebar, "About", 16, 360, 268, 62, false, delegate { ShowPage(UiPage.About); });
+            _navChat = AddButton(_sidebar, "New chat", 16, 56, 268, 58, true, delegate { CreateNewConversation(); });
+            _navHistory = AddButton(_sidebar, "Conversations", 16, 122, 268, 58, false, delegate { ShowPage(UiPage.History); });
+            _navModels = AddButton(_sidebar, "Models", 16, 188, 268, 58, false, delegate { ShowPage(UiPage.Models); });
+            _navStorage = AddButton(_sidebar, "Storage", 16, 254, 268, 58, false, delegate { ShowPage(UiPage.Storage); });
+            _navTools = AddButton(_sidebar, "Tools", 16, 320, 268, 58, false, delegate { ShowPage(UiPage.Tools); });
+            _navDiagnostics = AddButton(_sidebar, "Diagnostics", 16, 386, 268, 58, false, delegate { ShowPage(UiPage.Diagnostics); });
+            _navSettings = AddButton(_sidebar, "Settings", 16, 452, 268, 58, false, delegate { ShowPage(UiPage.Settings); });
+            _navAbout = AddButton(_sidebar, "About", 16, 518, 268, 58, false, delegate { ShowPage(UiPage.About); });
 
             _profileDisplayName = ResolveActiveProfileLabel();
             AddText(_sidebar, "ACTIVE USER", 22, 686, 12, TextMuted);
@@ -366,13 +395,16 @@ namespace OrbisAI.UI
 
         private void BuildNavigationLinks()
         {
-            _navChat.Links = new ControlLink { Up = _profileButton, Down = _navHistory, Right = _modelSelectorButton };
-            _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels,
-                Right = _historySearchBox };
-            _navModels.Links = new ControlLink { Up = _navHistory, Down = _navSettings, Right = _modelPathBox };
-            _navSettings.Links = new ControlLink { Up = _navModels, Down = _navAbout, Right = _threadsBox };
+            _navChat.Links = new ControlLink { Up = _navAbout, Down = _navHistory, Right = _modelSelectorButton };
+            _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels, Right = _historySearchBox };
+            _navModels.Links = new ControlLink { Up = _navHistory, Down = _navStorage, Right = _modelPathBox };
+            _navStorage.Links = new ControlLink { Up = _navModels, Down = _navTools, Right = _storagePathBox };
+            _navTools.Links = new ControlLink { Up = _navStorage, Down = _navDiagnostics, Right = _toolButtons[0] };
+            _navDiagnostics.Links = new ControlLink { Up = _navTools, Down = _navSettings, Right = _diagnosticsRefreshButton };
+            _navSettings.Links = new ControlLink { Up = _navDiagnostics, Down = _navAbout, Right = _threadsBox };
             _navAbout.Links = new ControlLink { Up = _navSettings, Down = _profileButton };
             _profileButton.Links = new ControlLink { Up = _navAbout, Down = _navChat };
+
             _modelSelectorButton.Links = new ControlLink { Left = _navChat, Down = _promptBox };
             _historyBackButton.Links = new ControlLink { Left = _navHistory, Up = _navHistory, Down = _navChat };
             _promptBox.Links = new ControlLink { Left = _modelSelectorButton, Right = _sendButton, Up = _modelSelectorButton, Down = _sendButton };
@@ -384,13 +416,34 @@ namespace OrbisAI.UI
             _historyRenameButton.Links = new ControlLink { Left = _historyOpenButton, Right = _historyDeleteButton };
             _historyDeleteButton.Links = new ControlLink { Left = _historyRenameButton, Right = _historyBackButton };
             _historyBackButton.Links = new ControlLink { Left = _historyDeleteButton, Up = _navHistory };
-            if (_historyButtons.Count > 0)
-                _historyButtons[0].Links = new ControlLink { Up = _navHistory,
-                    Down = _historyButtons.Count > 1 ? _historyButtons[1] : _historyOpenButton,
-                    Right = _historyOpenButton };
+
+            _storagePathBox.Links = new ControlLink { Left = _navStorage, Right = _storageImportButton, Down = _storageImportButton };
+            _storageImportButton.Links = new ControlLink { Left = _storagePathBox, Down = _storageExportButton };
+            _storageExportButton.Links = new ControlLink { Up = _storageImportButton, Left = _storagePathBox };
+
+            for (int i = 0; i < _toolButtons.Count; i++)
+                _toolButtons[i].Links = new ControlLink
+                {
+                    Left = i == 0 ? (Control)_navTools : _toolButtons[i - 1],
+                    Right = i + 1 < _toolButtons.Count ? _toolButtons[i + 1] : _toolInputBox,
+                    Down = _toolInputBox
+                };
+            _toolInputBox.Links = new ControlLink { Left = _navTools, Right = _toolLanguageBox, Up = _toolButtons[0], Down = _toolRunButton };
+            _toolLanguageBox.Links = new ControlLink { Left = _toolInputBox, Up = _toolButtons[0], Down = _toolRunButton };
+            _toolRunButton.Links = new ControlLink { Left = _navTools, Right = _toolClearButton, Up = _toolInputBox, Down = _toolUseResultButton };
+            _toolClearButton.Links = new ControlLink { Left = _toolRunButton, Right = _toolUseResultButton, Up = _toolInputBox, Down = _toolUseResultButton };
+            _toolUseResultButton.Links = new ControlLink { Left = _toolClearButton, Up = _toolRunButton };
+
+            _diagnosticsRefreshButton.Links = new ControlLink { Left = _navDiagnostics, Up = _navDiagnostics, Down = _navSettings };
+            _threadsBox.Links = new ControlLink { Left = _navSettings, Right = _contextTokensBox, Down = _temperatureBox };
+            _contextTokensBox.Links = new ControlLink { Left = _threadsBox, Right = _maxNewTokensBox, Down = _topPBox };
+            _maxNewTokensBox.Links = new ControlLink { Left = _contextTokensBox, Down = _saveSettingsButton };
+            _temperatureBox.Links = new ControlLink { Up = _threadsBox, Right = _topPBox, Down = _saveSettingsButton };
+            _topPBox.Links = new ControlLink { Left = _temperatureBox, Up = _contextTokensBox, Right = _saveSettingsButton };
+            _saveSettingsButton.Links = new ControlLink { Up = _topPBox, Left = _topPBox, Down = _navAbout };
         }
 
-        private void BuildChatPage()
+                private void BuildChatPage()
         {
             _chatPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
 
@@ -472,17 +525,31 @@ namespace OrbisAI.UI
             _modelsPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
             AddText(_modelsPage, "Model Center", 34, 28, 36, TextPrimary);
             AddText(_modelsPage, "Choose an assistant, then import its GGUF from local storage", 36, 80, 19, TextMuted);
+            ModelDefinition initiallySelected = ModelCatalog.Find(_selectedModelId);
+            if (initiallySelected == null)
+            {
+                initiallySelected = ModelCatalog.Find("orbis-nano");
+                _selectedModelId = initiallySelected.Id;
+            }
 
             Panel model = AddPanel(_modelsPage, 28, 140, 1436, 420, SurfaceRaised, 1.7f);
             AddText(model, "LOCAL MODEL LIBRARY", 28, 18, 16, Accent);
             Button nano = AddButton(model, "Orbis Nano  ·  360M", 28, 54, 435, 58, true,
                 delegate { SelectModel("orbis-nano"); });
+            nano.Primary = _selectedModelId == "orbis-nano";
+            _modelChoiceButtons.Add(nano);
             Button lite = AddButton(model, "Orbis Lite  ·  0.6B", 500, 54, 435, 58, false,
                 delegate { SelectModel("orbis-lite"); });
+            lite.Primary = _selectedModelId == "orbis-lite";
+            _modelChoiceButtons.Add(lite);
             Button plus = AddButton(model, "Orbis Plus  ·  1.5B", 972, 54, 435, 58, false,
                 delegate { SelectModel("orbis-plus"); });
+            plus.Primary = _selectedModelId == "orbis-plus";
+            _modelChoiceButtons.Add(plus);
 
-            _selectedModelLabel = AddText(model, "Orbis Nano  •  SmolLM2 360M  •  Q4_K_M  •  about 271 MB",
+            _selectedModelLabel = AddText(model, initiallySelected.DisplayName + "  •  " + initiallySelected.BaseModel +
+                "  •  " + initiallySelected.Quantization + "  •  about " +
+                (initiallySelected.ApproximateSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB",
                 30, 126, 18, TextPrimary);
             AddText(model, "Installed model path", 30, 164, 15, TextMuted);
 
@@ -492,7 +559,9 @@ namespace OrbisAI.UI
             _modelPathBox.ForegroundColor = TextPrimary;
             _modelPathBox.PrimaryBackgroundColor = AccentBlue;
             _modelPathBox.PrimaryForegroundColor = TextPrimary;
-            _modelPathBox.Text = "/data/OrbisAI/models/nano/SmolLM2-360M-Instruct-Q4_K_M.gguf";
+            string initialInstalledPath;
+            _modelPathBox.Text = ModelImportService.IsInstalled(initiallySelected.Id, "/data/OrbisAI", out initialInstalledPath)
+                ? initialInstalledPath : Path.Combine("/data/OrbisAI", initiallySelected.RelativeInstallPath);
             model.AddChild(_modelPathBox);
 
             _modelLoadButton = AddButton(model, "Load Installed", 1110, 180, 280, 62, false,
@@ -539,6 +608,18 @@ namespace OrbisAI.UI
                 return;
 
             _selectedModelId = model.Id;
+            _runtimeSettings.ModelId = model.Id;
+            IList<ModelDefinition> definitions = ModelCatalog.All;
+            for (int i = 0; i < _modelChoiceButtons.Count && i < definitions.Count; i++)
+                _modelChoiceButtons[i].Primary = definitions[i].Id == model.Id;
+            if (_settingsStore != null)
+            {
+                try { _settingsStore.Save(_runtimeSettings); }
+                catch (Exception saveError)
+                {
+                    _modelRuntimeStatus.Text = "Model selected, but its preference could not be saved: " + saveError.Message;
+                }
+            }
             _selectedModelLabel.Text = model.DisplayName + "  •  " + model.BaseModel +
                 "  •  " + model.Quantization + "  •  about " +
                 (model.ApproximateSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB";
@@ -553,36 +634,314 @@ namespace OrbisAI.UI
             _modelPathBox.Focus();
         }
 
-        private void BuildSettingsPage()
+        private void BuildStoragePage()
         {
-            _settingsPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
-            AddText(_settingsPage, "Settings", 34, 28, 36, TextPrimary);
-            AddText(_settingsPage, "Runtime values are saved locally and applied on the next model load", 36, 80, 19, TextMuted);
-
-            Panel runtime = AddPanel(_settingsPage, 28, 135, 1436, 500, SurfaceRaised, 1.7f);
-            AddText(runtime, "LOCAL INFERENCE CONFIGURATION", 26, 20, 16, Accent);
-            AddSettingField(runtime, "CPU THREADS  (1–16)", "4", 26, 72, 400, out _threadsBox);
-            AddSettingField(runtime, "CONTEXT TOKENS  (128–4096)", "512", 500, 72, 400, out _contextTokensBox);
-            AddSettingField(runtime, "MAX OUTPUT TOKENS  (1–1024)", "192", 974, 72, 400, out _maxNewTokensBox);
-            AddSettingField(runtime, "TEMPERATURE  (0–2)", "0.7", 26, 235, 400, out _temperatureBox);
-            AddSettingField(runtime, "TOP-P  (>0–1)", "0.9", 500, 235, 400, out _topPBox);
-
-            _saveSettingsButton = AddButton(runtime, "Save Settings", 974, 250, 400, 72, true,
-                delegate { SaveRuntimeSettings(); });
-            _settingsStatus = AddText(runtime, "Changes take effect on the next model load.", 28, 395, 18, TextMuted);
-
-            _threadsBox.Links = new ControlLink { Right = _contextTokensBox, Down = _temperatureBox, Left = _navSettings };
-            _contextTokensBox.Links = new ControlLink { Left = _threadsBox, Right = _maxNewTokensBox, Down = _topPBox };
-            _maxNewTokensBox.Links = new ControlLink { Left = _contextTokensBox, Down = _saveSettingsButton };
-            _temperatureBox.Links = new ControlLink { Up = _threadsBox, Right = _topPBox, Down = _saveSettingsButton };
-            _topPBox.Links = new ControlLink { Left = _temperatureBox, Up = _contextTokensBox, Right = _saveSettingsButton };
-            _saveSettingsButton.Links = new ControlLink { Up = _topPBox, Left = _topPBox, Down = _navAbout };
-
-            AddInfoCard(_settingsPage, "DISPLAY", "1920 × 1080 target canvas  •  60 FPS render-loop target", 28, 660, 690, 90);
-            AddInfoCard(_settingsPage, "CONTROLLER / PRIVACY", "DualShock 4  •  no login  •  no API key  •  no cloud endpoint", 740, 660, 724, 90);
-            PopulateSettingsFields();
+            _storagePage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
+            AddText(_storagePage, "Storage Center", 34, 28, 36, TextPrimary);
+            AddText(_storagePage, "Manage local conversation archives without using model Savedata space", 36, 80, 19, TextMuted);
+            Panel status = AddPanel(_storagePage, 28, 140, 1436, 190, SurfaceRaised, 1.7f);
+            AddText(status, "LOCAL CONVERSATION STORAGE", 26, 18, 16, Accent);
+            _storageSummaryLabel = AddText(status, "Checking local conversation storage...", 26, 58, 21, TextPrimary);
+            AddText(status, "Conversation files use ORBA v1. Model weights are stored separately from PS4 Savedata.", 26, 112, 17, TextMuted);
+            Panel archive = AddPanel(_storagePage, 28, 360, 1436, 360, SurfaceRaised, 1.7f);
+            AddText(archive, "IMPORT / EXPORT ORBA ARCHIVES", 26, 18, 16, Accent);
+            AddText(archive, "Enter a full path on storage that is already mounted and writable. Export never overwrites an existing file.", 26, 56, 17, TextMuted);
+            _storagePathBox = new TextBox(1340, 22);
+            _storagePathBox.Position = new Vector2(26, 112);
+            _storagePathBox.BackgroundColor = Canvas;
+            _storagePathBox.ForegroundColor = TextPrimary;
+            _storagePathBox.PrimaryBackgroundColor = AccentBlue;
+            _storagePathBox.PrimaryForegroundColor = TextPrimary;
+            archive.AddChild(_storagePathBox);
+            _storageImportButton = AddButton(archive, "Import Archive", 26, 172, 300, 66, true,
+                delegate { ImportConversationArchive(); });
+            _storageExportButton = AddButton(archive, "Export Selected History Item", 346, 172, 430, 66, false,
+                delegate { ExportSelectedConversationArchive(); });
+            AddText(archive, "Select an item in Conversations before exporting it. Imports receive a new ID and preserve the existing archive.", 26, 260, 17, TextMuted);
+            RefreshStorageStatus();
         }
 
+        private void RefreshStorageStatus()
+        {
+            if (_storageSummaryLabel == null) return;
+            if (_conversationStore == null)
+            {
+                _storageSummaryLabel.Text = _storageError ?? "PS4 Savedata is unavailable in this build.";
+                return;
+            }
+            try
+            {
+                IList<string> warnings;
+                IList<StoredConversation> conversations = _conversationStore.List(out warnings);
+                long usedBytes = _conversationStore.GetUsedBytes();
+                _storageSummaryLabel.Text = conversations.Count + " valid conversation(s)  •  " +
+                    usedBytes.ToString("N0", CultureInfo.InvariantCulture) + " bytes in ORBA records  •  " +
+                    warnings.Count + " unreadable record(s)";
+            }
+            catch (Exception error)
+            {
+                _storageSummaryLabel.Text = "Storage inspection failed: " + error.Message;
+            }
+        }
+
+        private void ImportConversationArchive()
+        {
+            if (_conversationStore == null)
+            {
+                _storageSummaryLabel.Text = _storageError ?? "Conversation storage is unavailable.";
+                return;
+            }
+            string path = (_storagePathBox.Text ?? string.Empty).Trim();
+            try
+            {
+                StoredConversation imported = _conversationStore.Import(path);
+                _selectedHistoryId = imported.Id;
+                _storageSummaryLabel.Text = "Imported \"" + imported.Title + "\" as a new local conversation.";
+                RefreshStorageStatus();
+                _historySearchBox.Text = string.Empty;
+                RefreshHistory();
+            }
+            catch (Exception error)
+            {
+                _storageSummaryLabel.Text = "Import failed safely: " + error.Message;
+            }
+        }
+
+        private void ExportSelectedConversationArchive()
+        {
+            if (_conversationStore == null || _selectedHistoryId == 0)
+            {
+                _storageSummaryLabel.Text = "Open Conversations and select an item before exporting.";
+                return;
+            }
+            string path = (_storagePathBox.Text ?? string.Empty).Trim();
+            try
+            {
+                string exported = _conversationStore.Export(_selectedHistoryId, path);
+                _storageSummaryLabel.Text = "Conversation exported to " + exported;
+                RefreshStorageStatus();
+            }
+            catch (Exception error)
+            {
+                _storageSummaryLabel.Text = "Export failed safely: " + error.Message;
+            }
+        }
+
+        private void BuildToolsPage()
+        {
+            _toolsPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
+            AddText(_toolsPage, "Built-in Tools", 34, 28, 36, TextPrimary);
+            AddText(_toolsPage, "Local-only utilities. Language tools require the active on-device model.", 36, 80, 19, TextMuted);
+            Panel selector = AddPanel(_toolsPage, 28, 130, 1436, 90, SurfaceRaised, 1.7f);
+            AddText(selector, "CHOOSE A TOOL", 22, 10, 13, TextMuted);
+            string[] toolNames = { "Calculator", "Summarize", "Translate", "Writing", "Explain Code" };
+            BuiltInToolKind[] kinds = { BuiltInToolKind.Calculator, BuiltInToolKind.Summarize,
+                BuiltInToolKind.Translate, BuiltInToolKind.WritingAssistant, BuiltInToolKind.CodeExplanation };
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                BuiltInToolKind kind = kinds[i];
+                Button button = AddButton(selector, toolNames[i], 18 + i * 282, 34, 264, 48,
+                    i == 0, delegate { SelectBuiltInTool(kind); });
+                _toolButtons.Add(button);
+            }
+
+            Panel input = AddPanel(_toolsPage, 28, 240, 1436, 192, SurfaceRaised, 1.7f);
+            AddText(input, "INPUT", 22, 12, 14, Accent);
+            _toolInputBox = new TextBox(1020, 22);
+            _toolInputBox.Position = new Vector2(22, 52);
+            _toolInputBox.BackgroundColor = Canvas;
+            _toolInputBox.ForegroundColor = TextPrimary;
+            _toolInputBox.PrimaryBackgroundColor = AccentBlue;
+            _toolInputBox.PrimaryForegroundColor = TextPrimary;
+            input.AddChild(_toolInputBox);
+            AddText(input, "Target language (Translate)", 1080, 16, 14, TextMuted);
+            _toolLanguageBox = new TextBox(300, 22);
+            _toolLanguageBox.Position = new Vector2(1080, 52);
+            _toolLanguageBox.Text = "English";
+            _toolLanguageBox.BackgroundColor = Canvas;
+            _toolLanguageBox.ForegroundColor = TextPrimary;
+            _toolLanguageBox.PrimaryBackgroundColor = AccentBlue;
+            _toolLanguageBox.PrimaryForegroundColor = TextPrimary;
+            input.AddChild(_toolLanguageBox);
+            _toolStatusLabel = AddText(input, "Calculator runs locally without a model.", 22, 104, 17, TextMuted);
+
+            _toolRunButton = AddButton(_toolsPage, "Run Tool", 28, 450, 250, 62, true,
+                delegate { RunSelectedTool(); });
+            _toolClearButton = AddButton(_toolsPage, "Clear", 300, 450, 210, 62, false,
+                delegate
+                {
+                    _toolInputBox.Text = string.Empty;
+                    _toolResultLabel.Text = "Result will appear here.";
+                    _toolStatusLabel.Text = "Input cleared.";
+                });
+            _toolUseResultButton = AddButton(_toolsPage, "Use Result in Chat", 532, 450, 300, 62, false,
+                delegate
+                {
+                    string value = (_toolResultLabel.Text ?? string.Empty).Trim();
+                    if (value.Length == 0 || value == "Result will appear here.") return;
+                    ShowPage(UiPage.Chat);
+                    _promptBox.Text = value;
+                    _promptBox.Focus();
+                });
+            Panel output = AddPanel(_toolsPage, 28, 535, 1436, 300, Canvas, 1.5f);
+            AddText(output, "RESULT", 22, 14, 14, Accent);
+            _toolResultLabel = AddText(output, "Result will appear here.", 22, 52, 21, TextPrimary);
+            SelectBuiltInTool(BuiltInToolKind.Calculator);
+        }
+
+        private void SelectBuiltInTool(BuiltInToolKind kind)
+        {
+            _activeToolKind = kind;
+            for (int i = 0; i < _toolButtons.Count; i++)
+                _toolButtons[i].Primary = i == (int)kind;
+            switch (kind)
+            {
+                case BuiltInToolKind.Calculator:
+                    _toolStatusLabel.Text = "Deterministic arithmetic. No model or network required.";
+                    break;
+                case BuiltInToolKind.Summarize:
+                    _toolStatusLabel.Text = "Summarizes only the text you provide using the loaded local model.";
+                    break;
+                case BuiltInToolKind.Translate:
+                    _toolStatusLabel.Text = "Translate provided text into the target language using the loaded local model.";
+                    break;
+                case BuiltInToolKind.WritingAssistant:
+                    _toolStatusLabel.Text = "Revises supplied writing while preserving its intent and facts.";
+                    break;
+                case BuiltInToolKind.CodeExplanation:
+                    _toolStatusLabel.Text = "Explains supplied code. Code is never executed by OrbisAI.";
+                    break;
+            }
+        }
+
+        private void RunSelectedTool()
+        {
+            string input = (_toolInputBox.Text ?? string.Empty).Trim();
+            if (_activeToolKind == BuiltInToolKind.Calculator)
+            {
+                string result, error;
+                if (BuiltInToolService.TryCalculate(input, out result, out error))
+                {
+                    _toolResultLabel.Text = result;
+                    _toolStatusLabel.Text = "Calculated locally.";
+                }
+                else
+                {
+                    _toolResultLabel.Text = "No result.";
+                    _toolStatusLabel.Text = error;
+                }
+                return;
+            }
+            if (_inferenceBusy)
+            {
+                _toolStatusLabel.Text = "Another local inference operation is active.";
+                return;
+            }
+            if (_inference == null || !_inference.IsReady)
+            {
+                _toolStatusLabel.Text = "Load a local model in Model Center before using this tool.";
+                return;
+            }
+
+            string promptError;
+            IList<ToolPromptMessage> toolPrompt = BuiltInToolService.BuildPrompt(
+                _activeToolKind, input, _toolLanguageBox.Text, out promptError);
+            if (toolPrompt == null)
+            {
+                _toolStatusLabel.Text = promptError;
+                return;
+            }
+            List<InferenceMessage> messages = new List<InferenceMessage>();
+            foreach (ToolPromptMessage message in toolPrompt)
+                messages.Add(new InferenceMessage { Role = message.Role, Content = message.Content });
+            try { _inference.ResetCancellation(); }
+            catch (Exception resetError)
+            {
+                _toolStatusLabel.Text = "Could not prepare local tool: " + resetError.Message;
+                return;
+            }
+
+            _inferenceBusy = true;
+            _toolRunButton.Enabled = false;
+            _toolStatusLabel.Text = "Running with the active local model...";
+            _toolResultLabel.Text = "Working...";
+            int operation = Interlocked.Increment(ref _operationId);
+            _inferenceThread = new Thread(delegate()
+            {
+                string response = null;
+                string error = null;
+                bool succeeded = false;
+                try { succeeded = _inference.TryGenerateChat(messages, out response, out error); }
+                catch (Exception workerError) { error = "Local tool failed: " + workerError.Message; }
+                _uiActions.Enqueue(delegate
+                {
+                    _inferenceBusy = false;
+                    _inferenceThread = null;
+                    _toolRunButton.Enabled = true;
+                    if (operation != _operationId) return;
+                    if (succeeded)
+                    {
+                        _toolResultLabel.Text = WrapText(response, 92);
+                        _toolStatusLabel.Text = "Finished locally. Review the result before using it.";
+                    }
+                    else
+                    {
+                        _toolResultLabel.Text = string.IsNullOrEmpty(response) ? "No result." : WrapText(response, 92);
+                        _toolStatusLabel.Text = error ?? "The local tool could not complete.";
+                    }
+                    UpdateDiagnostics();
+                });
+            });
+            _inferenceThread.IsBackground = true;
+            _inferenceThread.Name = "OrbisAI built-in local tool";
+            _inferenceThread.Start();
+        }
+
+        private void BuildDiagnosticsPage()
+        {
+            _diagnosticsPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
+            AddText(_diagnosticsPage, "Diagnostics", 34, 28, 36, TextPrimary);
+            AddText(_diagnosticsPage, "Local runtime and storage state. No prompt telemetry is collected.", 36, 80, 19, TextMuted);
+            Panel card = AddPanel(_diagnosticsPage, 28, 140, 1436, 560, SurfaceRaised, 1.7f);
+            AddText(card, "LOCAL RUNTIME STATUS", 26, 20, 16, Accent);
+            _diagnosticsSummaryLabel = AddText(card, "Collecting local diagnostics...", 26, 62, 20, TextPrimary);
+            _diagnosticsRefreshButton = AddButton(_diagnosticsPage, "Refresh Diagnostics", 28, 730, 300, 66,
+                true, delegate { UpdateDiagnostics(); });
+            UpdateDiagnostics();
+        }
+
+        private void UpdateDiagnostics()
+        {
+            if (_diagnosticsSummaryLabel == null) return;
+            ModelDefinition selected = ModelCatalog.Find(_selectedModelId);
+            string loaded = string.IsNullOrEmpty(_loadedModelId) ? "none" : _loadedModelId;
+            string engineVersion = _inference == null ? "unavailable" : _inference.RuntimeVersion;
+            string engineReady = _inference != null && _inference.IsReady ? "ready" : "not ready";
+            string storage = "unavailable";
+            try
+            {
+                if (_conversationStore != null)
+                    storage = "mounted; " + _conversationStore.GetUsedBytes().ToString("N0", CultureInfo.InvariantCulture) + " bytes of conversation files";
+            }
+            catch (Exception error) { storage = "inspection failed: " + error.Message; }
+            string[] lines =
+            {
+                "Application: OrbisAI 2.0.0",
+                "Native engine: " + engineVersion + " (" + engineReady + ")",
+                "Selected model: " + (selected == null ? _selectedModelId : selected.DisplayName + " [" + selected.Id + "]"),
+                "Loaded model: " + loaded,
+                "Inference operation: " + (_inferenceBusy ? "busy" : "idle"),
+                "Settings: " + _runtimeSettings.Threads + " threads  •  " + _runtimeSettings.ContextTokens +
+                    " context tokens  •  " + _runtimeSettings.MaxNewTokens + " output tokens",
+                "Conversation storage: " + storage,
+                "Storage warning: " + (_storageError ?? "none"),
+                "Native initialization: " + (_inferenceInitializationError ?? "none"),
+                "Network inference: disabled"
+            };
+            _diagnosticsSummaryLabel.Text = string.Join("\n", lines);
+        }
+
+                private void BuildSettingsPage()
         private void AddSettingField(Panel parent, string title, string initialValue,
             int x, int y, int width, out TextBox textBox)
         {
@@ -633,7 +992,8 @@ namespace OrbisAI.UI
                 ContextTokens = contextTokens,
                 MaxNewTokens = maxNewTokens,
                 Temperature = temperature,
-                TopP = topP
+                TopP = topP,
+                ModelId = _selectedModelId
             };
 
             string validationError;
@@ -677,7 +1037,7 @@ namespace OrbisAI.UI
 
             Panel status = AddPanel(_aboutPage, 28, 560, 1436, 150, Canvas, 1.5f);
             AddText(status, "IMPORTANT", 26, 22, 16, Accent);
-            AddText(status, "This branch adds the OrbisGL application shell. It is not a verified PS4 build or PKG.",
+            AddText(status, "The 2.0.0 unsigned PKG and native PRX cross-build pass CI. Physical PS4 installation, firmware compatibility and model inference still require device testing.",
                 26, 66, 20, TextPrimary);
         }
 
@@ -876,37 +1236,38 @@ namespace OrbisAI.UI
             _chatPage.Visible = page == UiPage.Chat;
             _historyPage.Visible = page == UiPage.History;
             _modelsPage.Visible = page == UiPage.Models;
+            _storagePage.Visible = page == UiPage.Storage;
+            _toolsPage.Visible = page == UiPage.Tools;
+            _diagnosticsPage.Visible = page == UiPage.Diagnostics;
             _settingsPage.Visible = page == UiPage.Settings;
             _aboutPage.Visible = page == UiPage.About;
 
             _navChat.Primary = page == UiPage.Chat;
             _navHistory.Primary = page == UiPage.History;
             _navModels.Primary = page == UiPage.Models;
+            _navStorage.Primary = page == UiPage.Storage;
+            _navTools.Primary = page == UiPage.Tools;
+            _navDiagnostics.Primary = page == UiPage.Diagnostics;
             _navSettings.Primary = page == UiPage.Settings;
             _navAbout.Primary = page == UiPage.About;
 
-            if (page == UiPage.History && _historySummary != null)
-                RefreshHistory();
-            if (page == UiPage.Models)
-                UpdateRuntimeStatus();
-            if (page == UiPage.Settings)
-                PopulateSettingsFields();
+            if (page == UiPage.History && _historySummary != null) RefreshHistory();
+            if (page == UiPage.Models) UpdateRuntimeStatus();
+            if (page == UiPage.Storage) RefreshStorageStatus();
+            if (page == UiPage.Diagnostics) UpdateDiagnostics();
+            if (page == UiPage.Settings) PopulateSettingsFields();
 
-            // Every page transition lands on a visible, useful control so the
-            // DualShock focus never remains on an element from the hidden page.
-            if (page == UiPage.Chat)
-                _navChat.Focus();
-            else if (page == UiPage.History)
-                _historySearchBox.Focus();
-            else if (page == UiPage.Models)
-                _modelPathBox.Focus();
-            else if (page == UiPage.Settings)
-                _threadsBox.Focus();
-            else if (page == UiPage.About)
-                _navAbout.Focus();
+            if (page == UiPage.Chat) _navChat.Focus();
+            else if (page == UiPage.History) _historySearchBox.Focus();
+            else if (page == UiPage.Models) _modelPathBox.Focus();
+            else if (page == UiPage.Storage) _storagePathBox.Focus();
+            else if (page == UiPage.Tools) _toolButtons[0].Focus();
+            else if (page == UiPage.Diagnostics) _diagnosticsRefreshButton.Focus();
+            else if (page == UiPage.Settings) _threadsBox.Focus();
+            else if (page == UiPage.About) _navAbout.Focus();
         }
 
-        private void CreateNewConversation()
+                private void CreateNewConversation()
         {
             if (_chatTranscript == null)
                 return;
@@ -1874,6 +2235,8 @@ namespace OrbisAI.UI
                     CancelActiveOperation(false);
                     _runtimeStatus.Text = "Stopping…";
                     _sendButton.Text = "Stopping";
+                    if (_toolStatusLabel != null && _currentPage == UiPage.Tools)
+                        _toolStatusLabel.Text = "Stopping local tool...";
                 }
                 else
                 {

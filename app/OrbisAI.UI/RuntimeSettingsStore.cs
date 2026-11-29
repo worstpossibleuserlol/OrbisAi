@@ -12,6 +12,7 @@ namespace OrbisAI.UI
         public uint MaxNewTokens;
         public float Temperature;
         public float TopP;
+        public string ModelId;
 
         public static RuntimeInferenceSettings Defaults()
         {
@@ -21,7 +22,8 @@ namespace OrbisAI.UI
                 ContextTokens = 512,
                 MaxNewTokens = 192,
                 Temperature = 0.7f,
-                TopP = 0.9f
+                TopP = 0.9f,
+                ModelId = "orbis-nano"
             };
         }
 
@@ -33,13 +35,16 @@ namespace OrbisAI.UI
                 ContextTokens = ContextTokens,
                 MaxNewTokens = MaxNewTokens,
                 Temperature = Temperature,
-                TopP = TopP
+                TopP = TopP,
+                ModelId = ModelId
             };
         }
 
         public bool Validate(out string error)
         {
-            if (Threads < 1 || Threads > 16)
+            if (ModelCatalog.Find(ModelId) == null)
+                error = "Selected model identifier is not in the model catalog.";
+            else if (Threads < 1 || Threads > 16)
                 error = "CPU threads must be between 1 and 16.";
             else if (ContextTokens < 128 || ContextTokens > 4096)
                 error = "Context length must be between 128 and 4096 tokens.";
@@ -65,7 +70,7 @@ namespace OrbisAI.UI
     // It deliberately avoids a JSON runtime dependency on the legacy Mono target.
     internal sealed class RuntimeSettingsStore
     {
-        private const string Header = "ORBSCFG1";
+        private const string Header = "ORBSCFG2";
         private const int MaximumFileBytes = 4096;
 
         private readonly string _path;
@@ -94,10 +99,12 @@ namespace OrbisAI.UI
                 throw new InvalidDataException("Runtime settings file has an invalid size.");
 
             string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
-            if (lines.Length != 6 || lines[0] != Header)
+            bool legacy = lines.Length == 6 && lines[0] == "ORBSCFG1";
+            bool current = lines.Length == 7 && lines[0] == Header;
+            if (!legacy && !current)
                 throw new InvalidDataException("Runtime settings file has an invalid header or field count.");
 
-            RuntimeInferenceSettings result = new RuntimeInferenceSettings();
+            RuntimeInferenceSettings result = RuntimeInferenceSettings.Defaults();
             int threads;
             uint contextTokens;
             uint maxNewTokens;
@@ -110,6 +117,8 @@ namespace OrbisAI.UI
                 !TryReadFloat(lines[4], "temperature", out temperature) ||
                 !TryReadFloat(lines[5], "top_p", out topP))
                 throw new InvalidDataException("Runtime settings contain a missing or invalid value.");
+            if (current && !TryReadString(lines[6], "model_id", out result.ModelId))
+                throw new InvalidDataException("Runtime settings contain an invalid selected model identifier.");
 
             result.Threads = threads;
             result.ContextTokens = contextTokens;
@@ -140,7 +149,8 @@ namespace OrbisAI.UI
                 "context_tokens=" + settings.ContextTokens.ToString(CultureInfo.InvariantCulture),
                 "max_new_tokens=" + settings.MaxNewTokens.ToString(CultureInfo.InvariantCulture),
                 "temperature=" + settings.Temperature.ToString("R", CultureInfo.InvariantCulture),
-                "top_p=" + settings.TopP.ToString("R", CultureInfo.InvariantCulture)
+                "top_p=" + settings.TopP.ToString("R", CultureInfo.InvariantCulture),
+                "model_id=" + settings.ModelId
             }) + "\n";
 
             byte[] bytes = new UTF8Encoding(false).GetBytes(content);
@@ -207,6 +217,16 @@ namespace OrbisAI.UI
             return line.StartsWith(prefix, StringComparison.Ordinal) &&
                 uint.TryParse(line.Substring(prefix.Length), NumberStyles.Integer,
                     CultureInfo.InvariantCulture, out value);
+        }
+
+        private static bool TryReadString(string line, string key, out string value)
+        {
+            value = null;
+            string prefix = key + "=";
+            if (!line.StartsWith(prefix, StringComparison.Ordinal))
+                return false;
+            value = line.Substring(prefix.Length);
+            return value.Length > 0 && value.Length <= 64;
         }
 
         private static bool TryReadFloat(string line, string key, out float value)

@@ -192,6 +192,82 @@ namespace OrbisAI.UI
             Save(conversation);
         }
 
+        public long GetUsedBytes()
+        {
+            long total = 0;
+            foreach (string path in Directory.GetFiles(_directory, "*.orba"))
+                total = checked(total + new FileInfo(path).Length);
+            return total;
+        }
+
+        public string Export(ulong id, string destinationPath)
+        {
+            string source = GetPath(id);
+            if (!File.Exists(source))
+                throw new FileNotFoundException("Conversation was not found.", source);
+            if (string.IsNullOrWhiteSpace(destinationPath))
+                throw new ArgumentException("An export destination is required.", "destinationPath");
+
+            // Validate the source before copying it outside the application's store.
+            ReadConversation(source);
+            string destination = Path.GetFullPath(destinationPath);
+            if (!string.Equals(Path.GetExtension(destination), ".orba", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Conversation exports must use the .orba extension.");
+            if (string.Equals(source, destination, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("The export destination cannot replace the source conversation.");
+            string directory = Path.GetDirectoryName(destination);
+            if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+                throw new DirectoryNotFoundException("The export destination folder does not exist.");
+            if (File.Exists(destination))
+                throw new IOException("The export destination already exists.");
+            string temporary = destination + ".tmp";
+            if (File.Exists(temporary))
+                throw new IOException("An unfinished export file already exists at the destination.");
+
+            try
+            {
+                using (FileStream input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (FileStream output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    input.CopyTo(output);
+                    output.Flush(true);
+                }
+                File.Move(temporary, destination);
+                return destination;
+            }
+            finally
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+            }
+        }
+
+        public StoredConversation Import(string sourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath))
+                throw new ArgumentException("An import source is required.", "sourcePath");
+            string source = Path.GetFullPath(sourcePath);
+            if (!File.Exists(source))
+                throw new FileNotFoundException("The conversation archive does not exist.", source);
+            if (!string.Equals(Path.GetExtension(source), ".orba", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Only ORBA conversation archives can be imported.");
+
+            FileInfo info = new FileInfo(source);
+            if (info.Length < 24 || info.Length > 10L * 1024L * 1024L)
+                throw new InvalidDataException("The conversation archive has an invalid size.");
+
+            // ReadConversation validates magic, version, UTF-8, message roles,
+            // per-message limits and the complete file before the new record is saved.
+            StoredConversation imported = ReadConversation(source);
+            StoredConversation copy = Create(imported.Title + " (imported)");
+            foreach (StoredMessage message in imported.Messages)
+            {
+                copy.Messages.Add(new StoredMessage { Role = message.Role, Text = message.Text });
+            }
+            Save(copy);
+            return copy;
+        }
+
         private StoredConversation ReadConversation(string path)
         {
             using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))

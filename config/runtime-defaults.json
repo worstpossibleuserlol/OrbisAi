@@ -1,6 +1,9 @@
 {
+  "schema_version": 2,
   "mode": "offline-local",
-  "model_id": "smollm2-135m-instruct-q4-k-m",
+  "model_id": "orbis-nano",
+  "max_loaded_models": 1,
+  "prompt_template_source": "gguf-metadata",
   "context_tokens": 512,
   "max_new_tokens": 192,
   "threads": 4,
@@ -12,5 +15,6 @@
   "load_model_on_launch": false,
   "allow_network": false,
   "auto_download_models": false,
-  "notes": "Initial conservative defaults only; tune using PS4 measurements."
+  "model_switch_policy": "cancel-wait-unload-load",
+  "notes": "Design defaults only. RuntimeSettingsStore now persists the selected model_id and inference limits in a versioned local runtime.cfg. GGUF metadata supplies the actual chat template. The remaining fields are reference values and are not all consumed by the current native ABI."
 }

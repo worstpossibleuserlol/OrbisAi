@@ -141,19 +141,22 @@ The managed store currently writes per-conversation ORBA files, uses same-direct
 
 ## Repository structure
 
-The repository is organized around focused development branches and small, reviewable components. The exact file tree may evolve as platform integration progresses.
-
 | Area | Responsibility |
 | --- | --- |
-| `engine/` | llama.cpp submodule integration and build configuration |\n| `app/OrbisAI.UI/` | C# OrbisGL graphical application shell |\n| `assets/` | Supplied OrbisAI logo source, embedded by the application |\n| `package/` | PS4 package scripts, Mono template staging, native module integration, and generated CI package |\n| `third_party/` | Upstream llama.cpp and OrbisGL submodules |
-| `models/` | Model manifest and runtime metadata |
-| `src/` | Native application and platform-neutral components as they are added |
-| `tests/` | Host-side regression tests for portable components |
-| `scripts/` | Validation and developer helper scripts |
-| `docs/` | Porting notes, validation guidance, and release checklists |
-| `.github/workflows/` | Automated host-side validation workflow |
+| `app/OrbisAI.UI/` | OrbisGL TV application, model import/runtime UI, conversation store, offline tools, storage and diagnostics screens |
+| `engine/` and `include/` | llama.cpp integration, native ABI, host tests and PS4 PRX build |
+| `models/` | Model catalog, manifest, GGUF import policy and metadata validation |
+| `config/` | Versioned 16:9 UI defaults and local runtime defaults |
+| `src/storage/` | Portable ORBA conversation codec and storage components |
+| `tests/` | Model import, settings, archive, deterministic tool, controller and native regression tests |
+| `package/` | PS4 package scripts, Mono template staging, native module and package documentation |
+| `assets/` | Supplied OrbisAI logo source embedded by the application |
+| `third_party/` | Pinned llama.cpp and OrbisGL sources |
+| `scripts/` and `tools/` | Build, packaging, model-manifest and validation helpers |
+| `docs/` | Architecture, workflow, release and hardware validation documentation |
+| `.github/workflows/` | Automated host, managed, PRX and final PKG workflows |
 
-Some directories and responsibilities are still being expanded. Consult the branch contents before relying on a path or assuming a component is complete.
+The application UI now includes Chat, Conversations, Models, Storage, Tools, Diagnostics, Settings and About. The interface uses a 1920×1080 16:9 landscape design target and DualShock 4 navigation. Actual TV overscan and focus behavior still require physical-console validation.
 
 ## Development branches
 
@@ -187,7 +190,7 @@ The recorded host-side test results include:
 - `conversation codec tests passed`
 - `controller state tests passed`
 
-These tests validate the portable C++ paths. A host build of the llama.cpp-backed native inference C ABI also passed in GitHub Actions on an earlier branch revision. The current managed UI/storage build is being validated in a separate Windows workflow. None of these checks validate PS4 system calls, the native PRX loader, Orbis graphics, controller hardware, model load, or inference on a console.
+These tests validate portable C++ paths. On the integrated 2.0.0 source branch, GitHub Actions has also passed the model catalog/import tests, managed OrbisGL application build, managed storage/settings tests, native llama.cpp host build, OpenOrbis PRX cross-build, and unsigned PKG assembly. The release branch reruns those checks after source updates. CI still does not validate PS4 system calls, actual PRX loading, Orbis graphics, controller hardware, real-weight model load, or inference on a console.
 
 ### Validation scripts
 
@@ -219,8 +222,8 @@ The llama.cpp native PRX has been cross-compiled with the pinned OpenOrbis SDK, 
 When reporting build status, keep these categories separate:
 
 - **Host tests:** portable C++ components compiled and tested on a development computer.
-- **Host engine build:** the llama.cpp native inference bridge passed the host validation workflow on an earlier branch revision; newer changes are rerunning.
-- **Managed UI build:** Windows CI compiles the OrbisGL project and runs the managed conversation-store tests.
+- **Host engine build:** llama.cpp native inference bridge and cancellation regression tests pass in the 2.0.0 validation workflow.
+- **Managed UI build:** Windows CI compiles the OrbisGL app and runs managed conversation, model-import, settings, archive and deterministic built-in-tool tests.
 - **Native PRX cross-build:** passed in GitHub Actions; loading the PRX on physical PS4 hardware remains unverified.
 - **Mono runtime compatibility on firmware 14.00:** not yet verified.
 - **Console runtime:** not yet verified.
@@ -231,18 +234,18 @@ When reporting build status, keep these categories separate:
 
 The eventual application should feel like a straightforward console utility rather than a complicated development tool.
 
-The planned core flow is:
+The current application provides these local-only surfaces:
 
-1. Launch OrbisAI from the console.
-2. Open a chat screen without signing in.
-3. Select or load a model that is already available locally.
-4. Enter a prompt using the supported console text-entry method.
-5. Generate a response locally.
-6. Stop generation when needed.
-7. Start another conversation or revisit locally saved conversations.
-8. Exit the application without leaving a background network service running.
+1. Chat with a local model after its GGUF file has been imported and loaded.
+2. Browse, search, open, rename and delete locally saved conversations.
+3. Import and export ORBA conversation archives through a user-entered path on mounted storage.
+4. Select Orbis Nano, Orbis Lite or Orbis Plus and load one model at a time.
+5. Use a deterministic offline calculator without loading a model.
+6. Run summarization, translation, writing assistance and code explanation through the active local model.
+7. Review local runtime/storage diagnostics and configure inference limits.
+8. Stop local generation with the controller and exit through the confirmation flow.
 
-This describes the target experience, not a currently completed sequence. Each step must be connected to real platform functionality before the flow can be called implemented.
+These UI and host-side code paths are implemented and compiled by CI. A complete end-to-end run on a physical PS4 is not yet verified.
 
 ## Privacy and network behavior
 
