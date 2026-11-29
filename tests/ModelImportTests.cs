@@ -51,10 +51,10 @@ namespace OrbisAI.Storage.Tests
             string externalNanoPath = Path.Combine(externalRoot, ModelCatalog.Find("orbis-nano").RelativeInstallPath);
             Assert(ModelImportService.ResolveDataRoot("orbis-nano", externalNanoPath) == Path.GetFullPath(externalRoot),
                 "model path resolver supports a user-selected mounted library directory");
-            rejected = false;
+            bool wrongSlotRejected = false;
             try { ModelImportService.ResolveDataRoot("orbis-lite", externalNanoPath); }
-            catch (InvalidDataException) { rejected = true; }
-            Assert(rejected, "model path resolver rejects another model's catalog destination");
+            catch (InvalidDataException) { wrongSlotRejected = true; }
+            Assert(wrongSlotRejected, "model path resolver rejects another model's catalog destination");
             Assert(ModelCatalog.All[0].GgufFileType == 15 && ModelCatalog.All[1].GgufFileType == 15 && ModelCatalog.All[2].GgufFileType == 15,
                 "all catalog entries require the GGUF Q4_K_M file_type value");
             Assert(ModelCatalog.Find("orbis-nano").Quantization == "Q4_K_M" && ModelCatalog.Find("orbis-lite").Quantization == "Q4_K_M" && ModelCatalog.Find("orbis-plus").Quantization == "Q4_K_M", "all model entries use Q4_K_M");
