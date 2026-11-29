@@ -537,26 +537,45 @@ static int32_t generate_internal(
         }
 
         std::unique_ptr<llama_sampler, SamplerDeleter> sampler(raw_sampler);
+        const auto add_sampler = [&sampler](llama_sampler * child) {
+            if (child == nullptr)
+                return false;
+            llama_sampler_chain_add(sampler.get(), child);
+            return true;
+        };
         if (engine->options.temperature <= 0.001f) {
             // Deterministic decoding still honors the user's repeat-penalty setting.
-            llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(
-                llama_vocab_n_tokens(engine->vocab), engine->options.repeat_last_n,
-                engine->options.repeat_penalty, 0.0f, 0.0f));
-            llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
+            if (!add_sampler(llama_sampler_init_penalties(
+                    llama_vocab_n_tokens(engine->vocab), engine->options.repeat_last_n,
+                    engine->options.repeat_penalty, 0.0f, 0.0f)) ||
+                !add_sampler(llama_sampler_init_greedy())) {
+                set_error(error_buffer, error_capacity, "Could not initialize the deterministic sampling chain.");
+                return ORBISAI_ENGINE_INTERNAL_ERROR;
+            }
         } else {
-            llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(engine->options.top_k));
-            llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(engine->options.top_p, 1));
+            if (!add_sampler(llama_sampler_init_top_k(engine->options.top_k)) ||
+                !add_sampler(llama_sampler_init_top_p(engine->options.top_p, 1))) {
+                set_error(error_buffer, error_capacity, "Could not initialize top-k/top-p sampling.");
+                return ORBISAI_ENGINE_INTERNAL_ERROR;
+            }
             // The pinned llama.cpp API recommends top-k/top-p before penalties to
             // avoid scanning the full vocabulary for repeated tokens.
-            llama_sampler_chain_add(sampler.get(), llama_sampler_init_penalties(
-                llama_vocab_n_tokens(engine->vocab), engine->options.repeat_last_n,
-                engine->options.repeat_penalty, 0.0f, 0.0f));
-            llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(engine->options.temperature));
-            const uint64_t generation_sequence = engine->generation_count++;
+            if (!add_sampler(llama_sampler_init_penalties(
+                    llama_vocab_n_tokens(engine->vocab), engine->options.repeat_last_n,
+                    engine->options.repeat_penalty, 0.0f, 0.0f)) ||
+                !add_sampler(llama_sampler_init_temp(engine->options.temperature))) {
+                set_error(error_buffer, error_capacity, "Could not initialize penalty/temperature sampling.");
+                return ORBISAI_ENGINE_INTERNAL_ERROR;
+            }
+            const uint64_t generation_sequence = engine->generation_count;
             const uint32_t generation_seed = engine->options.random_seed ^
                 static_cast<uint32_t>(generation_sequence) ^
                 static_cast<uint32_t>(generation_sequence >> 32);
-            llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(generation_seed));
+            if (!add_sampler(llama_sampler_init_dist(generation_seed))) {
+                set_error(error_buffer, error_capacity, "Could not initialize random sampling.");
+                return ORBISAI_ENGINE_INTERNAL_ERROR;
+            }
+            ++engine->generation_count;
         }
 
         int32_t result = ORBISAI_ENGINE_OK;
