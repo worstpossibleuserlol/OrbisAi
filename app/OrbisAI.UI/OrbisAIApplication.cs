@@ -1078,6 +1078,16 @@ namespace OrbisAI.UI
             if (_toolRunButton != null) _toolRunButton.Enabled = enabled;
             if (_toolClearButton != null) _toolClearButton.Enabled = enabled;
             if (_toolUseResultButton != null) _toolUseResultButton.Enabled = enabled;
+
+            // The sidebar must not point back into the tool selector row while
+            // those controls are disabled for an in-flight model operation.
+            if (_navTools != null)
+                _navTools.Links = new ControlLink
+                {
+                    Up = _navStorage,
+                    Down = _navDiagnostics,
+                    Right = enabled ? (Control)_toolButtons[0] : (Control)_navDiagnostics
+                };
         }
 
         private void RunSelectedTool()
@@ -1301,6 +1311,23 @@ namespace OrbisAI.UI
             _benchmarkSummaryLabel.Text = WrapText(string.Join("\n", lines), 124);
         }
 
+        private void SetBenchmarkBusy(bool busy)
+        {
+            if (_benchmarkButton != null)
+                _benchmarkButton.Enabled = !busy;
+
+            // While Benchmark is disabled, the Refresh button must not navigate
+            // to it. Route back to the diagnostics sidebar until it is restored.
+            if (_diagnosticsRefreshButton != null)
+                _diagnosticsRefreshButton.Links = new ControlLink
+                {
+                    Left = _navDiagnostics,
+                    Up = _navDiagnostics,
+                    Down = _navSettings,
+                    Right = busy ? (Control)_navDiagnostics : (Control)_benchmarkButton
+                };
+        }
+
         private void RunModelBenchmark()
         {
             if (_benchmarkHistoryStore == null)
@@ -1338,9 +1365,8 @@ namespace OrbisAI.UI
                 "Summarize the difference between RAM and storage in two short paragraphs.",
                 "A library has 24 shelves with 18 books on each shelf. How many books are there? Show the calculation."
             };
-            _benchmarkButton.Enabled = false;
-            // Keep controller navigation on the enabled sidebar. The refresh
-            // button's right link points to the disabled benchmark control.
+            SetBenchmarkBusy(true);
+            // Keep controller navigation on the enabled sidebar.
             _navDiagnostics.Focus();
             _benchmarkSummaryLabel.Text = "Running three fixed prompts against " + modelId +
                 ". Keep the app open; cancel is available through the normal stop control.";
@@ -1423,7 +1449,7 @@ namespace OrbisAI.UI
                     _inferenceBusy = false;
                     _inferenceThread = null;
                     _sendButton.Text = "Send";
-                    _benchmarkButton.Enabled = true;
+                    SetBenchmarkBusy(false);
                     RefreshBenchmarkSummary();
                     if (operation == _operationId)
                         _benchmarkSummaryLabel.Text = WrapText(resultText + "\n\n" + _benchmarkSummaryLabel.Text, 124);
@@ -1441,7 +1467,7 @@ namespace OrbisAI.UI
                 _inferenceBusy = false;
                 _inferenceThread = null;
                 _sendButton.Text = "Send";
-                _benchmarkButton.Enabled = true;
+                SetBenchmarkBusy(false);
                 _benchmarkSummaryLabel.Text = "Could not start benchmark: " + startError.Message;
                 UpdateDiagnostics();
             }
