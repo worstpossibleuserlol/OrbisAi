@@ -8,23 +8,29 @@ The launcher icon is generated from that exact logo by running:
 
 The script creates and validates the 512×512 `package/sce_sys/icon0.png` asset.
 
-## End-to-end package workflow
+## Verified v1.0.0 CI package
 
-The single automatic release pipeline is `.github/workflows/orbisai-final-package.yml`. It:
+The integrated OrbisGL branch produced an unsigned PS4 PKG in GitHub Actions:
 
-1. Builds the OrbisGL managed application and runs the managed storage/settings tests.
-2. Cross-compiles llama.cpp and ggml with the pinned OpenOrbis toolchain and creates the native inference PRX.
-3. Downloads and validates the official PS4-OpenOrbis-Mono 2.0 template, then assembles its split EBOOT, runtime modules, assemblies and SCE metadata.
-4. Generates the supplied-logo launcher icon and PS4 title metadata.
-5. Builds a pinned LibOrbisPkg package tool with extra PlayGo chunk-hash reservation, applies the GP4 Mono directory-tree correction, and builds the unsigned PKG.
-6. Publishes `OrbisAI_1.0.0.pkg` to the private `orbisai-package-output` branch when the package is below GitHub's 100 MB individual Git-file limit.
+- Workflow: [OrbisAI final PS4 package, run #46216531700](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46216531700).
+- Source commit: `d241d428dd7c59228a3bbbbb6437e6b8de8a9063`.
+- Result: all three jobs passed — managed application/tests, native PRX cross-build, and PKG assembly/validation.
+- Artifact: [OrbisAI_1.0.0.pkg](https://raw.githubusercontent.com/worstpossibleuserlol/OrbisAi/orbisai-pkg-artifacts/.ci-artifacts/package/OrbisAI_1.0.0.pkg).
+- Artifact size: 85,131,264 bytes (about 81.2 MiB).
+- Title ID: `ORBI26001`.
 
-The UI-only and PRX-only workflows are retained for manual diagnostics; they do not automatically duplicate the end-to-end build on every push.
+The package was assembled and its PS4 PKG header/structure validated by CI. It is unsigned and has not been confirmed installed, launched or run on a physical console. The workflow result must not be described as proof of firmware compatibility or working inference.
 
-## Current status
+## OrbisAI 2.0.0 package plan
 
-The earlier CI attempts verified the Mono 2.0 archive download, split-layout assembly, icon generation, SDK extraction, and GP4 Mono directory-tree correction. The original bundled PkgTool then failed because its PlayGo hash reservation was too small. The end-to-end workflow now builds a pinned LibOrbisPkg with the additional reservation and uses that tool for the final package step.
+The current `scripts/package-orbisai.sh` and package workflow still identify the application as v1.0.0. They are a validated baseline, not yet the 2.0.0 release pipeline.
 
-**No verified final PKG exists yet.** The latest end-to-end workflow and a separate one-command runner diagnostic both failed before any runner was assigned: each job had `runner_id: 0`, an empty runner name, and zero executed steps. This is a GitHub Actions runner-allocation problem, not an error produced by the OrbisAI build commands. Check the account's Actions included-minute usage and the repository's Actions/hosted-runner policy before retrying.
+Before producing a 2.0.0 package, the release branch must:
+1. Set the version and package metadata from a single 2.0.0 release value.
+2. Build the managed app and native PRX from the same release commit.
+3. Assemble the Mono template and native module without stale artifact branches.
+4. Include the approved model weights only after exact file/license/hash verification, or provide a documented local import path.
+5. Check package size and SHA-256 and retain the build manifest.
+6. Validate the package with the project validator and then install/launch on physical PS4 hardware.
 
-The model weights are not bundled. The local GGUF still needs to be transferred to the configured PS4 model path before inference can run. The upstream Mono README documents firmware tests on 6.72 and 9.00 only; it does not establish compatibility with firmware 14.00. A real-console launch and inference test are still required.
+Model weights are not included in the v1.0.0 package artifact. The 2.0.0 model files remain external candidate assets and are not yet verified for console inference.
