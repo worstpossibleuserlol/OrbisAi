@@ -26,6 +26,12 @@ namespace OrbisAI.Storage.Tests
             Assert(actualExport == exportedPath, "export returns the selected destination");
             Assert(File.Exists(exportedPath), "export creates a conversation archive");
 
+            string interruptedExport = Path.Combine(exportDirectory, "interrupted.orba");
+            File.WriteAllBytes(interruptedExport + ".tmp", new byte[] { 1, 2, 3 });
+            Assert(store.Export(original.Id, interruptedExport) == interruptedExport &&
+                File.Exists(interruptedExport) && !File.Exists(interruptedExport + ".tmp"),
+                "export recovers from a stale temporary file left by an interrupted attempt");
+
             StoredConversation imported = store.Import(exportedPath);
             Assert(imported.Id != original.Id, "import assigns a fresh ID to avoid replacing the source");
             int importedSuffix = imported.Title.IndexOf(" (imported)", StringComparison.Ordinal);
