@@ -288,7 +288,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Button.cs" @'
 
                 _Text = value;
                 Invalidate();
-            } 
+            }
 '@ @'
             get => _Text;
             set
