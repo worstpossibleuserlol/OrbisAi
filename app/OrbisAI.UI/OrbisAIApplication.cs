@@ -2729,9 +2729,10 @@ namespace OrbisAI.UI
                 _modelRuntimeStatus.Text = "The local engine is finishing its current operation.";
                 return;
             }
-            if (_inference == null)
+            if (_inference == null || !string.IsNullOrEmpty(_inferenceInitializationError))
             {
                 _modelRuntimeStatus.Text = _inferenceInitializationError ?? "The local engine is unavailable.";
+                _runtimeStatus.Text = "Native inference unavailable";
                 return;
             }
 
