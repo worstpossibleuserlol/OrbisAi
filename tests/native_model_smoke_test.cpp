@@ -1,7 +1,9 @@
 #include "orbisai/native_inference.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <thread>
 
 struct CancellationCallbackState {
     OrbisAiEngine * engine;
@@ -19,7 +21,8 @@ static int32_t cancel_after_first_token(const char * token, size_t bytes, void *
     return 0;
 }
 
-static int test_model(OrbisAiEngine * engine, const char * path, const char * expected_architecture) {
+static int test_model(OrbisAiEngine * engine, const char * path, const char * expected_architecture,
+    bool exercise_load_cancellation) {
     char error[1024] = {};
     char architecture[128] = {};
     char prompt[32768] = {};
@@ -30,6 +33,33 @@ static int test_model(OrbisAiEngine * engine, const char * path, const char * ex
     options.context_tokens = 512;
     options.max_new_tokens = 16;
     options.threads = 4;
+
+    if (exercise_load_cancellation) {
+        // The model is a real bundled-size GGUF. Cancel after loading has
+        // entered llama.cpp so the progress callback, not the preflight flag,
+        // must stop tensor loading.
+        std::thread cancel_loader([engine]() {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            orbisai_engine_cancel(engine);
+        });
+        const int32_t cancelled_load = orbisai_engine_load_model(
+            engine, path, &options, error, sizeof(error));
+        cancel_loader.join();
+        if (cancelled_load != ORBISAI_ENGINE_CANCELLED) {
+            std::fprintf(stderr, "Model loading did not stop on request (%d): %s\\n",
+                cancelled_load, error);
+            if (orbisai_engine_is_ready(engine) != 0)
+                orbisai_engine_unload_model(engine);
+            return 1;
+        }
+        if (orbisai_engine_is_ready(engine) != 0) {
+            std::fprintf(stderr, "Cancelled model load left a partially ready engine.\\n");
+            orbisai_engine_unload_model(engine);
+            return 1;
+        }
+        orbisai_engine_reset_cancel(engine);
+        error[0] = '\\0';
+    }
 
     int32_t result = orbisai_engine_load_model(engine, path, &options, error, sizeof(error));
     if (result != ORBISAI_ENGINE_OK) {
@@ -110,7 +140,7 @@ int main(int argc, char ** argv) {
         std::fprintf(stderr, "Could not create llama.cpp engine.\n");
         return 1;
     }
-    const int result = test_model(engine, argv[1], argv[2]);
+    const int result = test_model(engine, argv[1], argv[2], true);
     const int unload_result = orbisai_engine_unload_model(engine);
     orbisai_engine_destroy(engine);
     if (result != 0) return result;

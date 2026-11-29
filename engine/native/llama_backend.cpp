@@ -45,6 +45,12 @@ bool should_abort(void * user_data) {
     return engine == nullptr || engine->cancelled.load(std::memory_order_relaxed);
 }
 
+bool continue_model_loading(float progress, void * user_data) {
+    (void)progress;
+    const OrbisAiEngine * engine = static_cast<const OrbisAiEngine *>(user_data);
+    return engine != nullptr && !engine->cancelled.load(std::memory_order_relaxed);
+}
+
 void release_model(OrbisAiEngine * engine) {
     if (engine->context != nullptr) {
         llama_free(engine->context);
@@ -217,6 +223,11 @@ int32_t orbisai_engine_load_model(
 
         llama_model_params model_params = llama_model_default_params();
         model_params.n_gpu_layers = 0;
+        // Model loading can take much longer than context creation. Poll the
+        // same atomic stop flag from llama.cpp so the UI Stop action aborts
+        // tensor loading instead of waiting for the whole GGUF to finish.
+        model_params.progress_callback = &continue_model_loading;
+        model_params.progress_callback_user_data = engine;
 
         engine->model = llama_model_load_from_file(model_path, model_params);
         if (engine->cancelled.load(std::memory_order_relaxed)) {
