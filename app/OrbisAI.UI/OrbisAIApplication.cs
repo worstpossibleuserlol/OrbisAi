@@ -40,6 +40,8 @@ namespace OrbisAI.UI
         bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error);
         bool TryGenerate(string prompt, out string response, out string error);
         bool TryGenerateChat(IList<InferenceMessage> messages, out string response, out string error);
+        bool TryGenerateChat(IList<InferenceMessage> messages, Action<string> onToken,
+            out string response, out string error);
         void ResetCancellation();
         void Cancel();
         bool UnloadModel(out string error);
@@ -64,6 +66,12 @@ namespace OrbisAI.UI
         }
 
         public bool TryGenerateChat(IList<InferenceMessage> messages, out string response, out string error)
+        {
+            return TryGenerate(string.Empty, out response, out error);
+        }
+
+        public bool TryGenerateChat(IList<InferenceMessage> messages, Action<string> onToken,
+            out string response, out string error)
         {
             return TryGenerate(string.Empty, out response, out error);
         }
@@ -113,6 +121,10 @@ namespace OrbisAI.UI
         private readonly List<Button> _historyButtons = new List<Button>();
         private string _profileDisplayName = "Local profile";
         private bool _hasActivePs4User;
+        private Panel _streamingBubble;
+        private Label _streamingLabel;
+        private StringBuilder _streamingBuilder;
+        private int _streamingBubbleHeight;
 
         private Panel _root;
         private Panel _sidebar;
@@ -1266,6 +1278,7 @@ namespace OrbisAI.UI
             }
 
             AddMessageBubble(MessageKind.User, prompt);
+            BeginAssistantStream();
             _promptBox.Text = string.Empty;
             _runtimeStatus.Text = "Thinking…";
             _sendButton.Text = "Stop";
@@ -1279,7 +1292,10 @@ namespace OrbisAI.UI
                 bool succeeded = false;
                 try
                 {
-                    succeeded = _inference.TryGenerateChat(chatMessages, out response, out error);
+                    succeeded = _inference.TryGenerateChat(chatMessages, delegate(string chunk)
+                    {
+                        _uiActions.Enqueue(delegate { AppendAssistantStream(chunk); });
+                    }, out response, out error);
                 }
                 catch (Exception workerError)
                 {
@@ -1300,11 +1316,16 @@ namespace OrbisAI.UI
 
                     if (succeeded)
                     {
-                        AddMessageBubble(MessageKind.Assistant, response);
+                        FinishAssistantStream(response, true);
                         _runtimeStatus.Text = "Ready";
                     }
                     else
                     {
+                        if (!string.IsNullOrEmpty(response))
+                            FinishAssistantStream(response, true);
+                        else
+                            FinishAssistantStream("Generation stopped before a response was produced.", false);
+
                         AddMessageBubble(MessageKind.System, error ??
                             "Local generation failed. No network request was made.");
                         _runtimeStatus.Text = error != null && error.IndexOf("cancel", StringComparison.OrdinalIgnoreCase) >= 0
@@ -1463,6 +1484,86 @@ namespace OrbisAI.UI
             {
                 _modelRuntimeStatus.Text = "NATIVE ENGINE READY  •  NO MODEL LOADED";
             }
+        }
+
+        private void BeginAssistantStream()
+        {
+            if (_chatTranscript == null)
+                return;
+
+            _streamingBuilder = new StringBuilder();
+            _streamingBubbleHeight = 100;
+            _streamingBubble = AddPanel(_chatTranscript, 26, _messageY, 1280,
+                _streamingBubbleHeight, SurfaceAssistant, 1.7f);
+            AddText(_streamingBubble, "ORBISAI", 22, 14, 14, TextMuted);
+            _streamingLabel = AddText(_streamingBubble, "…", 22, 42, 24, TextPrimary);
+            _messageY += _streamingBubbleHeight + 16;
+            _messageCount++;
+            _chatTranscript.ScrollY = _chatTranscript.MaxScrollY;
+        }
+
+        private void AppendAssistantStream(string chunk)
+        {
+            if (_streamingBubble == null || string.IsNullOrEmpty(chunk))
+                return;
+
+            _streamingBuilder.Append(chunk);
+            UpdateAssistantStreamBubble();
+        }
+
+        private void FinishAssistantStream(string response, bool persist)
+        {
+            if (_streamingBubble == null)
+            {
+                if (persist)
+                    AddMessageBubble(MessageKind.Assistant, response);
+                return;
+            }
+
+            if (response != null)
+            {
+                _streamingBuilder.Length = 0;
+                _streamingBuilder.Append(response);
+            }
+            if (_streamingBuilder.Length == 0)
+                _streamingBuilder.Append("No response was generated.");
+
+            UpdateAssistantStreamBubble();
+
+            if (persist && _currentConversation != null && _conversationStore != null)
+            {
+                _currentConversation.Messages.Add(new StoredMessage
+                {
+                    Role = StoredMessageRole.Assistant,
+                    Text = _streamingBuilder.ToString()
+                });
+                SaveCurrentConversation();
+            }
+
+            _streamingBubble = null;
+            _streamingLabel = null;
+            _streamingBuilder = null;
+            _streamingBubbleHeight = 0;
+        }
+
+        private void UpdateAssistantStreamBubble()
+        {
+            if (_streamingBubble == null || _streamingLabel == null || _streamingBuilder == null)
+                return;
+
+            string wrapped = WrapText(_streamingBuilder.ToString(), 74);
+            _streamingLabel.Text = wrapped.Length == 0 ? "…" : wrapped;
+            int lineCount = Math.Max(1, wrapped.Split(new[] { '\n' }, StringSplitOptions.None).Length);
+            int newHeight = Math.Max(100, 64 + lineCount * 36);
+            int delta = newHeight - _streamingBubbleHeight;
+            if (delta != 0)
+            {
+                _streamingBubble.Size = new Vector2(1280, newHeight);
+                _streamingBubbleHeight = newHeight;
+                _messageY += delta;
+            }
+
+            _chatTranscript.ScrollY = _chatTranscript.MaxScrollY;
         }
 
         private void AddMessageBubble(MessageKind kind, string text)

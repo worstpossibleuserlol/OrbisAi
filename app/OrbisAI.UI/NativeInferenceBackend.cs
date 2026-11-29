@@ -93,6 +93,16 @@ namespace OrbisAI.UI
             IntPtr engine, byte[] prompt, byte[] outputBuffer, UIntPtr outputCapacity,
             out UIntPtr outputBytes, byte[] errorBuffer, UIntPtr errorCapacity);
 
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int NativeTokenCallback(IntPtr utf8Bytes, UIntPtr byteCount, IntPtr userData);
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_generate_stream",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern int NativeGenerateStream(
+            IntPtr engine, byte[] prompt, byte[] outputBuffer, UIntPtr outputCapacity,
+            out UIntPtr outputBytes, NativeTokenCallback tokenCallback, IntPtr userData,
+            byte[] errorBuffer, UIntPtr errorCapacity);
+
         [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_reset_cancel",
             CallingConvention = CallingConvention.Cdecl)]
         private static extern void NativeResetCancel(IntPtr engine);
@@ -252,6 +262,12 @@ namespace OrbisAI.UI
 
         public bool TryGenerateChat(IList<InferenceMessage> messages, out string response, out string error)
         {
+            return TryGenerateChat(messages, null, out response, out error);
+        }
+
+        public bool TryGenerateChat(IList<InferenceMessage> messages, Action<string> onToken,
+            out string response, out string error)
+        {
             response = null;
             error = null;
             if (messages == null || messages.Count == 0 || messages.Count > 128)
@@ -311,7 +327,7 @@ namespace OrbisAI.UI
                     }
 
                     string formattedPrompt = Utf8.GetString(promptBuffer, 0, (int)count);
-                    return TryGenerateLocked(formattedPrompt, out response, out error);
+                    return TryGenerateLocked(formattedPrompt, onToken, out response, out error);
                 }
                 catch (Exception failure)
                 {
@@ -328,7 +344,8 @@ namespace OrbisAI.UI
             }
         }
 
-        private bool TryGenerateLocked(string prompt, out string response, out string error)
+        private bool TryGenerateLocked(string prompt, Action<string> onToken,
+            out string response, out string error)
         {
             response = null;
             error = null;
@@ -336,10 +353,69 @@ namespace OrbisAI.UI
             byte[] output = new byte[OutputCapacity];
             byte[] errorBuffer = new byte[ErrorCapacity];
             UIntPtr outputBytes;
+            string callbackError = null;
+            Decoder decoder = Utf8.GetDecoder();
+            char[] decodedChars = new char[1024];
+            NativeTokenCallback callback = null;
 
-            int result = NativeGenerate(_engine, promptBytes, output,
-                new UIntPtr((uint)OutputCapacity), out outputBytes, errorBuffer,
-                new UIntPtr(ErrorCapacity));
+            if (onToken != null)
+            {
+                callback = delegate(IntPtr chunkPointer, UIntPtr chunkLength, IntPtr userData)
+                {
+                    try
+                    {
+                        ulong length = chunkLength.ToUInt64();
+                        if (chunkPointer == IntPtr.Zero || length == 0 || length > 64 * 1024)
+                            throw new InvalidDataException("The native token callback supplied an invalid byte range.");
+
+                        byte[] chunk = new byte[(int)length];
+                        Marshal.Copy(chunkPointer, chunk, 0, chunk.Length);
+                        int charCount = decoder.GetChars(chunk, 0, chunk.Length, decodedChars, 0, false);
+                        if (charCount > 0)
+                            onToken(new string(decodedChars, 0, charCount));
+                        return 0;
+                    }
+                    catch (Exception callbackFailure)
+                    {
+                        callbackError = callbackFailure.Message;
+                        return 1;
+                    }
+                };
+            }
+
+            int result = NativeGenerateStream(_engine, promptBytes, output,
+                new UIntPtr((uint)OutputCapacity), out outputBytes, callback,
+                IntPtr.Zero, errorBuffer, new UIntPtr(ErrorCapacity));
+
+            ulong count = outputBytes.ToUInt64();
+            if (count > (ulong)(output.Length - 1))
+            {
+                error = "The native engine returned an invalid output length.";
+                return false;
+            }
+
+            try
+            {
+                if (onToken != null && result == 0)
+                {
+                    int trailingChars = decoder.GetChars(new byte[0], 0, 0, decodedChars, 0, true);
+                    if (trailingChars > 0)
+                        onToken(new string(decodedChars, 0, trailingChars));
+                }
+            }
+            catch (Exception decodeFailure)
+            {
+                callbackError = decodeFailure.Message;
+            }
+
+            if (count > 0)
+                response = Utf8.GetString(output, 0, (int)count).Trim();
+
+            if (callbackError != null)
+            {
+                error = "Streaming callback failed: " + callbackError;
+                return false;
+            }
 
             if (result != 0)
             {
@@ -349,15 +425,7 @@ namespace OrbisAI.UI
                 return false;
             }
 
-            ulong count = outputBytes.ToUInt64();
-            if (count > (ulong)(output.Length - 1))
-            {
-                error = "The native engine returned an invalid output length.";
-                return false;
-            }
-
-            response = Utf8.GetString(output, 0, (int)count).Trim();
-            if (response.Length == 0)
+            if (string.IsNullOrEmpty(response))
             {
                 error = "The local model returned an empty response.";
                 return false;
