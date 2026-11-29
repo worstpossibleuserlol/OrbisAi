@@ -1,16 +1,43 @@
 {
   "display": {
+    "mode": "television",
+    "orientation": "landscape",
+    "aspect_ratio": "16:9",
     "fullscreen": true,
     "target_width": 1920,
     "target_height": 1080,
     "safe_margin_px": 48
   },
+  "layout": {
+    "sidebar_width_px": 320,
+    "top_bar_height_px": 76,
+    "composer_min_height_px": 136,
+    "message_max_width_percent": 78,
+    "primary_content_alignment": "center"
+  },
   "chat": {
     "font_size_px": 24,
-    "message_max_width_percent": 78,
     "show_timestamps": true,
-    "auto_scroll_to_latest": true
+    "auto_scroll_to_latest": true,
+    "preserve_unsent_prompt_on_navigation": true
   },
+  "accessibility": {
+    "minimum_body_font_size_px": 20,
+    "high_visibility_focus_indicator": true,
+    "modal_returns_focus_to_opener": true,
+    "hover_required": false,
+    "touch_controls_required": false
+  },
+  "pages": [
+    "chat",
+    "history",
+    "models",
+    "storage",
+    "tools",
+    "settings",
+    "diagnostics",
+    "about"
+  ],
   "controller": {
     "confirm": "cross",
     "back": "circle",
@@ -20,5 +47,6 @@
     "scroll_previous": "l1",
     "scroll_next": "r1",
     "allow_touch_controls": false
-  }
+  },
+  "notes": "Target design values for the OrbisAI 2.0.0 16:9 television UI. Verify actual safe area, text legibility, focus traversal and output mode on physical PS4 hardware."
 }
