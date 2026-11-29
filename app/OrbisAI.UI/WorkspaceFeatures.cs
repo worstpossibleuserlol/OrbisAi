@@ -1050,7 +1050,8 @@ namespace OrbisAI.UI
 
         public string GetPromptText()
         {
-            return (_rawText ?? string.Empty).Trim();
+            string value = _rawText ?? string.Empty;
+            return string.IsNullOrWhiteSpace(value) ? string.Empty : value;
         }
 
         public string GetDisplayText(int maxColumns)
