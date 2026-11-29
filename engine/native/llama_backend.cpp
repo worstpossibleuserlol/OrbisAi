@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <exception>
@@ -61,10 +62,14 @@ bool valid_options(const OrbisAiEngineOptions & options) {
     return options.threads >= 1 && options.threads <= 16 &&
            options.context_tokens >= 128 && options.context_tokens <= 4096 &&
            options.max_new_tokens >= 1 && options.max_new_tokens <= 1024 &&
+           options.max_new_tokens < options.context_tokens &&
            options.top_k >= 1 && options.top_k <= 1000 &&
            options.repeat_last_n >= 0 && options.repeat_last_n <= 4096 &&
+           std::isfinite(options.repeat_penalty) &&
            options.repeat_penalty >= 1.0f && options.repeat_penalty <= 1.5f &&
+           std::isfinite(options.top_p) &&
            options.top_p > 0.0f && options.top_p <= 1.0f &&
+           std::isfinite(options.temperature) &&
            options.temperature >= 0.0f && options.temperature <= 2.0f;
 }
 
