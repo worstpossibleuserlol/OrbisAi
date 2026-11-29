@@ -173,6 +173,7 @@ namespace OrbisAI.UI
         private Button _deleteCancelButton;
         private readonly List<Button> _toolButtons = new List<Button>();
         private readonly List<Button> _promptPresetButtons = new List<Button>();
+        private readonly ToolResultState _toolResult = new ToolResultState();
         private Button _toolRunButton;
         private Button _toolClearButton;
         private Button _toolUseResultButton;
@@ -977,14 +978,15 @@ namespace OrbisAI.UI
                 delegate
                 {
                     _toolInputBox.Text = string.Empty;
+                    _toolResult.Clear();
                     _toolResultLabel.Text = "Result will appear here.";
                     _toolStatusLabel.Text = "Input cleared.";
                 });
             _toolUseResultButton = AddButton(_toolsPage, "Use Result in Chat", 532, 450, 300, 62, false,
                 delegate
                 {
-                    string value = (_toolResultLabel.Text ?? string.Empty).Trim();
-                    if (value.Length == 0 || value == "Result will appear here.") return;
+                    string value = _toolResult.GetPromptText();
+                    if (value.Length == 0) return;
                     ShowPage(UiPage.Chat);
                     _promptBox.Text = value;
                     _promptBox.Focus();
@@ -1030,12 +1032,14 @@ namespace OrbisAI.UI
                 string result, error;
                 if (BuiltInToolService.TryCalculate(input, out result, out error))
                 {
-                    _toolResultLabel.Text = result;
+                    _toolResult.Set(result);
+                    _toolResultLabel.Text = _toolResult.GetDisplayText(92);
                     _toolStatusLabel.Text = "Calculated locally.";
                 }
                 else
                 {
-                    _toolResultLabel.Text = "No result.";
+                    _toolResult.Clear();
+                    _toolResultLabel.Text = _toolResult.GetDisplayText(92);
                     _toolStatusLabel.Text = error;
                 }
                 return;
@@ -1074,6 +1078,7 @@ namespace OrbisAI.UI
             _sendButton.Text = "Stop";
             _toolRunButton.Enabled = false;
             _toolStatusLabel.Text = "Running with the active local model...";
+            _toolResult.Clear();
             _toolResultLabel.Text = "Working...";
             int operation = Interlocked.Increment(ref _operationId);
             _inferenceThread = new Thread(delegate()
@@ -1092,12 +1097,14 @@ namespace OrbisAI.UI
                     if (operation != _operationId) return;
                     if (succeeded)
                     {
-                        _toolResultLabel.Text = WrapText(response, 92);
+                        _toolResult.Set(response);
+                        _toolResultLabel.Text = _toolResult.GetDisplayText(92);
                         _toolStatusLabel.Text = "Finished locally. Review the result before using it.";
                     }
                     else
                     {
-                        _toolResultLabel.Text = string.IsNullOrEmpty(response) ? "No result." : WrapText(response, 92);
+                        _toolResult.Set(response);
+                        _toolResultLabel.Text = _toolResult.GetDisplayText(92);
                         _toolStatusLabel.Text = error ?? "The local tool could not complete.";
                     }
                     UpdateDiagnostics();
@@ -1115,7 +1122,8 @@ namespace OrbisAI.UI
                 _inferenceThread = null;
                 _sendButton.Text = "Send";
                 _toolRunButton.Enabled = true;
-                _toolResultLabel.Text = "No result.";
+                _toolResult.Clear();
+                _toolResultLabel.Text = _toolResult.GetDisplayText(92);
                 _toolStatusLabel.Text = "Could not start local tool: " + startError.Message;
                 UpdateDiagnostics();
             }

@@ -55,6 +55,22 @@ namespace OrbisAI.Storage.Tests
                 BuiltInToolService.RequiresModel(BuiltInToolKind.WritingAssistant),
                 "calculator is deterministic and writing assistant uses the local model");
 
+            ToolResultState toolResult = new ToolResultState();
+            const string originalToolOutput = "A long tool result must stay intact when it is wrapped for the TV display.";
+            toolResult.Set(originalToolOutput);
+            string wrappedToolOutput = toolResult.GetDisplayText(12);
+            Assert(wrappedToolOutput.Contains("\\n"),
+                "long tool output is wrapped for its result panel");
+            Assert(toolResult.GetPromptText() == originalToolOutput,
+                "Use Result retains the exact unwrapped tool output");
+            toolResult.Set("  11  ");
+            Assert(toolResult.GetPromptText() == "11",
+                "transferring a tool result trims only its outer whitespace");
+            toolResult.Clear();
+            Assert(toolResult.GetPromptText() == string.Empty &&
+                toolResult.GetDisplayText(12) == "No result.",
+                "clearing a tool result clears both transfer and display state");
+
             Console.WriteLine("Built-in tool tests passed (" + _assertions + " assertions).");
         }
     }

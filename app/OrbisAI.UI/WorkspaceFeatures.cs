@@ -998,6 +998,33 @@ namespace OrbisAI.UI
         }
     }
 
+    internal sealed class ToolResultState
+    {
+        private string _rawText = string.Empty;
+
+        public void Set(string value)
+        {
+            _rawText = value ?? string.Empty;
+        }
+
+        public void Clear()
+        {
+            _rawText = string.Empty;
+        }
+
+        public string GetPromptText()
+        {
+            return (_rawText ?? string.Empty).Trim();
+        }
+
+        public string GetDisplayText(int maxColumns)
+        {
+            return string.IsNullOrWhiteSpace(_rawText)
+                ? "No result."
+                : UiTextLayout.WrapText(_rawText, maxColumns);
+        }
+    }
+
     internal static class UiTextLayout
     {
         public static int GetDisplayWidth(string text)
