@@ -226,10 +226,12 @@ namespace OrbisAI.UI
             }
             finally
             {
-                if (File.Exists(staging))
-                    File.Delete(staging);
-                if (File.Exists(metadataStaging))
-                    File.Delete(metadataStaging);
+                // Staging files are disposable. Cleanup failure must not mask a
+                // successfully committed import or replace its success result.
+                try { if (File.Exists(staging)) File.Delete(staging); }
+                catch { }
+                try { if (File.Exists(metadataStaging)) File.Delete(metadataStaging); }
+                catch { }
             }
         }
 
@@ -328,18 +330,24 @@ namespace OrbisAI.UI
             }
             else if (File.Exists(backup))
             {
-                File.Delete(backup);
+                // A complete live pair means the import already committed.
+                // Deleting its obsolete backup is optional housekeeping.
+                try { File.Delete(backup); }
+                catch { }
             }
 
             if (!File.Exists(metadata) && File.Exists(metadataBackup))
                 File.Move(metadataBackup, metadata);
             else if (File.Exists(metadataBackup))
-                File.Delete(metadataBackup);
+            {
+                try { File.Delete(metadataBackup); }
+                catch { }
+            }
 
-            if (File.Exists(staging))
-                File.Delete(staging);
-            if (File.Exists(metadataStaging))
-                File.Delete(metadataStaging);
+            try { if (File.Exists(staging)) File.Delete(staging); }
+            catch { }
+            try { if (File.Exists(metadataStaging)) File.Delete(metadataStaging); }
+            catch { }
         }
 
         private static void ValidateGgufMetadata(string path, ModelDefinition expectedModel)
