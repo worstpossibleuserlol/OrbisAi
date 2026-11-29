@@ -45,6 +45,8 @@ namespace OrbisAI.UI
 
                 if (_saveData == null)
                     throw new IOException("PS4 Savedata could not be mounted for OrbisAI.");
+                if (_saveData.ReadOnly)
+                    throw new IOException("PS4 Savedata was mounted read-only; OrbisAI requires read/write access.");
 
                 string saveRoot = _saveData.AbsoluteMountedPath;
                 string conversationDirectory = Path.Combine(saveRoot, "conversations");
