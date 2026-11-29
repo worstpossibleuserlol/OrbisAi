@@ -204,6 +204,14 @@ namespace OrbisAI.Storage.Tests
             {
                 Directory.CreateDirectory(root);
                 ConversationStore store = new ConversationStore(root);
+                Assert(ConversationStore.CanAppendTurn(ConversationStore.MaxMessages - 2),
+                    "a complete user/assistant turn fits at the final two message slots");
+                Assert(!ConversationStore.CanAppendTurn(ConversationStore.MaxMessages - 1),
+                    "a new prompt is blocked when only one message slot remains");
+                Assert(!ConversationStore.CanAppendTurn(ConversationStore.MaxMessages),
+                    "a full conversation cannot accept another turn");
+                Assert(!ConversationStore.CanAppendTurn(-1),
+                    "invalid history counts are rejected by the turn-capacity guard");
                 HashSet<ulong> pendingConversationIds = new HashSet<ulong>();
                 for (int i = 0; i < 256; i++)
                 {
