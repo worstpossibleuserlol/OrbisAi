@@ -838,6 +838,19 @@ namespace OrbisAI.UI
                 UpdateRuntimeStatus();
             if (page == UiPage.Settings)
                 PopulateSettingsFields();
+
+            // Every page transition lands on a visible, useful control so the
+            // DualShock focus never remains on an element from the hidden page.
+            if (page == UiPage.Chat)
+                _navChat.Focus();
+            else if (page == UiPage.History)
+                _historySearchBox.Focus();
+            else if (page == UiPage.Models)
+                _modelPathBox.Focus();
+            else if (page == UiPage.Settings)
+                _threadsBox.Focus();
+            else if (page == UiPage.About)
+                _navAbout.Focus();
         }
 
         private void CreateNewConversation()
