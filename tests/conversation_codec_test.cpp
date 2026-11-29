@@ -87,6 +87,11 @@ int main() {
     std::stringstream invalidMessageOutput(std::ios::in | std::ios::out | std::ios::binary);
     assert(!ConversationCodec::write(invalidMessageOutput, invalidUtf8, &error));
 
+    invalidUtf8 = original;
+    invalidUtf8.messages[0].text = std::string("before\\0after", 12);
+    std::stringstream nulMessageOutput(std::ios::in | std::ios::out | std::ios::binary);
+    assert(!ConversationCodec::write(nulMessageOutput, invalidUtf8, &error));
+
     std::string invalidTitleArchive = encoded.str();
     // ORBA title bytes begin after magic, version, IDs, timestamp and lengths.
     invalidTitleArchive[26] = static_cast<char>(0xff);
