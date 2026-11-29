@@ -2995,7 +2995,7 @@ namespace OrbisAI.UI
                     }
                     else
                     {
-                        if (!string.IsNullOrEmpty(response))
+                        if (InferenceResponseText.HasContent(response))
                             FinishAssistantStream(response, true);
                         else
                             FinishAssistantStream("Generation stopped before a response was produced.", false);
