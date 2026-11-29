@@ -59,6 +59,13 @@ int main() {
     applyControllerAction(state, ControllerAction::NavigateUp);
     assert(state.selected_message == 0);
 
+    // Removing the final message while it is selected returns focus to the composer.
+    state.message_count = 0;
+    state.composer_focused = false;
+    state.selected_message = 0;
+    applyControllerAction(state, ControllerAction::NavigateUp);
+    assert(state.composer_focused);
+
     // Scroll offset is clamped when the viewport/content range shrinks.
     state.scroll_offset = 9;
     state.max_scroll_offset = 2;
