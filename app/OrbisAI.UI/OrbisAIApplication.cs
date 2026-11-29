@@ -1429,14 +1429,18 @@ namespace OrbisAI.UI
                     bool matches = query.Length == 0 ||
                         (candidate.Title ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
 
-                    if (!matches)
+                    if (!matches && query.Length > 0)
                     {
-                        foreach (StoredMessage message in candidate.Messages)
+                        StoredConversation fullConversation = _conversationStore.Load(candidate.Id);
+                        if (fullConversation != null)
                         {
-                            if ((message.Text ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                            foreach (StoredMessage message in fullConversation.Messages)
                             {
-                                matches = true;
-                                break;
+                                if ((message.Text ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    matches = true;
+                                    break;
+                                }
                             }
                         }
                     }
@@ -1460,7 +1464,7 @@ namespace OrbisAI.UI
                 for (int i = 0; i < visible; i++)
                 {
                     StoredConversation item = conversations[i];
-                    string label = item.Title + "   ·   " + item.Messages.Count + " messages";
+                    string label = item.Title + "   ·   " + item.MessageCount + " messages";
                     Button entry = null;
                     entry = AddButton(_historyEntries, label, 18, 14 + i * 49, 1360, 42,
                         false, delegate
@@ -1468,7 +1472,7 @@ namespace OrbisAI.UI
                             _selectedHistoryId = item.Id;
                             for (int j = 0; j < _historyButtons.Count; j++)
                                 _historyButtons[j].Primary = _historyButtons[j] == entry;
-                            _historySummary.Text = item.Title + "  •  " + item.Messages.Count + " message(s)";
+                            _historySummary.Text = item.Title + "  •  " + item.MessageCount + " message(s)";
                         });
                     _historyButtons.Add(entry);
                 }

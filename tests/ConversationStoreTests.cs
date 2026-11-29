@@ -147,6 +147,10 @@ namespace OrbisAI.Storage.Tests
                 listed = store.List(out warnings);
                 Assert(listed.Count == 1, "history listing should show the saved conversation");
                 Assert(warnings.Count == 0, "valid conversation should not produce a warning");
+                Assert(File.Exists(Path.Combine(root, "index.orbi")), "store creates a rebuildable history index");
+                Assert(listed[0].MessageCount == 2, "history index preserves the message count");
+                Assert(listed[0].Messages.Count == 0, "history index avoids loading transcript bodies");
+                Assert(store.GetUsedBytes() > bytes.Length, "storage usage includes the history index");
 
                 store.Rename(conversation.Id, "Renamed conversation");
                 loaded = store.Load(conversation.Id);
@@ -159,6 +163,20 @@ namespace OrbisAI.Storage.Tests
                 loaded = store.Load(conversation.Id);
                 Assert(Encoding.UTF8.GetByteCount(loaded.Title) <= 120, "renamed title must respect 120 UTF-8 byte limit");
                 Assert(!char.IsHighSurrogate(loaded.Title[loaded.Title.Length - 1]), "title truncation must not split a surrogate pair");
+
+                string indexPath = Path.Combine(root, "index.orbi");
+                File.WriteAllBytes(indexPath, new byte[] { 1, 2, 3, 4, 5 });
+                store = new ConversationStore(root);
+                listed = store.List(out warnings);
+                Assert(File.Exists(indexPath), "corrupt history index is rebuilt at startup");
+                Assert(listed.Count == 1 && listed[0].Title == loaded.Title,
+                    "rebuilt history index restores the current conversation summary");
+                Assert(listed[0].MessageCount == 2, "rebuilt index restores message count");
+                File.Delete(indexPath);
+                store = new ConversationStore(root);
+                listed = store.List(out warnings);
+                Assert(File.Exists(indexPath), "missing history index is rebuilt at startup");
+                Assert(listed.Count == 1, "missing-index recovery preserves conversation entries");
 
                 StoredConversation tooLarge = store.Create("Too large");
                 tooLarge.Messages.Add(new StoredMessage { Role = StoredMessageRole.User, Text = new string('x', 16385) });

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace OrbisAI.UI
@@ -24,6 +25,8 @@ namespace OrbisAI.UI
         public ulong Id;
         public ulong UpdatedAtUnix;
         public string Title;
+        // Loaded from ORBA headers or populated by the lightweight history index.
+        public int MessageCount;
         public readonly List<StoredMessage> Messages = new List<StoredMessage>();
     }
 
@@ -39,8 +42,14 @@ namespace OrbisAI.UI
         private const int MaxTotalTextBytes = 2 * 1024 * 1024;
 
         private static readonly byte[] Magic = { (byte)'O', (byte)'R', (byte)'B', (byte)'A' };
+        private static readonly byte[] IndexMagic = { (byte)'O', (byte)'R', (byte)'B', (byte)'I' };
+        private const ushort IndexFormatVersion = 1;
+        private const int MaximumIndexedConversations = 100000;
+        private const int IndexDigestBytes = 32;
         private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
         private readonly string _directory;
+        private readonly string _indexPath;
+        private readonly List<string> _indexWarnings = new List<string>();
 
         public ConversationStore(string directory)
         {
@@ -48,8 +57,10 @@ namespace OrbisAI.UI
                 throw new ArgumentException("A conversation directory is required.", "directory");
 
             _directory = directory;
+            _indexPath = Path.Combine(_directory, "index.orbi");
             Directory.CreateDirectory(_directory);
             RecoverInterruptedWrites();
+            RecoverIndex();
         }
 
         public StoredConversation Create(string title)
@@ -66,30 +77,21 @@ namespace OrbisAI.UI
             };
         }
 
+        // Return compact metadata from the checksummed index. Transcript bodies are
+        // loaded only when a History search needs them or the user opens a conversation.
         public IList<StoredConversation> List(out IList<string> warnings)
         {
-            List<StoredConversation> result = new List<StoredConversation>();
-            List<string> issues = new List<string>();
+            List<StoredConversation> result;
+            string error;
+            if (!TryReadIndex(true, out result, out error))
+                result = RebuildIndex();
 
-            foreach (string path in Directory.GetFiles(_directory, "*.orba"))
-            {
-                try
-                {
-                    result.Add(ReadConversation(path));
-                }
-                catch (Exception error)
-                {
-                    issues.Add(Path.GetFileName(path) + ": " + error.Message);
-                }
-            }
-
+            warnings = new List<string>(_indexWarnings).AsReadOnly();
             result.Sort(delegate(StoredConversation left, StoredConversation right)
             {
                 return right.UpdatedAtUnix.CompareTo(left.UpdatedAtUnix);
             });
-
-            warnings = issues;
-            return result;
+            return result.AsReadOnly();
         }
 
         public StoredConversation Load(ulong id)
@@ -105,6 +107,7 @@ namespace OrbisAI.UI
         {
             Validate(conversation);
             conversation.UpdatedAtUnix = UnixNow();
+            conversation.MessageCount = conversation.Messages.Count;
 
             string target = GetPath(conversation.Id);
             string temporary = target + ".tmp";
@@ -170,6 +173,10 @@ namespace OrbisAI.UI
             {
                 File.Move(temporary, target);
             }
+
+            // ORBA is authoritative. If the derived index cannot be updated,
+            // discard it so the next List() call rebuilds rather than serving stale data.
+            UpdateIndexEntry(conversation);
         }
 
         public bool Delete(ulong id)
@@ -179,6 +186,7 @@ namespace OrbisAI.UI
                 return false;
 
             File.Delete(path);
+            RemoveIndexEntry(id);
             return true;
         }
 
@@ -197,6 +205,8 @@ namespace OrbisAI.UI
             long total = 0;
             foreach (string path in Directory.GetFiles(_directory, "*.orba"))
                 total = checked(total + new FileInfo(path).Length);
+            if (File.Exists(_indexPath))
+                total = checked(total + new FileInfo(_indexPath).Length);
             return total;
         }
 
@@ -316,6 +326,7 @@ namespace OrbisAI.UI
                 if (titleLength > MaxTitleBytes || messageCount > MaxMessages)
                     throw new InvalidDataException("Conversation header exceeds storage limits.");
 
+                conversation.MessageCount = messageCount;
                 conversation.Title = StrictUtf8.GetString(ReadExact(reader, titleLength));
                 int totalTextBytes = titleLength;
 
@@ -351,6 +362,307 @@ namespace OrbisAI.UI
             if (bytes.Length != length)
                 throw new EndOfStreamException("Conversation data is truncated.");
             return bytes;
+        }
+
+        private void RecoverIndex()
+        {
+            string temporary = _indexPath + ".tmp";
+            string backup = _indexPath + ".bak";
+            if (File.Exists(temporary))
+                File.Delete(temporary);
+            if (File.Exists(backup))
+                File.Delete(backup);
+
+            string error;
+            List<StoredConversation> ignored;
+            if (!TryReadIndex(true, out ignored, out error))
+                RebuildIndex();
+        }
+
+        private List<StoredConversation> RebuildIndex()
+        {
+            List<StoredConversation> result = new List<StoredConversation>();
+            List<string> issues = new List<string>();
+            foreach (string path in Directory.GetFiles(_directory, "*.orba"))
+            {
+                try
+                {
+                    StoredConversation conversation = ReadConversation(path);
+                    if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(GetPath(conversation.Id)),
+                        StringComparison.Ordinal))
+                        throw new InvalidDataException("Conversation filename does not match its stored identifier.");
+                    result.Add(CreateSummary(conversation));
+                }
+                catch (Exception error)
+                {
+                    issues.Add(Path.GetFileName(path) + ": " + error.Message);
+                }
+            }
+
+            result.Sort(delegate(StoredConversation left, StoredConversation right)
+            {
+                return right.UpdatedAtUnix.CompareTo(left.UpdatedAtUnix);
+            });
+
+            _indexWarnings.Clear();
+            _indexWarnings.AddRange(issues);
+            try
+            {
+                WriteIndex(result);
+            }
+            catch (Exception error)
+            {
+                _indexWarnings.Add("Conversation index could not be saved; history will be rebuilt when needed: " + error.Message);
+                try { if (File.Exists(_indexPath)) File.Delete(_indexPath); } catch { }
+            }
+            return result;
+        }
+
+        private bool TryReadIndex(bool verifyFiles, out List<StoredConversation> entries, out string error)
+        {
+            entries = new List<StoredConversation>();
+            error = null;
+            if (!File.Exists(_indexPath))
+            {
+                error = "Conversation index is missing.";
+                return false;
+            }
+
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(_indexPath);
+                if (bytes.Length < 4 + 2 + 4 + IndexDigestBytes || bytes.Length > 16 * 1024 * 1024)
+                    throw new InvalidDataException("Conversation index size is invalid.");
+
+                int payloadLength = bytes.Length - IndexDigestBytes;
+                byte[] payload = new byte[payloadLength];
+                Buffer.BlockCopy(bytes, 0, payload, 0, payloadLength);
+                byte[] expectedDigest = new byte[IndexDigestBytes];
+                Buffer.BlockCopy(bytes, payloadLength, expectedDigest, 0, IndexDigestBytes);
+                byte[] actualDigest;
+                using (SHA256 sha = SHA256.Create())
+                    actualDigest = sha.ComputeHash(payload);
+                if (!ByteArraysEqual(expectedDigest, actualDigest))
+                    throw new InvalidDataException("Conversation index checksum mismatch.");
+
+                using (MemoryStream memory = new MemoryStream(payload, false))
+                using (BinaryReader reader = new BinaryReader(memory, StrictUtf8))
+                {
+                    byte[] magic = reader.ReadBytes(4);
+                    if (magic.Length != 4 || !IndexMagic.SequenceEqual(magic))
+                        throw new InvalidDataException("Invalid conversation index header.");
+                    if (reader.ReadUInt16() != IndexFormatVersion)
+                        throw new InvalidDataException("Unsupported conversation index version.");
+
+                    uint count = reader.ReadUInt32();
+                    if (count > MaximumIndexedConversations)
+                        throw new InvalidDataException("Conversation index contains too many entries.");
+
+                    HashSet<ulong> identifiers = new HashSet<ulong>();
+                    for (uint i = 0; i < count; i++)
+                    {
+                        ulong id = reader.ReadUInt64();
+                        ulong updatedAt = reader.ReadUInt64();
+                        long fileLength = reader.ReadInt64();
+                        long lastWriteTicks = reader.ReadInt64();
+                        ushort messageCount = reader.ReadUInt16();
+                        ushort titleLength = reader.ReadUInt16();
+                        if (id == 0 || fileLength <= 0 || messageCount > MaxMessages ||
+                            titleLength > MaxTitleBytes || !identifiers.Add(id))
+                            throw new InvalidDataException("Conversation index contains an invalid entry.");
+
+                        string title = StrictUtf8.GetString(ReadExact(reader, titleLength));
+                        if (verifyFiles)
+                        {
+                            string path = GetPath(id);
+                            if (!File.Exists(path))
+                                throw new InvalidDataException("Conversation index references a missing file.");
+                            FileInfo info = new FileInfo(path);
+                            if (info.Length != fileLength || info.LastWriteTimeUtc.Ticks != lastWriteTicks)
+                                throw new InvalidDataException("Conversation index is stale.");
+                            using (FileStream headerStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                            using (BinaryReader headerReader = new BinaryReader(headerStream, StrictUtf8))
+                            {
+                                byte[] headerMagic = headerReader.ReadBytes(4);
+                                if (headerMagic.Length != 4 || !Magic.SequenceEqual(headerMagic) ||
+                                    headerReader.ReadUInt16() != FormatVersion ||
+                                    headerReader.ReadUInt64() != id ||
+                                    headerReader.ReadUInt64() != updatedAt)
+                                    throw new InvalidDataException("Conversation index does not match the ORBA file header.");
+                            }
+                        }
+
+                        entries.Add(new StoredConversation
+                        {
+                            Id = id,
+                            UpdatedAtUnix = updatedAt,
+                            Title = title,
+                            MessageCount = messageCount
+                        });
+                    }
+
+                    if (memory.Position != memory.Length)
+                        throw new InvalidDataException("Conversation index contains trailing data.");
+                }
+
+                if (verifyFiles && Directory.GetFiles(_directory, "*.orba").Length != entries.Count)
+                    throw new InvalidDataException("Conversation index does not cover every stored file.");
+
+                entries.Sort(delegate(StoredConversation left, StoredConversation right)
+                {
+                    return right.UpdatedAtUnix.CompareTo(left.UpdatedAtUnix);
+                });
+                return true;
+            }
+            catch (Exception exception)
+            {
+                entries.Clear();
+                error = exception.Message;
+                return false;
+            }
+        }
+
+        private void UpdateIndexEntry(StoredConversation conversation)
+        {
+            try
+            {
+                List<StoredConversation> entries;
+                string error;
+                if (!TryReadIndex(false, out entries, out error))
+                {
+                    RebuildIndex();
+                    return;
+                }
+
+                entries.RemoveAll(delegate(StoredConversation entry) { return entry.Id == conversation.Id; });
+                entries.Add(CreateSummary(conversation));
+                WriteIndex(entries);
+            }
+            catch (Exception error)
+            {
+                _indexWarnings.Add("Conversation index update failed: " + error.Message);
+                try { if (File.Exists(_indexPath)) File.Delete(_indexPath); } catch { }
+            }
+        }
+
+        private void RemoveIndexEntry(ulong id)
+        {
+            try
+            {
+                List<StoredConversation> entries;
+                string error;
+                if (!TryReadIndex(false, out entries, out error))
+                {
+                    RebuildIndex();
+                    return;
+                }
+
+                entries.RemoveAll(delegate(StoredConversation entry) { return entry.Id == id; });
+                WriteIndex(entries);
+            }
+            catch (Exception error)
+            {
+                _indexWarnings.Add("Conversation index update failed: " + error.Message);
+                try { if (File.Exists(_indexPath)) File.Delete(_indexPath); } catch { }
+            }
+        }
+
+        private void WriteIndex(IList<StoredConversation> entries)
+        {
+            if (entries.Count > MaximumIndexedConversations)
+                throw new InvalidDataException("Too many conversations to index.");
+
+            byte[] payload;
+            using (MemoryStream memory = new MemoryStream())
+            using (BinaryWriter writer = new BinaryWriter(memory, StrictUtf8))
+            {
+                writer.Write(IndexMagic);
+                writer.Write(IndexFormatVersion);
+                writer.Write((uint)entries.Count);
+                List<StoredConversation> ordered = entries.OrderByDescending(
+                    delegate(StoredConversation item) { return item.UpdatedAtUnix; }).ToList();
+                foreach (StoredConversation entry in ordered)
+                {
+                    if (entry.Id == 0 || entry.MessageCount < 0 || entry.MessageCount > MaxMessages)
+                        throw new InvalidDataException("Cannot index an invalid conversation summary.");
+                    byte[] titleBytes = StrictUtf8.GetBytes(entry.Title ?? string.Empty);
+                    if (titleBytes.Length > MaxTitleBytes)
+                        throw new InvalidDataException("Cannot index an oversized conversation title.");
+                    string path = GetPath(entry.Id);
+                    FileInfo info = new FileInfo(path);
+                    if (!info.Exists)
+                        throw new FileNotFoundException("Conversation disappeared while the index was being written.", path);
+                    writer.Write(entry.Id);
+                    writer.Write(entry.UpdatedAtUnix);
+                    writer.Write(info.Length);
+                    writer.Write(info.LastWriteTimeUtc.Ticks);
+                    writer.Write((ushort)entry.MessageCount);
+                    writer.Write((ushort)titleBytes.Length);
+                    writer.Write(titleBytes);
+                }
+                writer.Flush();
+                payload = memory.ToArray();
+            }
+
+            byte[] digest;
+            using (SHA256 sha = SHA256.Create())
+                digest = sha.ComputeHash(payload);
+
+            string temporary = _indexPath + ".tmp";
+            string backup = _indexPath + ".bak";
+            try
+            {
+                using (FileStream stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(payload, 0, payload.Length);
+                    stream.Write(digest, 0, digest.Length);
+                    stream.Flush(true);
+                }
+
+                if (File.Exists(backup))
+                    File.Delete(backup);
+                if (File.Exists(_indexPath))
+                    File.Move(_indexPath, backup);
+                try
+                {
+                    File.Move(temporary, _indexPath);
+                    if (File.Exists(backup))
+                        File.Delete(backup);
+                }
+                catch
+                {
+                    if (!File.Exists(_indexPath) && File.Exists(backup))
+                        File.Move(backup, _indexPath);
+                    throw;
+                }
+            }
+            finally
+            {
+                if (File.Exists(temporary))
+                    File.Delete(temporary);
+            }
+        }
+
+        private static StoredConversation CreateSummary(StoredConversation conversation)
+        {
+            return new StoredConversation
+            {
+                Id = conversation.Id,
+                UpdatedAtUnix = conversation.UpdatedAtUnix,
+                Title = conversation.Title,
+                MessageCount = conversation.Messages.Count > 0
+                    ? conversation.Messages.Count : conversation.MessageCount
+            };
+        }
+
+        private static bool ByteArraysEqual(byte[] left, byte[] right)
+        {
+            if (left == null || right == null || left.Length != right.Length)
+                return false;
+            for (int i = 0; i < left.Length; i++)
+                if (left[i] != right[i])
+                    return false;
+            return true;
         }
 
         private void RecoverInterruptedWrites()

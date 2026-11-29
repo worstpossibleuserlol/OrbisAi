@@ -135,7 +135,7 @@ Current format limits include:
 
 The codec checks the format magic and version, validates message roles, and rejects truncated records, invalid sizes, and unexpected trailing data. Host-side tests cover serialization round-trips and several invalid-input cases.
 
-The managed store currently writes per-conversation ORBA files, uses same-directory temporary and backup files for interrupted-write recovery, and supports list/load/save/rename/delete. The UI history screen exposes these operations. There is not yet a production index or verified power-loss behavior on the PS4 Savedata filesystem; those remain part of console validation.
+The managed store writes per-conversation ORBA files, uses same-directory temporary and backup files for interrupted-write recovery, and maintains a checksummed rebuildable history index. The History UI reads lightweight summaries and loads message bodies only when text search or opening a conversation requires them. Host tests cover missing/corrupt index reconstruction; actual power-loss behavior on the PS4 Savedata filesystem remains part of console validation.
 
 ## Repository structure
 

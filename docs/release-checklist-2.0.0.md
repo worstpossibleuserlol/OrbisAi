@@ -47,7 +47,7 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] ORBA archive export validates the source and refuses overwrite.
 - [x] Runtime settings are versioned; legacy ORBSCFG1 settings migrate to ORBSCFG2 defaults.
 - [x] Conversation storage size can be reported from actual file lengths.
-- [ ] Build a rebuildable conversation index and test index corruption/reconstruction.
+- [x] Build a checksummed rebuildable conversation index; host tests verify missing/corrupt index reconstruction and lazy history summaries.
 - [ ] Test low-space/full-storage and power-loss behavior against real PS4 Savedata.
 - [ ] Validate a user-selected external model-library path through supported PS4 filesystem APIs; the current path entry requires an already-mounted accessible location.
 - [x] No cloud inference endpoint or provider API key is used by the local generation path.
