@@ -23,30 +23,45 @@ namespace OrbisAI.UI
             OrbisSaveManager manager = new OrbisSaveManager(saveCapacityBytes);
             OrbisSaveManager.Initialize();
 
-            if (manager.Exists(saveIdentifier, true))
+            try
             {
-                _saveData = manager.Open(saveIdentifier);
+                if (manager.Exists(saveIdentifier, true))
+                {
+                    _saveData = manager.Open(saveIdentifier);
+                }
+                else
+                {
+                    _saveData = manager.Create(false, saveIdentifier);
+                    if (_saveData != null)
+                    {
+                        _saveData.SetTitle("OrbisAI");
+                        _saveData.SetSubTitle("Offline AI Assistant");
+                        _saveData.SetDetail("Local conversations and settings");
+                    }
+                }
+
+                if (_saveData == null)
+                    throw new IOException("PS4 Savedata could not be mounted for OrbisAI.");
+
+                string saveRoot = _saveData.AbsoluteMountedPath;
+                string conversationDirectory = Path.Combine(saveRoot, "conversations");
+                Conversations = new ConversationStore(conversationDirectory);
+                Settings = new RuntimeSettingsStore(saveRoot);
+                WorkspaceDirectory = Path.Combine(saveRoot, "workspace");
+                Directory.CreateDirectory(WorkspaceDirectory);
             }
-            else
+            catch
             {
-                _saveData = manager.Create(false, saveIdentifier);
+                // A throwing constructor is never assigned to the app's storage
+                // field, so it must release any mount it acquired itself.
                 if (_saveData != null)
                 {
-                    _saveData.SetTitle("OrbisAI");
-                    _saveData.SetSubTitle("Offline AI Assistant");
-                    _saveData.SetDetail("Local conversations and settings");
+                    try { _saveData.Unmount(); }
+                    catch { }
+                    _saveData = null;
                 }
+                throw;
             }
-
-            if (_saveData == null)
-                throw new IOException("PS4 Savedata could not be mounted for OrbisAI.");
-
-            string saveRoot = _saveData.AbsoluteMountedPath;
-            string conversationDirectory = Path.Combine(saveRoot, "conversations");
-            Conversations = new ConversationStore(conversationDirectory);
-            Settings = new RuntimeSettingsStore(saveRoot);
-            WorkspaceDirectory = Path.Combine(saveRoot, "workspace");
-            Directory.CreateDirectory(WorkspaceDirectory);
         }
 
         public void Dispose()
