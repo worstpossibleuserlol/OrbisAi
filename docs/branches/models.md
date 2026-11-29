@@ -28,7 +28,7 @@ All three entries use GGUF file type 15. Exact filenames, immutable source revis
 
 ## Current status
 
-<badge>Source-pinned and host-tested</badge>
+**Source-pinned and host-tested.**
 
 The catalog, importer, downloader and host inference paths are validated by CI. This is not proof that the models fit, load or perform acceptably on a physical PS4.
 
