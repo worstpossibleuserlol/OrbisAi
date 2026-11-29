@@ -26,6 +26,7 @@
       <Link>ConversationStore.cs</Link>
     </Compile>
     <Compile Include="..\app\OrbisAI.UI\ModelCatalog.cs"><Link>ModelCatalog.cs</Link></Compile>
+    <Compile Include="..\app\OrbisAI.UI\BundledModelVerifier.cs"><Link>BundledModelVerifier.cs</Link></Compile>
     <Compile Include="..\app\OrbisAI.UI\ModelImportService.cs"><Link>ModelImportService.cs</Link></Compile>
     <Compile Include="..\app\OrbisAI.UI\RuntimeSettingsStore.cs">
       <Link>RuntimeSettingsStore.cs</Link>
