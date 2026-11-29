@@ -2711,6 +2711,9 @@ namespace OrbisAI.UI
                     succeeded = _inference.TryGenerateChat(chatMessages, delegate(string chunk)
                     {
                         Interlocked.Increment(ref generatedTokens);
+                        if (string.IsNullOrEmpty(chunk))
+                            return;
+
                         _uiActions.Enqueue(delegate
                         {
                             // A queued chunk may outlive its conversation if the
