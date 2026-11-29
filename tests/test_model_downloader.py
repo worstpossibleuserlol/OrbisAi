@@ -1,5 +1,6 @@
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -25,6 +26,22 @@ class ModelDownloaderTests(unittest.TestCase):
             "size_bytes": len(self.payload),
             "sha256": hashlib.sha256(self.payload).hexdigest(),
         }
+
+    def test_load_models_rejects_non_object_manifest_root(self):
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = Path(folder) / "manifest.json"
+            manifest.write_text(json.dumps([]), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                DOWNLOADER.load_models(manifest)
+
+    def test_load_models_rejects_unsafe_manifest_entry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = Path(folder) / "manifest.json"
+            invalid_model = dict(self.model)
+            invalid_model["id"] = "../escape"
+            manifest.write_text(json.dumps({"models": [invalid_model]}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                DOWNLOADER.load_models(manifest)
 
     def test_builds_revision_pinned_download_url(self):
         url = DOWNLOADER.build_download_url(self.model)
