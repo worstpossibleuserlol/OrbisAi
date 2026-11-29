@@ -223,6 +223,9 @@ namespace OrbisAI.UI
 
         public OrbisAIApplication() : base(ScreenWidth, ScreenHeight, 60)
         {
+            // Start with a safe built-in assistant even when Savedata or the
+            // persisted preference is unavailable. A valid stored preset replaces it.
+            _activeSystemPrompt = PromptLibraryStoreDefaultSystemPrompt();
             try
             {
                 EnableDualshock(new DualshockSettings
