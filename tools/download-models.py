@@ -63,9 +63,13 @@ def validate_model_entry(model: dict) -> None:
 
 def load_models(manifest_path: Path = MANIFEST_PATH) -> list[dict]:
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("The model manifest root must be an object.")
     models = data.get("models")
     if not isinstance(models, list) or not models:
         raise ValueError("The model manifest does not contain a model list.")
+    for model in models:
+        validate_model_entry(model)
     return models
 
 
