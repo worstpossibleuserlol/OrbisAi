@@ -471,7 +471,7 @@ namespace OrbisAI.UI
             }
 
             if (count > 0)
-                response = Utf8.GetString(output, 0, (int)count).Trim();
+                response = (result == 0 ? Utf8 : ErrorUtf8).GetString(output, 0, (int)count).Trim();
 
             if (callbackError != null)
             {
