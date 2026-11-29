@@ -17,6 +17,9 @@ using OrbisGL.Input;
 using SharpGLES;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
+#if ORBIS
+using Orbis.Internals;
+#endif
 
 namespace OrbisAI.UI
 {
@@ -89,6 +92,8 @@ namespace OrbisAI.UI
         private Ps4ConversationStorage _ps4Storage;
 #endif
         private readonly List<Button> _historyButtons = new List<Button>();
+        private string _profileDisplayName = "Local profile";
+        private bool _hasActivePs4User;
 
         private Panel _root;
         private Panel _sidebar;
@@ -102,13 +107,17 @@ namespace OrbisAI.UI
         private Panel _exitOverlay;
         private Panel _renameOverlay;
         private Panel _deleteOverlay;
+        private Panel _profileOverlay;
 
         private Button _navChat;
         private Button _navHistory;
         private Button _navModels;
         private Button _navSettings;
         private Button _navAbout;
-        private Button _navExit;
+        private Button _profileButton;
+        private Button _profileSettingsButton;
+        private Button _profileExitButton;
+        private Button _profileCloseButton;
         private Button _sendButton;
         private Button _historyBackButton;
         private Button _historyOpenButton;
@@ -280,6 +289,7 @@ namespace OrbisAI.UI
             BuildExitOverlay();
             BuildRenameOverlay();
             BuildDeleteOverlay();
+            BuildProfileOverlay();
             BuildNavigationLinks();
 
             _root.OnButtonPressed += HandleGlobalControllerButton;
@@ -293,8 +303,10 @@ namespace OrbisAI.UI
         private void BuildHeader()
         {
             Panel header = AddPanel(_root, 48, 24, 1824, 96, Header, 1.6f);
-            AddText(header, "OrbisAI", 34, 12, 36, TextPrimary);
-            AddText(header, "YOUR PRIVATE AI WORKSPACE", 36, 57, 14, TextMuted);
+            // The embedded logo is drawn at x=64 in screen coordinates.
+            // Keep the wordmark clear of it inside this header panel.
+            AddText(header, "OrbisAI", 106, 12, 36, TextPrimary);
+            AddText(header, "YOUR PRIVATE AI WORKSPACE", 108, 57, 14, TextMuted);
 
             AddButton(header, "Select model", 1550, 16, 245, 64, false,
                 delegate { ShowPage(UiPage.Models); });
@@ -311,19 +323,51 @@ namespace OrbisAI.UI
             _navSettings = AddButton(_sidebar, "Settings", 16, 286, 268, 62, false, delegate { ShowPage(UiPage.Settings); });
             _navAbout = AddButton(_sidebar, "About", 16, 360, 268, 62, false, delegate { ShowPage(UiPage.About); });
 
-            AddText(_sidebar, "LOCAL • CONTROLLER READY", 22, 660, 13, TextMuted);
-            _navExit = AddButton(_sidebar, "Exit OrbisAI", 16, 746, 268, 62, false, delegate { ShowExitConfirmation(); });
+            _profileDisplayName = ResolveActiveProfileLabel();
+            AddText(_sidebar, "ACTIVE USER", 22, 686, 12, TextMuted);
+            Panel avatar = AddPanel(_sidebar, 18, 731, 54, 54, SurfaceRaised, 2.0f);
+            AddText(avatar, "P", 17, 11, 22, Accent);
+            _profileButton = AddButton(_sidebar, _profileDisplayName, 80, 727, 204, 62,
+                false, delegate { ShowProfileMenu(); });
+        }
+
+        private string ResolveActiveProfileLabel()
+        {
+#if ORBIS
+            try
+            {
+                int initializeResult = UserService.Initialize();
+                if (initializeResult == 0)
+                {
+                    int userId;
+                    int result = UserService.GetForegroundUser(out userId);
+                    if (result != 0)
+                        result = UserService.GetInitialUser(out userId);
+
+                    if (result == 0)
+                    {
+                        _hasActivePs4User = true;
+                        return "PS4 user";
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                Debugger.Log(0, "OrbisAI", "PS4 profile lookup unavailable: " + error + Environment.NewLine);
+            }
+#endif
+            return "Local profile";
         }
 
         private void BuildNavigationLinks()
         {
-            _navChat.Links = new ControlLink { Up = _navExit, Down = _navHistory, Right = _promptBox };
+            _navChat.Links = new ControlLink { Up = _profileButton, Down = _navHistory, Right = _promptBox };
             _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels,
                 Right = _historySearchBox };
             _navModels.Links = new ControlLink { Up = _navHistory, Down = _navSettings, Right = _modelPathBox };
             _navSettings.Links = new ControlLink { Up = _navModels, Down = _navAbout, Right = _threadsBox };
-            _navAbout.Links = new ControlLink { Up = _navSettings, Down = _navExit };
-            _navExit.Links = new ControlLink { Up = _navAbout, Down = _navChat };
+            _navAbout.Links = new ControlLink { Up = _navSettings, Down = _profileButton };
+            _profileButton.Links = new ControlLink { Up = _navAbout, Down = _navChat };
             _historyBackButton.Links = new ControlLink { Left = _navHistory, Up = _navHistory, Down = _navChat };
             _promptBox.Links = new ControlLink { Left = _navChat, Right = _sendButton, Up = _navChat, Down = _sendButton };
             _sendButton.Links = new ControlLink { Left = _promptBox, Right = _navHistory, Up = _promptBox, Down = _promptBox };
@@ -639,6 +683,51 @@ namespace OrbisAI.UI
                 delegate { HideDeleteConfirmation(); });
             _deleteConfirmButton.Links = new ControlLink { Right = _deleteCancelButton, Down = _deleteCancelButton };
             _deleteCancelButton.Links = new ControlLink { Left = _deleteConfirmButton, Up = _deleteConfirmButton };
+        }
+
+        private void BuildProfileOverlay()
+        {
+            _profileOverlay = AddPanel(_root, 380, 620, 440, 360, SurfaceRaised, 2.0f);
+            _profileOverlay.Visible = false;
+
+            AddText(_profileOverlay, "Profile", 28, 24, 30, TextPrimary);
+            AddText(_profileOverlay, _profileDisplayName, 30, 78, 22, TextPrimary);
+            AddText(_profileOverlay, _hasActivePs4User
+                ? "Using the active PS4 local user session."
+                : "PS4 profile details are unavailable; using a local profile.",
+                30, 122, 16, TextMuted);
+            AddText(_profileOverlay, "No separate OrbisAI account is required.", 30, 158, 16, TextMuted);
+
+            _profileSettingsButton = AddButton(_profileOverlay, "Settings", 24, 218, 180, 62, true,
+                delegate
+                {
+                    HideProfileMenu();
+                    ShowPage(UiPage.Settings);
+                });
+            _profileExitButton = AddButton(_profileOverlay, "Exit OrbisAI", 220, 218, 196, 62, false,
+                delegate
+                {
+                    HideProfileMenu();
+                    ShowExitConfirmation();
+                });
+            _profileCloseButton = AddButton(_profileOverlay, "Close", 24, 294, 392, 48, false,
+                delegate { HideProfileMenu(); });
+
+            _profileSettingsButton.Links = new ControlLink { Right = _profileExitButton, Down = _profileCloseButton };
+            _profileExitButton.Links = new ControlLink { Left = _profileSettingsButton, Down = _profileCloseButton };
+            _profileCloseButton.Links = new ControlLink { Up = _profileSettingsButton, Left = _profileSettingsButton };
+        }
+
+        private void ShowProfileMenu()
+        {
+            _profileOverlay.Visible = true;
+            _profileCloseButton.Focus();
+        }
+
+        private void HideProfileMenu()
+        {
+            _profileOverlay.Visible = false;
+            _profileButton.Focus();
         }
 
         private void AddInfoCard(Panel parent, string title, string detail, int x, int y, int width, int height)
@@ -1492,7 +1581,9 @@ namespace OrbisAI.UI
         {
             if (args.Button.HasFlag(OrbisPadButton.Circle))
             {
-                if (_renameOverlay.Visible)
+                if (_profileOverlay.Visible)
+                    HideProfileMenu();
+                else if (_renameOverlay.Visible)
                     HideRenameOverlay();
                 else if (_deleteOverlay.Visible)
                     HideDeleteConfirmation();
