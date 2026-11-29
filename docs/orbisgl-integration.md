@@ -25,6 +25,11 @@ The custom OrbisAI layout includes:
 - D-pad and left-stick focus navigation, Cross confirm, Circle back, Square stop, Triangle new chat, and Options settings.
 - The user's supplied logo source at assets/orbisai-logo.jpg.base64, embedded into the application as a managed resource.
 - No touchscreen-only interaction requirement.
+- Clean TV-oriented hierarchy: a compact top bar with the supplied logo/wordmark and model shortcut, a restrained left sidebar, a spacious transcript, and a fixed composer.
+- Bottom-left profile control with a small profile menu for Profile, Settings, and Exit OrbisAI.
+- Human-readable chat states; low-level engine diagnostics remain on the Models/About screens rather than cluttering the conversation header.
+
+The profile lookup uses the pinned OrbisGL UserService to detect the foreground user, with the initial user as a fallback. The exposed API returns a user ID but does not provide a verified PS4 display name or avatar in this integration. The current screen therefore uses a generic PS4 user label and a neutral letter avatar; if the service is unavailable it falls back to Local profile. Do not represent these placeholders as the real PSN identity.
 
 The Ps4-UI project is used as a high-level visual reference only. OrbisAI's rendered controls and app loop come from OrbisGL.
 
