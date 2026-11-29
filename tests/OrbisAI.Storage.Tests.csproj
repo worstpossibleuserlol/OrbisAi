@@ -17,9 +17,11 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="ConversationStoreTests.cs" />
+    <Compile Include="WorkspaceFeatureTests.cs" />
     <Compile Include="ModelImportTests.cs" />
     <Compile Include="BuiltInToolTests.cs" />
     <Compile Include="..\app\OrbisAI.UI\BuiltInTools.cs"><Link>BuiltInTools.cs</Link></Compile>
+    <Compile Include="..\app\OrbisAI.UI\WorkspaceFeatures.cs"><Link>WorkspaceFeatures.cs</Link></Compile>
     <Compile Include="..\app\OrbisAI.UI\ConversationStore.cs">
       <Link>ConversationStore.cs</Link>
     </Compile>
