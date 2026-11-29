@@ -9,6 +9,9 @@ readonly RELEASE_TAG="2.0"
 readonly ASSET_ID="89999536"
 readonly ASSET_NAME="DotNet.Homebrew.Template.7z"
 readonly EXPECTED_SIZE="26213781"
+# Captured from the verified upstream 2.0 asset used by the successful 3.2.0
+# package build. Size and archive integrity are both required before extraction.
+readonly EXPECTED_SHA256="62c5283e665669a615596803ddedea4ed83a98bb15b90ad899725359f0098dc2"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DESTINATION="${1:-${MONO_TEMPLATE_DIR:-${ROOT}/build/mono-template}}"
@@ -58,6 +61,12 @@ curl --fail --location --retry 3 --output "$ARCHIVE" "$DOWNLOAD_URL"
 ACTUAL_SIZE="$(stat -c '%s' "$ARCHIVE")"
 if [[ "$ACTUAL_SIZE" != "$EXPECTED_SIZE" ]]; then
     echo "Mono template size mismatch: expected ${EXPECTED_SIZE}, received ${ACTUAL_SIZE}." >&2
+    exit 1
+fi
+
+ACTUAL_SHA256="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+if [[ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]]; then
+    echo "Mono template SHA-256 mismatch: expected ${EXPECTED_SHA256}, received ${ACTUAL_SHA256}." >&2
     exit 1
 fi
 
