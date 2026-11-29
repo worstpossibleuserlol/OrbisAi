@@ -391,7 +391,7 @@ namespace OrbisAI.UI
             Panel pageHeader = AddPanel(_chatPage, 18, 18, 1456, 82, SurfaceRaised, 1.6f);
             _chatTitle = AddText(pageHeader, "New conversation", 24, 22, 28, TextPrimary);
             _runtimeStatus = AddText(pageHeader,
-                _inferenceInitializationError ?? "Ready when you are",
+                _inference != null && _inference.IsReady ? "Ready" : "Choose a model to begin",
                 24, 56, 14, TextMuted);
 
             _chatTranscript = AddPanel(_chatPage, 18, 116, 1456, 530, Canvas, 1.5f);
@@ -721,7 +721,7 @@ namespace OrbisAI.UI
         private void ShowProfileMenu()
         {
             _profileOverlay.Visible = true;
-            _profileCloseButton.Focus();
+            _profileSettingsButton.Focus();
         }
 
         private void HideProfileMenu()
@@ -852,8 +852,8 @@ namespace OrbisAI.UI
                 : null;
             _promptBox.Text = string.Empty;
             _chatTitle.Text = "New conversation";
-            _runtimeStatus.Text = _inferenceInitializationError ??
-                (_inference != null && _inference.IsReady ? "MODEL READY  •  OFFLINE" : "NATIVE ENGINE READY  •  NO MODEL LOADED");
+            _runtimeStatus.Text = _inference != null && _inference.IsReady
+                ? "Ready" : "Choose a model to begin";
             RenderMessageBubble(MessageKind.Assistant,
                 "New conversation started. Load a local model in Model Center to begin.");
             ShowPage(UiPage.Chat);
@@ -932,8 +932,8 @@ namespace OrbisAI.UI
             ClearTranscript();
             _chatTitle.Text = conversation.Title;
             _promptBox.Text = string.Empty;
-            _runtimeStatus.Text = _inferenceInitializationError ??
-                (_inference != null && _inference.IsReady ? "MODEL READY  •  OFFLINE" : "NATIVE ENGINE READY  •  NO MODEL LOADED");
+            _runtimeStatus.Text = _inference != null && _inference.IsReady
+                ? "Ready" : "Choose a model to begin";
 
             foreach (StoredMessage message in conversation.Messages)
             {
@@ -1191,7 +1191,7 @@ namespace OrbisAI.UI
             if (_inferenceBusy)
             {
                 CancelActiveOperation(false);
-                _runtimeStatus.Text = "STOPPING LOCAL INFERENCE...";
+                _runtimeStatus.Text = "Stopping…";
                 _sendButton.Text = "Stopping";
                 return;
             }
@@ -1219,7 +1219,7 @@ namespace OrbisAI.UI
             if (formattedPrompt == null)
             {
                 AddMessageBubble(MessageKind.System, promptError);
-                _runtimeStatus.Text = "PROMPT EXCEEDS CONFIGURED CONTEXT";
+                _runtimeStatus.Text = "Prompt is too long for this chat";
                 return;
             }
 
@@ -1231,13 +1231,13 @@ namespace OrbisAI.UI
             {
                 AddMessageBubble(MessageKind.System,
                     "Could not prepare local inference: " + resetError.Message);
-                _runtimeStatus.Text = "LOCAL INFERENCE ERROR";
+                _runtimeStatus.Text = "Something went wrong";
                 return;
             }
 
             AddMessageBubble(MessageKind.User, prompt);
             _promptBox.Text = string.Empty;
-            _runtimeStatus.Text = "GENERATING LOCALLY...";
+            _runtimeStatus.Text = "Thinking…";
             _sendButton.Text = "Stop";
             _inferenceBusy = true;
             int operation = Interlocked.Increment(ref _operationId);
@@ -1271,14 +1271,14 @@ namespace OrbisAI.UI
                     if (succeeded)
                     {
                         AddMessageBubble(MessageKind.Assistant, response);
-                        _runtimeStatus.Text = "LOCAL GENERATION COMPLETE";
+                        _runtimeStatus.Text = "Ready";
                     }
                     else
                     {
                         AddMessageBubble(MessageKind.System, error ??
                             "Local generation failed. No network request was made.");
                         _runtimeStatus.Text = error != null && error.IndexOf("cancel", StringComparison.OrdinalIgnoreCase) >= 0
-                            ? "GENERATION STOPPED" : "LOCAL INFERENCE ERROR";
+                            ? "Generation stopped" : "Couldn't generate a response";
                     }
                 });
             });
@@ -1403,7 +1403,7 @@ namespace OrbisAI.UI
                     _modelRuntimeStatus.Text = loaded
                         ? "MODEL READY  •  CPU INFERENCE"
                         : "MODEL LOAD FAILED  •  " + (error ?? "Unknown error");
-                    _runtimeStatus.Text = loaded ? "MODEL READY  •  OFFLINE" : "MODEL LOAD FAILED";
+                    _runtimeStatus.Text = loaded ? "Ready" : "Model couldn't be loaded";
                     _sendButton.Text = "Send";
                     _promptBox.Focus();
                 });
@@ -1607,12 +1607,12 @@ namespace OrbisAI.UI
                 if (_inferenceBusy)
                 {
                     CancelActiveOperation(false);
-                    _runtimeStatus.Text = "STOPPING LOCAL INFERENCE...";
+                    _runtimeStatus.Text = "Stopping…";
                     _sendButton.Text = "Stopping";
                 }
                 else
                 {
-                    _runtimeStatus.Text = "NO ACTIVE GENERATION";
+                    _runtimeStatus.Text = "Nothing to stop";
                 }
             }
         }
