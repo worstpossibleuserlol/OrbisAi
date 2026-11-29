@@ -81,8 +81,17 @@ namespace OrbisAI.Storage.Tests
             Assert(toolResult.GetPromptText() == originalToolOutput,
                 "Use Result retains the exact unwrapped tool output");
             toolResult.Set("  11  ");
-            Assert(toolResult.GetPromptText() == "11",
-                "transferring a tool result trims only its outer whitespace");
+            Assert(toolResult.GetPromptText() == "  11  ",
+                "transferring a tool result preserves its exact outer whitespace");
+
+            const string codeResult = "\n    int answer = 42;\n        return answer;\n";
+            toolResult.Set(codeResult);
+            Assert(toolResult.GetPromptText() == codeResult,
+                "transferring a tool result preserves code indentation and surrounding line breaks");
+
+            toolResult.Set("  \t  ");
+            Assert(toolResult.GetPromptText() == string.Empty,
+                "whitespace-only tool output is not offered as a chat prompt");
             toolResult.Clear();
             Assert(toolResult.GetPromptText() == string.Empty &&
                 toolResult.GetDisplayText(12) == "No result.",
