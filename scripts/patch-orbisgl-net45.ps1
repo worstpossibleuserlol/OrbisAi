@@ -1104,3 +1104,116 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
 '@
 
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
+
+# Keep the PS4 mouse cursor inside the last addressable pixel on each axis.
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
+                if (CurrentX >= Coordinates2D.Width)
+                    CurrentX = Coordinates2D.Width;
+
+                if (CurrentY >= Coordinates2D.Height)
+                    CurrentY = Coordinates2D.Height;
+'@ @'
+                if (CurrentX >= Coordinates2D.Width)
+                    CurrentX = Math.Max(0, Coordinates2D.Width - 1);
+
+                if (CurrentY >= Coordinates2D.Height)
+                    CurrentY = Math.Max(0, Coordinates2D.Height - 1);
+'@
+
+# Initialize fixed-size native arrays explicitly before P/Invoke marshaling.
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
+            var OpenParam = new OrbisMouseOpenParam();
+            OpenParam.behaviorFlag = 0; //Constants.ORBIS_MOUSE_OPEN_PARAM_MERGED;
+'@ @'
+            var OpenParam = new OrbisMouseOpenParam();
+            OpenParam.behaviorFlag = 0; //Constants.ORBIS_MOUSE_OPEN_PARAM_MERGED;
+            OpenParam.reserve = new byte[7];
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/Gamepad.cs" @'
+            if (!Initialized)
+            {
+                scePadInit();
+                Initialized = true;
+            }
+
+            Handler = scePadOpen(UserID, OrbisPadPortType.Standard, 0, new OrbisPadOpenParam());
+'@ @'
+            if (!Initialized)
+            {
+                int initializeResult = scePadInit();
+                if (initializeResult != Constants.ORBIS_OK)
+                    throw new InvalidOperationException(
+                        "Failed to initialize the gamepad subsystem (code " + initializeResult + ").");
+                Initialized = true;
+            }
+
+            Handler = scePadOpen(UserID, OrbisPadPortType.Standard, 0,
+                new OrbisPadOpenParam { reserve = new byte[8] });
+'@
+
+# Do not leave a previously pressed button/stick/touch active after a pad-read
+# failure. Publish a neutral sample so listeners can deliver release events.
+Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/Gamepad.cs" @'
+            if (scePadReadState(Handler, ref PadData) != Constants.ORBIS_OK)
+                return;
+
+            CurrentData = PadData;
+'@ @'
+            if (scePadReadState(Handler, ref PadData) != Constants.ORBIS_OK)
+            {
+                CurrentData = default(OrbisPadData);
+                return;
+            }
+
+            CurrentData = PadData;
+'@
+
+# Allocate A and B independently when two new touch contacts arrive in one frame.
+Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/GamepadListener.cs" @'
+                Finger Current = FingerMap.TryGetValue(i, out var value) ? value : FreeFinger;
+
+                if (Current == Finger.Both)
+                    Current = Finger.A;
+
+                ActiveFingers |= Current;
+'@ @'
+                Finger Current;
+                if (FingerMap.TryGetValue(i, out var value))
+                {
+                    Current = value;
+                }
+                else if (FreeFinger.HasFlag(Finger.A))
+                {
+                    Current = Finger.A;
+                    FreeFinger &= ~Finger.A;
+                }
+                else if (FreeFinger.HasFlag(Finger.B))
+                {
+                    Current = Finger.B;
+                    FreeFinger &= ~Finger.B;
+                }
+                else
+                {
+                    continue;
+                }
+
+                ActiveFingers |= Current;
+'@
+
+# Map touchpad X/Y using their distinct hardware dimensions and keep the
+# emulated cursor on-screen rather than one pixel beyond the UI bounds.
+Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
+                TouchMax = new Vector2(Constants.MaxTouchX * value, Constants.MaxTouchX * value);
+'@ @'
+                TouchMax = new Vector2(Constants.MaxTouchX * value, Constants.MaxTouchY * value);
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
+        Vector2 ScreenSize = new Vector2(Width, Height);
+'@ @'
+        Vector2 ScreenSize = new Vector2(Math.Max(0, Width - 1), Math.Max(0, Height - 1));
+'@
+
+
+Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
