@@ -620,6 +620,11 @@ static int32_t generate_internal(
             }
 
             const char * piece = expanded_piece.empty() ? piece_buffer : expanded_piece.data();
+            if (std::memchr(piece, '\0', static_cast<size_t>(piece_length)) != nullptr) {
+                result = ORBISAI_ENGINE_DECODE_FAILED;
+                set_error(error_buffer, error_capacity, "The model generated text containing an embedded NUL character.");
+                break;
+            }
             if (static_cast<size_t>(piece_length) > output_capacity - 1 - *output_bytes) {
                 result = ORBISAI_ENGINE_OUTPUT_TOO_SMALL;
                 set_error(error_buffer, error_capacity, "Output buffer is too small for the generated response.");
