@@ -56,12 +56,23 @@ namespace OrbisAI.UI
 
         public bool Validate(out string error)
         {
+            bool validPathEncoding = false;
+            if (!string.IsNullOrWhiteSpace(ModelLibraryRoot) && ModelLibraryRoot.Length <= 512)
+            {
+                try
+                {
+                    new UTF8Encoding(false, true).GetByteCount(ModelLibraryRoot);
+                    validPathEncoding = true;
+                }
+                catch (EncoderFallbackException) { }
+            }
+
             if (string.IsNullOrWhiteSpace(ModelLibraryRoot) || ModelLibraryRoot.Length > 512 ||
-                !Path.IsPathRooted(ModelLibraryRoot) ||
+                !Path.IsPathRooted(ModelLibraryRoot) || !validPathEncoding ||
                 ModelLibraryRoot.IndexOf('\0') >= 0 ||
                 ModelLibraryRoot.IndexOf('\n') >= 0 || ModelLibraryRoot.IndexOf('\r') >= 0 ||
                 ModelLibraryRoot.IndexOf('\t') >= 0)
-                error = "Model library root must be an absolute path no longer than 512 characters.";
+                error = "Model library root must be an absolute path with valid Unicode and no control characters.";
             else if (ModelCatalog.Find(ModelId) == null)
                 error = "Selected model identifier is not in the model catalog.";
             else if (Threads < 1 || Threads > 16)
@@ -197,7 +208,7 @@ namespace OrbisAI.UI
                 "model_library_root=" + settings.ModelLibraryRoot
             }) + "\n";
 
-            byte[] bytes = new UTF8Encoding(false).GetBytes(content);
+            byte[] bytes = new UTF8Encoding(false, true).GetBytes(content);
             if (bytes.Length > MaximumFileBytes)
                 throw new InvalidDataException("Runtime settings exceed the maximum file size.");
 
