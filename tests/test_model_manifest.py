@@ -53,6 +53,16 @@ class ModelManifestTests(unittest.TestCase):
         data["storage_budget"]["estimated_model_weights_total_mb"] += 1
         self.assertTrue(any("does not match model sum" in e for e in VALIDATOR.validate_manifest(data)))
 
+
+    def test_accepts_a_pinned_revision_and_sha256(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["source_revision"] = "abcdef1234567"
+        data["models"][0]["sha256"] = "a" * 64
+        self.assertEqual([], VALIDATOR.validate_manifest(data))
+
+    def test_all_model_weights_are_external(self):
+        self.assertTrue(all(not item["included_in_repository"] for item in self.manifest["models"]))
+
     def test_rejects_unknown_default_model(self):
         data = copy.deepcopy(self.manifest)
         data["default_model"] = "missing-model"
