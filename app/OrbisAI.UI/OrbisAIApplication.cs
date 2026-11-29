@@ -2703,8 +2703,12 @@ namespace OrbisAI.UI
             if (_currentConversation != null && _currentConversation.Id == deletingId)
             {
                 // Do not let CreateNewConversation autosave text belonging to the
-                // conversation the user just deleted.
+                // conversation the user just deleted. Also discard pending edit
+                // context even when reserving the replacement chat later fails.
                 _promptBox.Text = string.Empty;
+                _lastSubmittedPrompt = null;
+                _editingLastPrompt = false;
+                _pendingEditHistory = null;
                 if (draftCleared)
                 {
                     _lastPersistedDraft = string.Empty;
