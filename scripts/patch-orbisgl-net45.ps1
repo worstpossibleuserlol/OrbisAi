@@ -1884,9 +1884,29 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/BasePlayer.cs" @'
                         
                         while (Driver.IsRunnning && (Driver.ToBeFlushed || Buffer.CantWrite(Readed)))
 '@ @'
-                        int Readed = Input.Read(DataBuffer, 0, DataBuffer.Length);
-                        if (Readed <= 0)
+                        long remainingBytes = EndPos - Input.Position;
+                        if (remainingBytes <= 0)
                             break;
+
+                        int requestedBytes = (int)Math.Min((long)DataBuffer.Length, remainingBytes);
+                        int Readed = 0;
+                        while (Readed < requestedBytes)
+                        {
+                            int justRead = Input.Read(DataBuffer, Readed, requestedBytes - Readed);
+                            if (justRead <= 0)
+                                break;
+                            Readed += justRead;
+                        }
+
+                        if (Readed != requestedBytes)
+                            throw new EndOfStreamException("WAV data ended before the declared data chunk size.");
+
+                        if (SamplesPerSec == 0 || BufferSize <= 0 || BufferSize % SamplesPerSec != 0)
+                            throw new InvalidDataException("Audio buffer dimensions do not describe whole sample frames.");
+
+                        int bytesPerFrame = (int)(BufferSize / SamplesPerSec);
+                        if (bytesPerFrame <= 0 || Readed % bytesPerFrame != 0)
+                            throw new InvalidDataException("Audio read ended in the middle of a PCM sample frame.");
 
                         while (Driver.IsRunnning && (Driver.ToBeFlushed || Buffer.CantWrite(Readed)))
 '@
