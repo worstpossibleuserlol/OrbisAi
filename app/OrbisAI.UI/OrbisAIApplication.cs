@@ -2236,9 +2236,34 @@ namespace OrbisAI.UI
             {
                 _conversationStore.Delete(deletingId);
                 if (_workspaceMetadataStore != null) _workspaceMetadataStore.Remove(deletingId);
+
+                bool draftCleared = false;
+                if (_draftStore != null)
+                {
+                    try
+                    {
+                        _draftStore.Clear(deletingId);
+                        draftCleared = true;
+                    }
+                    catch (Exception draftError)
+                    {
+                        RecordStorageWarning("A deleted conversation's draft could not be cleared: " + draftError.Message);
+                    }
+                }
+
                 _deleteOverlay.Visible = false;
                 if (_currentConversation != null && _currentConversation.Id == deletingId)
+                {
+                    // Do not let CreateNewConversation autosave text belonging to the
+                    // conversation the user just deleted.
+                    _promptBox.Text = string.Empty;
+                    if (draftCleared)
+                    {
+                        _lastPersistedDraft = string.Empty;
+                        _lastPersistedDraftConversationId = deletingId;
+                    }
                     CreateNewConversation();
+                }
                 RefreshHistory();
             }
             catch (Exception error)
