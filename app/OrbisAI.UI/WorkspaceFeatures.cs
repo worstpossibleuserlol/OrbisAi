@@ -87,9 +87,10 @@ namespace OrbisAI.UI
 
     internal static class ConversationContextBuilder
     {
-        // Three UTF-8 bytes is a more useful conservative estimate than three
-        // UTF-16 code units: CJK and supplementary characters are multi-byte.
-        private const int ApproximateUtf8BytesPerToken = 3;
+        // Byte-level tokenizer fallback pieces can consume one token per byte.
+        // One byte per token is deliberately conservative so ASCII-heavy prompts
+        // cannot exceed context merely because they compress poorly.
+        private const int MinimumUtf8BytesPerToken = 1;
         private const int NativeMaximumMessages = 128;
         private const int ChatTemplateOverheadBytesPerMessage = 48;
         private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
@@ -104,7 +105,7 @@ namespace OrbisAI.UI
                 : systemPrompt.Trim();
 
             int budget;
-            try { budget = checked((int)contextTokens * ApproximateUtf8BytesPerToken); }
+            try { budget = checked((int)contextTokens * MinimumUtf8BytesPerToken); }
             catch (OverflowException) { error = "The configured context is outside the supported range."; return null; }
 
             int used;
