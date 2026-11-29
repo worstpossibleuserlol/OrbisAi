@@ -873,7 +873,16 @@ namespace OrbisAI.UI
             lock (_sync)
             {
                 List<BenchmarkRunRecord> previous = new List<BenchmarkRunRecord>(_records);
-                _records.Add(value);
+                // Do not retain the caller-owned mutable record. The persisted
+                // snapshot and the in-memory history must not diverge later.
+                _records.Add(new BenchmarkRunRecord
+                {
+                    ModelId = value.ModelId,
+                    ElapsedMilliseconds = value.ElapsedMilliseconds,
+                    GeneratedTokens = value.GeneratedTokens,
+                    ResponseCharacters = value.ResponseCharacters,
+                    ResponseText = value.ResponseText ?? string.Empty
+                });
                 while (_records.Count > MaximumRecords) _records.RemoveAt(0);
                 try
                 {
