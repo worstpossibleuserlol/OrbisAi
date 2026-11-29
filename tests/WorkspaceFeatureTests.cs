@@ -387,6 +387,17 @@ namespace OrbisAI.Storage.Tests
             store.Save(77, string.Empty);
             Assert(store.Load(77) == null && store.Load(88) != null,
                 "clearing one conversation draft preserves another conversation draft");
+
+            store.Save(100, "sent prompt draft");
+            string interruptedClearPath = Path.Combine(directory, "composer-draft-100.dat");
+            File.Copy(interruptedClearPath, interruptedClearPath + ".bak", true);
+            File.WriteAllText(interruptedClearPath + ".clear", "1", new UTF8Encoding(false));
+            DraftSnapshot afterInterruptedClear = new DraftStore(directory).Load(100);
+            Assert(afterInterruptedClear == null && !File.Exists(interruptedClearPath) &&
+                !File.Exists(interruptedClearPath + ".bak") &&
+                !File.Exists(interruptedClearPath + ".clear"),
+                "recovery finishes an interrupted draft clear instead of resurrecting sent text");
+
             bool rejected = false;
             try { store.Save(77, new string('x', 17000)); }
             catch (InvalidDataException) { rejected = true; }
