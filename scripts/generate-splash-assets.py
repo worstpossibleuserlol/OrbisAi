@@ -166,17 +166,9 @@ def generate_pic1(logo: Image.Image) -> Image.Image:
 
 
 def generate_pic0(logo: Image.Image) -> Image.Image:
-    width, height = 310, 176
-    canvas = gradient(width, height)
-    draw = ImageDraw.Draw(canvas, "RGBA")
-    draw.ellipse((215, -70, 365, 90), fill=(23, 86, 160, 38))
-    draw.rectangle((0, height - 3, width, height), fill=(*CYAN, 210))
-    add_logo(canvas, logo, (12, 18, 125, 155))
-    draw.rounded_rectangle((139, 28, 141, 145), radius=1, fill=(*CYAN, 220))
-    draw.text((153, 56), "ORBISAI", font=load_font(22, True), fill=WHITE)
-    draw.text((154, 90), "OFFLINE AI", font=load_font(14, True), fill=CYAN)
-    draw.text((154, 113), "PS4 WORKSPACE", font=load_font(11, False), fill=MUTED)
-    return canvas
+    # PS4 PIC0 and PIC1 are both full-HD application artwork. Keep the
+    # selected-title background visually consistent with the startup image.
+    return generate_pic1(logo)
 
 
 def verify_image(path: Path, expected_size: tuple[int, int]) -> None:
@@ -204,12 +196,12 @@ def main() -> int:
             logo = read_logo(LOGO_SOURCE)
             save_image(generate_pic0(logo), PIC0)
             save_image(generate_pic1(logo), PIC1)
-        verify_image(PIC0, (310, 176))
+        verify_image(PIC0, (1920, 1080))
         verify_image(PIC1, (1920, 1080))
     except (OSError, ValueError) as exc:
         print("OrbisAI launch artwork generation failed: {}".format(exc), file=sys.stderr)
         return 1
-    print("OrbisAI launch artwork verified: sce_sys/pic0.png (310x176), pic1.png (1920x1080).")
+    print("OrbisAI launch artwork verified: sce_sys/pic0.png and pic1.png (both 1920x1080).")
     return 0
 
 
