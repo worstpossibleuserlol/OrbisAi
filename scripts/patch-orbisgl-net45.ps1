@@ -773,6 +773,66 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
+        ~OSKTypewriter()
+        {
+            Dispose();
+        }
+'@ @'
+        ~OSKTypewriter()
+        {
+            // Finalizers must never allow a native dialog failure to terminate
+            // the managed process.
+            try { Dispose(); }
+            catch { }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
+            IntPtr pStructBuff = Marshal.AllocHGlobal(96);
+            Marshal.StructureToPtr(DiagParam, pStructBuff, false);
+
+            OrbisImeDialogParam* pParam = (OrbisImeDialogParam*)pStructBuff.ToPointer();
+
+            sceImeDialogGetPanelSizeExtended(pParam, null, out int Width, out int Height);
+
+            DiagParam.posx = TextArea.X + (TextArea.Width / 2) - (Width / 2);
+
+            DiagParam.posx = Math.Max(Math.Min(DiagParam.posx, Coordinates2D.Width - Width), 0);
+            DiagParam.posy = Math.Max(Math.Min(TextArea.Bottom, Coordinates2D.Height - Height), 0);
+
+            Marshal.StructureToPtr(DiagParam, pStructBuff, false);
+
+            int rst = sceImeDialogInit(pParam, null);
+
+            Marshal.FreeHGlobal(pStructBuff);
+
+            if (rst == Constants.ORBIS_OK)
+                IMEOpen = true;
+'@ @'
+            IntPtr pStructBuff = Marshal.AllocHGlobal(96);
+            try
+            {
+                Marshal.StructureToPtr(DiagParam, pStructBuff, false);
+                OrbisImeDialogParam* pParam = (OrbisImeDialogParam*)pStructBuff.ToPointer();
+
+                sceImeDialogGetPanelSizeExtended(pParam, null, out int Width, out int Height);
+
+                DiagParam.posx = TextArea.X + (TextArea.Width / 2) - (Width / 2);
+                DiagParam.posx = Math.Max(Math.Min(DiagParam.posx, Coordinates2D.Width - Width), 0);
+                DiagParam.posy = Math.Max(Math.Min(TextArea.Bottom, Coordinates2D.Height - Height), 0);
+
+                Marshal.StructureToPtr(DiagParam, pStructBuff, false);
+                int rst = sceImeDialogInit(pParam, null);
+                if (rst == Constants.ORBIS_OK)
+                    IMEOpen = true;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(pStructBuff);
+            }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
         public void Dispose()
         {
             if (IMEOpen)
@@ -795,11 +855,10 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
                 if (IMEOpen)
                 {
                     try { sceImeDialogAbort(); }
-                    finally
-                    {
-                        IMEOpen = false;
-                        sceImeDialogTerm();
-                    }
+                    catch { }
+                    IMEOpen = false;
+                    try { sceImeDialogTerm(); }
+                    catch { }
                 }
             }
             finally
@@ -827,59 +886,15 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
             if (!IMEOpen)
                 return;
 
-            sceImeDialogAbort();
-            sceImeDialogTerm();
+            try { sceImeDialogAbort(); }
+            catch { }
             IMEOpen = false;
+            try { sceImeDialogTerm(); }
+            catch { }
         }
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
-        private unsafe void UpdateText()
-        {
-            var pResultBuff = Marshal.AllocHGlobal(16);
-            Marshal.Copy(new byte[16], 0, pResultBuff, 16);
-            
-            var pResult = (OrbisImeDialogResult*)pResultBuff.ToPointer();
-
-            if (sceImeDialogGetResult(pResult) != Constants.ORBIS_OK)
-                return;
-
-            sceImeDialogTerm();
-
-            switch (pResult->endstatus)
-            {
-                case OrbisImeDialogEndStatus.ORBIS_IME_DIALOG_END_STATUS_USER_CANCELED:
-                case OrbisImeDialogEndStatus.ORBIS_IME_DIALOG_END_STATUS_ABORTED:
-                    Marshal.FreeHGlobal(pResultBuff);
-                    return;
-            }
-            
-            Marshal.FreeHGlobal(pResultBuff);
-            
-
-            List<byte> Buffer = new List<byte>();
-
-            ushort* pBuffer = (ushort*)this.Buffer.ToPointer();
-            while (*pBuffer != 0)
-            {
-                ushort Char = *pBuffer++;
-
-                Buffer.Add((byte)(Char & 0xFF));
-                Buffer.Add((byte)((Char >> 8) & 0xFF));
-            }
-
-            string Text = Encoding.Unicode.GetString(Buffer.ToArray(), 0, Buffer.Count);
-
-            CurrentText = Text;
-            CurrentAccumulator = string.Empty;
-            CaretPosition = CurrentText.Length;
-            SelectionLength = 0;
-
-            OnCaretMove?.Invoke(this, EventArgs.Empty);
-            OnTextChanged?.Invoke(this, EventArgs.Empty);
-            OnComplete?.Invoke(this, EventArgs.Empty);
-        }
-'@ @'
         private unsafe void UpdateText()
         {
             IntPtr resultBuffer = Marshal.AllocHGlobal(16);
@@ -917,6 +932,54 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
                 try { sceImeDialogTerm(); }
                 finally { Marshal.FreeHGlobal(resultBuffer); }
             }
+        }
+'@ @'
+        private unsafe void UpdateText()
+        {
+            IntPtr resultBuffer = Marshal.AllocHGlobal(16);
+            string text = null;
+            bool completed = false;
+            try
+            {
+                Marshal.Copy(new byte[16], 0, resultBuffer, 16);
+                var result = (OrbisImeDialogResult*)resultBuffer.ToPointer();
+                if (sceImeDialogGetResult(result) != Constants.ORBIS_OK)
+                    return;
+
+                if (result->endstatus != OrbisImeDialogEndStatus.ORBIS_IME_DIALOG_END_STATUS_OK)
+                    return;
+
+                List<byte> bytes = new List<byte>();
+                ushort* buffer = (ushort*)this.Buffer.ToPointer();
+                while (*buffer != 0)
+                {
+                    ushort current = *buffer++;
+                    bytes.Add((byte)(current & 0xFF));
+                    bytes.Add((byte)((current >> 8) & 0xFF));
+                }
+
+                text = Encoding.Unicode.GetString(bytes.ToArray(), 0, bytes.Count);
+                completed = true;
+            }
+            finally
+            {
+                // Finish the native dialog before invoking managed change handlers.
+                // This permits a handler to safely open another OSK immediately.
+                try { sceImeDialogTerm(); }
+                finally { Marshal.FreeHGlobal(resultBuffer); }
+            }
+
+            if (!completed)
+                return;
+
+            CurrentText = text;
+            CurrentAccumulator = string.Empty;
+            CaretPosition = CurrentText.Length;
+            SelectionLength = 0;
+
+            OnCaretMove?.Invoke(this, EventArgs.Empty);
+            OnTextChanged?.Invoke(this, EventArgs.Empty);
+            OnComplete?.Invoke(this, EventArgs.Empty);
         }
 '@
 
