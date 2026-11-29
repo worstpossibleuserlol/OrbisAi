@@ -2193,14 +2193,13 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
+            }
             finally {
                 Buffer?.Dispose();
             }
 
             LoadSprite(Document, SpriteTex);
 '@ @'
-            try
-            {
                 LoadSprite(Document, SpriteTex);
                 TextureTransferred = true;
             }
@@ -2209,11 +2208,16 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
                 try { Buffer?.Dispose(); }
                 finally
                 {
-                    if (!ReferenceEquals(Buffer, Stream))
-                        Stream.Dispose();
-
-                    if (!TextureTransferred)
-                        SpriteTex.Dispose();
+                    try
+                    {
+                        if (!ReferenceEquals(Buffer, Stream))
+                            Stream.Dispose();
+                    }
+                    finally
+                    {
+                        if (!TextureTransferred)
+                            SpriteTex.Dispose();
+                    }
                 }
             }
 '@
