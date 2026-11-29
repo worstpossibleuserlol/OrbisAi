@@ -147,7 +147,7 @@ def main() -> int:
         return 1
 
     count = len(data["models"])
-    print(f"validated {count} OrbisAI 2.0.0 model entries; estimated weights: "
+    print(f"validated {count} OrbisAI model entries; estimated weights: "
           f"{data['storage_budget']['estimated_model_weights_total_mb']} MB")
     return 0
 
