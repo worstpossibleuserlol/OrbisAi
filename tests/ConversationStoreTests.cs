@@ -278,6 +278,17 @@ namespace OrbisAI.Storage.Tests
                 catch (InvalidDataException) { rejected = true; }
                 Assert(rejected, "message larger than 256 KiB should be rejected");
 
+                StoredConversation nulMessage = store.Create("NUL input");
+                nulMessage.Messages.Add(new StoredMessage
+                {
+                    Role = StoredMessageRole.User,
+                    Text = "before" + '\0' + "after"
+                });
+                rejected = false;
+                try { store.Save(nulMessage); }
+                catch (InvalidDataException) { rejected = true; }
+                Assert(rejected, "conversation archives reject embedded NUL in message text");
+
                 string corrupt = Path.Combine(root, "corrupt.orba");
                 File.WriteAllBytes(corrupt, new byte[] { 0, 1, 2, 3 });
                 listed = store.List(out warnings);
