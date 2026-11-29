@@ -45,8 +45,10 @@ def validate_model_entry(model: dict) -> None:
         raise ValueError("Model filename must be a plain .gguf filename without path separators.")
 
     repository = model.get("gguf_repository")
-    if not isinstance(repository, str) or not REPOSITORY_PATTERN.fullmatch(repository):
-        raise ValueError("Model repository must use the owner/repository format.")
+    repository_parts = repository.split("/") if isinstance(repository, str) else []
+    if (not isinstance(repository, str) or not REPOSITORY_PATTERN.fullmatch(repository) or
+            any(part in (".", "..") for part in repository_parts)):
+        raise ValueError("Model repository must use safe owner/repository segments.")
 
     revision = model.get("source_revision")
     if not isinstance(revision, str) or not REVISION_PATTERN.fullmatch(revision):
