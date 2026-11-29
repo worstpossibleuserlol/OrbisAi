@@ -450,13 +450,25 @@ namespace OrbisAI.UI
 
         private static void SkipGgufArray(BinaryReader reader, uint elementType, ulong count)
         {
+            SkipGgufArray(reader, elementType, count, 0);
+        }
+
+        private static void SkipGgufArray(BinaryReader reader, uint elementType, ulong count, int depth)
+        {
+            if (depth > 16)
+                throw new InvalidDataException("GGUF metadata arrays exceed the maximum nesting depth.");
             if (count > 1000000)
                 throw new InvalidDataException("A GGUF metadata array exceeds the supported element limit.");
             for (ulong index = 0; index < count; index++)
-                SkipGgufValue(reader, elementType);
+                SkipGgufValue(reader, elementType, depth);
         }
 
         private static void SkipGgufValue(BinaryReader reader, uint valueType)
+        {
+            SkipGgufValue(reader, valueType, 0);
+        }
+
+        private static void SkipGgufValue(BinaryReader reader, uint valueType, int depth)
         {
             switch (valueType)
             {
@@ -480,7 +492,7 @@ namespace OrbisAI.UI
                 case 9:
                     uint elementType = reader.ReadUInt32();
                     ulong count = reader.ReadUInt64();
-                    SkipGgufArray(reader, elementType, count);
+                    SkipGgufArray(reader, elementType, count, depth + 1);
                     return;
                 case 10:
                 case 11:
