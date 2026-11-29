@@ -71,12 +71,70 @@ bool validRole(MessageRole role) {
     return value <= static_cast<std::uint8_t>(MessageRole::Assistant);
 }
 
+// The ORBA format stores UTF-8. Validate strictly instead of allowing malformed
+// byte sequences to enter portable storage and fail only in the managed reader.
+bool validUtf8(const std::string& value) noexcept {
+    const auto* bytes = reinterpret_cast<const unsigned char*>(value.data());
+    std::size_t index = 0;
+    while (index < value.size()) {
+        const unsigned char first = bytes[index];
+        if (first <= 0x7fU) {
+            ++index;
+            continue;
+        }
+
+        std::size_t length = 0;
+        std::uint32_t codePoint = 0;
+        if (first >= 0xc2U && first <= 0xdfU) {
+            length = 2;
+            codePoint = first & 0x1fU;
+        } else if (first >= 0xe0U && first <= 0xefU) {
+            length = 3;
+            codePoint = first & 0x0fU;
+        } else if (first >= 0xf0U && first <= 0xf4U) {
+            length = 4;
+            codePoint = first & 0x07U;
+        } else {
+            return false;
+        }
+
+        if (length > value.size() - index) {
+            return false;
+        }
+        for (std::size_t offset = 1; offset < length; ++offset) {
+            const unsigned char continuation = bytes[index + offset];
+            if ((continuation & 0xc0U) != 0x80U) {
+                return false;
+            }
+            codePoint = (codePoint << 6U) | (continuation & 0x3fU);
+        }
+
+        if ((length == 2 && codePoint < 0x80U) ||
+            (length == 3 && codePoint < 0x800U) ||
+            (length == 4 && codePoint < 0x10000U) ||
+            (codePoint >= 0xd800U && codePoint <= 0xdfffU) ||
+            codePoint > 0x10ffffU) {
+            return false;
+        }
+        index += length;
+    }
+    return true;
+}
+
 } // namespace
 
 bool ConversationCodec::write(std::ostream& output, const Conversation& conversation,
                               std::string* error) {
+    if (conversation.id == 0) {
+        setError(error, "conversation ID must be non-zero");
+        return false;
+    }
     if (conversation.title.size() > kMaxTitleBytes) {
         setError(error, "conversation title exceeds 120 bytes");
+        return false;
+    }
+    if (!validUtf8(conversation.title)) {
+        setError(error, "conversation title is not valid UTF-8");
         return false;
     }
     if (conversation.messages.size() > kMaxMessages) {
@@ -88,6 +146,10 @@ bool ConversationCodec::write(std::ostream& output, const Conversation& conversa
     for (const auto& message : conversation.messages) {
         if (!validRole(message.role)) {
             setError(error, "conversation contains an invalid message role");
+            return false;
+        }
+        if (!validUtf8(message.text)) {
+            setError(error, "conversation message is not valid UTF-8");
             return false;
         }
         if (message.text.size() > kMaxMessageBytes ||
@@ -147,6 +209,10 @@ bool ConversationCodec::read(std::istream& input, Conversation& conversation,
         setError(error, "unsupported version or truncated conversation header");
         return false;
     }
+    if (candidate.id == 0) {
+        setError(error, "conversation ID must be non-zero");
+        return false;
+    }
     if (titleLength > kMaxTitleBytes || messageCount > kMaxMessages) {
         setError(error, "conversation header exceeds storage limits");
         return false;
@@ -155,6 +221,10 @@ bool ConversationCodec::read(std::istream& input, Conversation& conversation,
     candidate.title.resize(titleLength);
     if (!readBytes(input, candidate.title.data(), candidate.title.size())) {
         setError(error, "truncated conversation title");
+        return false;
+    }
+    if (!validUtf8(candidate.title)) {
+        setError(error, "conversation title is not valid UTF-8");
         return false;
     }
 
@@ -180,6 +250,10 @@ bool ConversationCodec::read(std::istream& input, Conversation& conversation,
         message.text.resize(messageLength);
         if (!readBytes(input, message.text.data(), message.text.size())) {
             setError(error, "truncated conversation message body");
+            return false;
+        }
+        if (!validUtf8(message.text)) {
+            setError(error, "conversation message is not valid UTF-8");
             return false;
         }
         totalTextBytes += message.text.size();
