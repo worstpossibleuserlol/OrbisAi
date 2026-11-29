@@ -1866,7 +1866,7 @@ namespace OrbisAI.UI
                 bool previousUnloaded = false;
                 try
                 {
-                    if (!ModelImportService.VerifyBundledModel(applicationRoot, selectedModel,
+                    if (!BundledModelVerifier.Verify(applicationRoot, selectedModel,
                         out modelPath, out error))
                         throw new InvalidDataException(error ?? "Bundled model verification failed.");
 
