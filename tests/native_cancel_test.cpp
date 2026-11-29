@@ -60,8 +60,17 @@ int main() {
         return 1;
     }
 
-    // A pending cancellation must not be cleared when the next call enters.
+    // Unloading an existing/empty model must not erase a pending stop request.
     orbisai_engine_cancel(engine);
+    int32_t unload_result = orbisai_engine_unload_model(engine);
+    if (unload_result != ORBISAI_ENGINE_OK) {
+        std::cerr << "unload failed while cancellation was pending; result="
+                  << unload_result << "\\n";
+        orbisai_engine_destroy(engine);
+        return 1;
+    }
+
+    // A pending cancellation must not be cleared when the next call enters.
     int32_t result = orbisai_engine_load_model(
         engine, "/tmp/orbisai-cancel-test-missing.gguf",
         &options, error, sizeof(error));
