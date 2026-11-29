@@ -45,6 +45,9 @@ fail() {
 [[ "${TITLE_ID}" =~ ^[A-Z]{4}[0-9]{5}$ ]] || fail "TITLE_ID must be four uppercase letters followed by five digits"
 [[ "${CONTENT_ID}" =~ ^[A-Z0-9]{6}-${TITLE_ID}_00-[A-Z0-9]{16}$ ]] || fail "CONTENT_ID has an invalid PS4 content-ID shape or mismatched title ID"
 
+# Validate all manifest fields before touching the staging tree.
+python3 "${ROOT}/tools/validate-model-manifest.py"
+
 rm -rf "${STAGE}"
 mkdir -p "${STAGE}" "${OUTPUT}"
 
@@ -79,7 +82,8 @@ python3 "${ROOT}/scripts/generate-splash-assets.py" --check
 python3 - "${ROOT}/models/manifest.json" "${MODEL_SOURCE_DIR}" "${STAGE}" <<'PY'
 import hashlib
 import json
-from pathlib import Path
+import os
+from pathlib import Path, PurePosixPath
 import shutil
 import sys
 
@@ -92,10 +96,40 @@ if len(models) != 3 or {m.get("id") for m in models} != required:
     raise SystemExit("Expected exactly Orbis Nano, Lite and Plus in the model manifest.")
 
 total = 0
+stage_root = stage_root.resolve()
+
 for model in models:
     model_id = model["id"]
-    source = source_root / model_id / model["filename"]
-    destination = stage_root / model["install_path"]
+    filename = model.get("filename")
+    install_path = model.get("install_path")
+    if not isinstance(filename, str) or not filename.endswith(".gguf") or (
+        filename in (".gguf", ".", "..") or "/" in filename or "\\" in filename or
+        ":" in filename or any(ord(character) < 32 for character in filename)
+    ):
+        raise SystemExit(f"{model_id}: unsafe model filename.")
+
+    if not isinstance(install_path, str) or not install_path:
+        raise SystemExit(f"{model_id}: install_path is missing.")
+    relative = PurePosixPath(install_path)
+    if (
+        relative.is_absolute() or not relative.parts or
+        any(part in ("", ".", "..") for part in relative.parts) or
+        "\\" in install_path or ":" in install_path or
+        any(ord(character) < 32 for character in install_path) or
+        relative.parts[0] != "models" or relative.name != filename
+    ):
+        raise SystemExit(f"{model_id}: install_path must be a safe models/ relative path matching the filename.")
+
+    destination = stage_root.joinpath(*relative.parts)
+    resolved_destination = destination.resolve()
+    try:
+        contained = os.path.commonpath((str(stage_root), str(resolved_destination))) == str(stage_root)
+    except ValueError:
+        contained = False
+    if not contained:
+        raise SystemExit(f"{model_id}: install_path escapes the package staging directory.")
+
+    source = source_root / model_id / filename
     expected_size = int(model["size_bytes"])
     expected_hash = model["sha256"].lower()
 
