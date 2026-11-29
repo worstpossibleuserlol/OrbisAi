@@ -15,7 +15,7 @@ constexpr std::array<char, 4> kMagic{{'O', 'R', 'B', 'A'}};
 constexpr std::uint16_t kVersion = 1;
 constexpr std::size_t kMaxTitleBytes = 120;
 constexpr std::size_t kMaxMessages = 512;
-constexpr std::size_t kMaxMessageBytes = 16 * 1024;
+constexpr std::size_t kMaxMessageBytes = 256 * 1024;
 constexpr std::size_t kMaxTotalTextBytes = 2 * 1024 * 1024;
 
 void setError(std::string* error, const char* message) {
