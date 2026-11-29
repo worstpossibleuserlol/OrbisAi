@@ -129,6 +129,26 @@ namespace OrbisAI.Storage.Tests
             Assert(!ModelImportService.IsInstalledForTest("orbis-lite", dataRoot, out verifiedPath),
                 "removed model is no longer reported as installed");
 
+            // If archiving the old sidecar fails after the old model was moved
+            // to backup, rollback must preserve that original sidecar unchanged.
+            string rollbackRoot = Path.Combine(root, "sidecar-backup-failure");
+            string rollbackPath = Path.Combine(rollbackRoot, ModelCatalog.Find("orbis-lite").RelativeInstallPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(rollbackPath));
+            byte[] previousModel = new byte[] { 1, 2, 3, 4 };
+            File.WriteAllBytes(rollbackPath, previousModel);
+            string rollbackMetadata = rollbackPath + ".orbisai";
+            const string previousMetadata = "previous-sidecar-must-survive";
+            File.WriteAllText(rollbackMetadata, previousMetadata, new UTF8Encoding(false));
+            Directory.CreateDirectory(rollbackMetadata + ".bak");
+            rejected = false;
+            try { importer.ImportForTest("orbis-lite", source, rollbackRoot, null); }
+            catch (IOException) { rejected = true; }
+            Assert(rejected, "model import reports a failed sidecar backup operation");
+            Assert(ByteArraysEqual(previousModel, File.ReadAllBytes(rollbackPath)),
+                "failed sidecar backup preserves the previous model file");
+            Assert(File.ReadAllText(rollbackMetadata) == previousMetadata,
+                "failed sidecar backup preserves the original sidecar rather than deleting it");
+
             string bad = Path.Combine(root, "bad.gguf");
             File.WriteAllBytes(bad, new byte[64]);
             rejected = false;
