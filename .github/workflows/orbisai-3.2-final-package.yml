@@ -213,7 +213,7 @@ jobs:
       - name: Set up modern Python for package tooling
         uses: actions/setup-python@v5
         with:
-          python-version: "3.22"
+          python-version: "3.12"
 
       - name: Install Pillow
         run: python -m pip install --disable-pip-version-check Pillow
