@@ -72,6 +72,11 @@ int main() {
     std::stringstream zeroIdOutput(std::ios::in | std::ios::out | std::ios::binary);
     assert(!ConversationCodec::write(zeroIdOutput, zeroId, &error));
 
+    std::string staleWriteError = "previous write error";
+    std::stringstream freshOutput(std::ios::in | std::ios::out | std::ios::binary);
+    assert(ConversationCodec::write(freshOutput, original, &staleWriteError));
+    assert(staleWriteError.empty());
+
     Conversation invalidUtf8 = original;
     invalidUtf8.title = std::string("bad ") + static_cast<char>(0xff);
     std::stringstream invalidTitleOutput(std::ios::in | std::ios::out | std::ios::binary);
