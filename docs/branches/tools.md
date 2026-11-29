@@ -2,40 +2,37 @@
 
 ## Ownership
 
-This branch owns small local assistant utilities and the tool orchestration contract. It does not own model inference internals, model downloads, PS4 system integrations or external service connectors.
+This branch owns local assistant utilities and the tool orchestration contract. It does not own inference internals, model downloads, PS4 system integrations or external service connectors.
 
-## Planned tools
+## Integrated tools
 
-- Calculator: deterministic arithmetic with strict input parsing and clear division/overflow errors.
-- Summarizer: model-assisted summary of selected local text or a conversation.
-- Translator: model-assisted translation with source/target language selection.
-- Writing assistant: rewrite, outline, proofread and draft text locally.
-- Code explanation: explain supplied code and identify likely issues without executing unknown programs.
-- Custom instructions: user-saved local prompt presets.
+| Tool | Execution path | Runtime requirement |
+|---|---|---|
+| Calculator | Deterministic local arithmetic with input and error validation | No model required |
+| Summarizer | Builds a bounded summarization prompt from supplied local text/conversation | Active local model |
+| Translator | Builds a translation prompt with the requested language direction | Active local model |
+| Writing assistant | Builds bounded local drafting/rewrite prompts | Active local model |
+| Code explanation | Explains supplied code and identifies likely issues; does not execute supplied code | Active local model |
 
-## Architecture
-
-Tools are explicit app actions exposed through the assistant coordinator. Each tool declares its input schema, output type, cancellation behavior and whether it requires the active local model.
-
-Calculator is deterministic and must not invoke an LLM. The other language tools use the already loaded local model and clearly report when no model is available. Tool requests must not send user data over a network.
+Model-assisted tools use the already loaded local model through the runtime coordinator. They do not call cloud APIs, use provider API keys, or silently upload user content. When a model is unavailable, the app must report that requirement instead of fabricating a result.
 
 ## Safety and privacy
 
-- No cloud APIs, API keys, account logins or telemetry.
-- No third-party in-app plugin marketplace.
-- No arbitrary shell, executable or native library launch from a prompt.
-- No hidden file access; selected text/files must be explicitly supplied by the user through supported app storage.
-- Limit input and output sizes and make cancellation available.
-- Treat generated answers as suggestions; the tool does not guarantee factual correctness.
+- No cloud APIs, API keys, mandatory account login, telemetry or external plugin marketplace.
+- No arbitrary shell, executable or native-library launch from a prompt.
+- No hidden file access; the user must supply the selected text or conversation through supported app flows.
+- Bound input/output sizes and keep cancellation available for model-assisted requests.
+- Treat generated text as a suggestion, not a guarantee of factual correctness.
+- The code-explanation tool describes code; it does not execute unknown programs.
 
-## Delivery order
+## CI evidence
 
-1. Implement deterministic calculator and unit tests.
-2. Implement bounded prompt-based writing and summarization actions.
-3. Add translation and code explanation using model capabilities.
-4. Add local custom prompt presets and controller-first tool history.
-5. Test tool routing, model-unavailable errors, cancellation and no-network behavior.
+The managed built-in-tool regression suite passed in release CI (14 assertions). The managed application also compiled successfully as part of the final PS4 package workflow.
 
-## Acceptance criteria
+## Remaining target-console checks
 
-Every tool has host tests for input validation and failure handling. Model-assisted tools operate through the runtime coordinator, remain responsive/cancellable and function with networking disabled.
+- Exercise each model-assisted tool using a real local model on a physical PS4.
+- Verify cancellation, empty/malformed input and model-unavailable behavior on the target runtime.
+- Check output readability and controller navigation across long responses.
+
+This branch's managed logic is CI-validated; end-to-end tool behavior on a physical PS4 is not yet verified.
