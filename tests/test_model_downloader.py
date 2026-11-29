@@ -23,6 +23,7 @@ class ModelDownloaderTests(unittest.TestCase):
             "gguf_repository": "example/model-GGUF",
             "source_revision": "0123456789abcdef0123456789abcdef01234567",
             "filename": "test-model-Q4_K_M.gguf",
+            "install_path": "models/test/test-model-Q4_K_M.gguf",
             "size_bytes": len(self.payload),
             "sha256": hashlib.sha256(self.payload).hexdigest(),
         }
@@ -42,6 +43,21 @@ class ModelDownloaderTests(unittest.TestCase):
             manifest.write_text(json.dumps({"models": [invalid_model]}), encoding="utf-8")
             with self.assertRaises(ValueError):
                 DOWNLOADER.load_models(manifest)
+
+    def test_rejects_unsafe_install_path_before_any_download(self):
+        invalid_paths = (
+            "../outside/test-model.gguf",
+            "models/../../outside/test-model.gguf",
+            r"models\\test\\test-model-Q4_K_M.gguf",
+            "/tmp/test-model.gguf",
+            "models/test/../test-model-Q4_K_M.gguf",
+        )
+        for install_path in invalid_paths:
+            model = dict(self.model)
+            model["install_path"] = install_path
+            with self.subTest(install_path=install_path):
+                with self.assertRaises(ValueError):
+                    DOWNLOADER.build_download_url(model)
 
     def test_builds_revision_pinned_download_url(self):
         url = DOWNLOADER.build_download_url(self.model)
