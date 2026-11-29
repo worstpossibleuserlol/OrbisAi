@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 using OrbisAI.UI;
 
 namespace OrbisAI.Storage.Tests
@@ -376,6 +377,36 @@ namespace OrbisAI.Storage.Tests
             BenchmarkHistoryStore reopenedSizeStore = new BenchmarkHistoryStore(sizeDirectory);
             Assert(reopenedSizeStore.List().Count == savedRecords,
                 "benchmark history stays readable after rejecting an oversized addition");
+
+            Exception concurrentReadError = null;
+            Thread reader = new Thread(delegate()
+            {
+                try
+                {
+                    for (int i = 0; i < 200; i++)
+                    {
+                        IList<BenchmarkRunRecord> snapshot = store.List();
+                        Assert(snapshot.Count <= 60, "concurrent benchmark snapshots stay within the record limit");
+                    }
+                }
+                catch (Exception error) { concurrentReadError = error; }
+            });
+            reader.IsBackground = true;
+            reader.Start();
+            for (int i = 0; i < 30; i++)
+            {
+                store.Add(new BenchmarkRunRecord
+                {
+                    ModelId = i % 2 == 0 ? "orbis-nano" : "orbis-lite",
+                    ElapsedMilliseconds = 1000 + i,
+                    GeneratedTokens = 10 + i,
+                    ResponseCharacters = 16,
+                    ResponseText = "concurrent benchmark sample " + i
+                });
+            }
+            reader.Join();
+            Assert(concurrentReadError == null,
+                "benchmark history allows UI snapshots while the worker appends results");
 
             string legacyDirectory = Path.Combine(directory, "legacy-v1");
             Directory.CreateDirectory(legacyDirectory);
