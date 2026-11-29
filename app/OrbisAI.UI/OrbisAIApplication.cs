@@ -534,7 +534,9 @@ namespace OrbisAI.UI
             Panel runtime = AddPanel(_modelsPage, 28, 560, 1436, 160, Canvas, 1.5f);
             AddText(runtime, "RUNTIME STATUS", 26, 18, 16, Accent);
             _modelRuntimeStatus = AddText(runtime, _inferenceInitializationError ??
-                (_inference != null && _inference.IsReady ? "MODEL READY" : "NATIVE ENGINE READY  •  NO MODEL LOADED"),
+                (_inference != null && _inference.IsReady
+                    ? "MODEL READY  •  llama.cpp " + _inference.RuntimeVersion
+                    : "NATIVE ENGINE READY  •  llama.cpp " + (_inference == null ? "unavailable" : _inference.RuntimeVersion) + "  •  NO MODEL LOADED"),
                 26, 58, 22, TextPrimary);
             AddText(runtime, "Loading and generation run off the render thread. No model download or network fallback exists.",
                 26, 104, 17, TextMuted);
@@ -1453,7 +1455,7 @@ namespace OrbisAI.UI
                     }
 
                     _modelRuntimeStatus.Text = loaded
-                        ? "MODEL READY  •  CPU INFERENCE"
+                        ? "MODEL READY  •  CPU INFERENCE  •  llama.cpp " + _inference.RuntimeVersion
                         : "MODEL LOAD FAILED  •  " + (error ?? "Unknown error");
                     _runtimeStatus.Text = loaded ? "Ready" : "Model couldn't be loaded";
                     _sendButton.Text = "Send";
@@ -1484,7 +1486,7 @@ namespace OrbisAI.UI
 
             if (_inference != null && _inference.IsReady)
             {
-                _modelRuntimeStatus.Text = "MODEL READY  •  CPU INFERENCE";
+                _modelRuntimeStatus.Text = "MODEL READY  •  CPU INFERENCE  •  llama.cpp " + _inference.RuntimeVersion;
             }
             else if (!string.IsNullOrEmpty(_inferenceInitializationError))
             {
@@ -1492,7 +1494,7 @@ namespace OrbisAI.UI
             }
             else
             {
-                _modelRuntimeStatus.Text = "NATIVE ENGINE READY  •  NO MODEL LOADED";
+                _modelRuntimeStatus.Text = "NATIVE ENGINE READY  •  llama.cpp " + _inference.RuntimeVersion + "  •  NO MODEL LOADED";
             }
         }
 
