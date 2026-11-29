@@ -2644,6 +2644,19 @@ namespace OrbisAI.UI
                 return;
             }
 
+            // A user turn needs room for both the user message and its assistant
+            // response. Do not accept another prompt when autosave can no longer
+            // persist it; otherwise it would appear successful and vanish on restart.
+            if (_currentConversation != null &&
+                _currentConversation.Messages.Count > ConversationStore.MaxMessages - 2)
+            {
+                const string historyLimitMessage =
+                    "This conversation reached its saved-history limit. Start a new conversation to keep future messages saved.";
+                RenderMessageBubble(MessageKind.System, historyLimitMessage);
+                _runtimeStatus.Text = "Conversation history is full";
+                return;
+            }
+
             if (_inference == null || !_inference.IsReady)
             {
                 AddMessageBubble(MessageKind.System, _inferenceInitializationError ??
