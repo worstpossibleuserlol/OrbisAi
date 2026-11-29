@@ -76,6 +76,17 @@ class ModelManifestTests(unittest.TestCase):
         data["models"][0]["gguf_repository"] = "../model"
         self.assertTrue(any("safe owner/repository" in e for e in VALIDATOR.validate_manifest(data)))
 
+    def test_rejects_drive_prefixed_install_path(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["install_path"] = "C:/outside/model.gguf"
+        self.assertTrue(any("safe relative path" in e for e in VALIDATOR.validate_manifest(data)))
+
+    def test_rejects_control_characters_in_filename(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["filename"] = "bad\nname.gguf"
+        data["models"][0]["install_path"] = "models/nano/" + data["models"][0]["filename"]
+        self.assertTrue(any("plain .gguf filename" in e for e in VALIDATOR.validate_manifest(data)))
+
     def test_rejects_install_path_filename_mismatch(self):
         data = copy.deepcopy(self.manifest)
         data["models"][0]["install_path"] = "models/nano/another-name.gguf"
