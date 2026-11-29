@@ -3203,6 +3203,7 @@ namespace OrbisAI.UI
                 string error = null;
                 string modelPath = null;
                 bool loaded = false;
+                bool cancelled = false;
                 try
                 {
                     if (!BundledModelVerifier.Verify(applicationRoot, selectedModel,
@@ -3211,9 +3212,13 @@ namespace OrbisAI.UI
                             return Interlocked.CompareExchange(
                                 ref _operationCancellationRequested, 0, 0) != 0;
                         }, out modelPath, out error))
+                    {
+                        if (IsCancellationRequested() || IsCancellationError(error))
+                            throw new OperationCanceledException("Model verification was cancelled.");
                         throw new InvalidDataException(error ?? "Bundled model verification failed.");
+                    }
 
-                    if (Interlocked.CompareExchange(ref _operationCancellationRequested, 0, 0) != 0)
+                    if (IsCancellationRequested())
                         throw new OperationCanceledException("Model verification was cancelled before switching.");
 
                     // Native LoadModel already performs the checked replacement:
@@ -3222,10 +3227,20 @@ namespace OrbisAI.UI
                     // where Stop could leave the engine with no working model.
                     loaded = _inference.LoadModel(modelPath, loadSettings,
                         selectedModel.Architecture, out error);
+                    if (!loaded && (IsCancellationRequested() || IsCancellationError(error)))
+                        throw new OperationCanceledException("Model loading was cancelled.");
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled = true;
+                    error = "Model loading cancelled.";
                 }
                 catch (Exception workerError)
                 {
-                    error = "Model startup failed: " + workerError.Message;
+                    cancelled = IsCancellationRequested() || IsCancellationError(workerError.Message);
+                    error = cancelled
+                        ? "Model loading cancelled."
+                        : "Model startup failed: " + workerError.Message;
                 }
 
                 _uiActions.Enqueue(delegate
@@ -3254,6 +3269,8 @@ namespace OrbisAI.UI
 
                     if (loaded)
                         UpdateRuntimeStatus();
+                    else if (cancelled)
+                        _modelRuntimeStatus.Text = "Model loading cancelled.";
                     else
                         _modelRuntimeStatus.Text = "Could not load " + selectedModel.DisplayName + ": " + (error ?? "Unknown model error.");
                     if (loaded)
@@ -3268,7 +3285,7 @@ namespace OrbisAI.UI
                     }
                     else
                     {
-                        _runtimeStatus.Text = "Model unavailable";
+                        _runtimeStatus.Text = cancelled ? "Model loading cancelled" : "Model unavailable";
                     }
                     UpdateDiagnostics();
                 });
@@ -3293,6 +3310,17 @@ namespace OrbisAI.UI
                     ? "Ready · " + stillLoaded.DisplayName : "Model unavailable";
                 UpdateDiagnostics();
             }
+        }
+
+        private bool IsCancellationRequested()
+        {
+            return Interlocked.CompareExchange(ref _operationCancellationRequested, 0, 0) != 0;
+        }
+
+        private static bool IsCancellationError(string error)
+        {
+            return !string.IsNullOrEmpty(error) &&
+                error.IndexOf("cancel", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private void CancelActiveOperation(bool invalidate)
