@@ -85,6 +85,12 @@ class ModelDownloaderTests(unittest.TestCase):
                 DOWNLOADER.download_model(model, root)
             self.assertEqual([], list(root.iterdir()))
 
+    def test_rejects_dot_segment_repository(self):
+        model = dict(self.model)
+        model["gguf_repository"] = "../model"
+        with self.assertRaises(ValueError):
+            DOWNLOADER.build_download_url(model)
+
     def test_rejects_unpinned_revision_and_invalid_artifact_metadata(self):
         invalid_models = []
         model = dict(self.model)
