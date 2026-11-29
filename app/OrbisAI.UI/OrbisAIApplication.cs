@@ -246,7 +246,11 @@ namespace OrbisAI.UI
                 // If construction fails after opening native/PS4 resources,
                 // RunApplication() is never entered and cannot perform its normal
                 // finally cleanup. Release anything acquired so far here.
-                CancelActiveOperation(true);
+                try { CancelActiveOperation(true); }
+                catch (Exception cancelError)
+                {
+                    Debugger.Log(0, "OrbisAI", "Inference cancellation during failed startup failed: " + cancelError + Environment.NewLine);
+                }
                 if (_inferenceThread != null && _inferenceThread.IsAlive)
                 {
                     try { _inferenceThread.Join(); }
