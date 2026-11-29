@@ -1,75 +1,39 @@
-# OrbisAI 2.0.0 model catalog
+# OrbisAI 2.0.0 bundled model catalog
 
-The three OrbisAI model identities use externally hosted GGUF Q4_K_M files. Their exact repository revisions, byte sizes and file SHA-256 values are pinned in `manifest.json` and mirrored in the managed catalog. The model files are not committed to Git or embedded in the PS4 PKG.
+OrbisAI ships as **one PS4 application PKG** with all three GGUF model files inside the same package. The app reads the files directly from the package's read-only /app0/models directory. There is no model import screen, file picker, separate model installer, or model download on the console.
 
-| Assistant | Base model | GGUF source repository | Exact file size |
-|---|---|---|---:|
-| Orbis Nano | HuggingFaceTB/SmolLM2-360M-Instruct | [unsloth/SmolLM2-360M-Instruct-GGUF](https://huggingface.co/unsloth/SmolLM2-360M-Instruct-GGUF) | 270,590,560 bytes |
-| Orbis Lite | Qwen/Qwen3-0.6B | [SandLogicTechnologies/Qwen3-GGUF](https://huggingface.co/SandLogicTechnologies/Qwen3-GGUF) | 484,220,320 bytes |
-| Orbis Plus | Qwen/Qwen2.5-1.5B-Instruct | [second-state/Qwen2.5-1.5B-Instruct-GGUF](https://huggingface.co/second-state/Qwen2.5-1.5B-Instruct-GGUF) | 986,048,512 bytes |
+## Included model files
 
-The exact filenames are in the manifest. Orbis Lite's source file is named `Qwen_Qwen3-0.6B-Q4_K_M.gguf`; it is not the older `Qwen3-0.6B-Q4_K_M.gguf` spelling.
+| Assistant | Base model | Architecture | Quantization | Exact file size |
+|---|---|---|---|---:|
+| Orbis Nano | HuggingFaceTB/SmolLM2-360M-Instruct | llama | Q4_K_M | 270,590,560 bytes |
+| Orbis Lite | Qwen/Qwen3-0.6B | qwen3 | Q4_K_M | 484,220,320 bytes |
+| Orbis Plus | Qwen/Qwen2.5-1.5B-Instruct | qwen2 | Q4_K_M | 986,048,512 bytes |
 
-## Immutable artifact pins
+The exact immutable revisions, filenames, hashes, licenses and install paths are pinned in models/manifest.json and mirrored by the managed catalog. All three total **1,740,859,392 bytes** (about 1.62 GiB) before the application/runtime overhead.
 
-The manifest records the full Hugging Face repository commit SHA and the GGUF file's LFS SHA-256 digest, not a moving `main` URL. The pinned revision is used by the downloader URL; the expected size and digest are checked again before a file is accepted.
+## Build-time download and validation
 
-| Assistant | Repository revision | GGUF SHA-256 |
-|---|---|---|
-| Orbis Nano | `391ed11137586e383b1be0fab9acf01d282c2e11` | `16c7f1667fea34bacad196a57b548effcb37614db4ab5677a20c8c7b823b9e63` |
-| Orbis Lite | `0ff80557816c928e1150755a76ca4f8a7c389311` | `9acfc1e001311f34b4252001b626f2e466d592a42065f66571bff3790d4e1b14` |
-| Orbis Plus | `8627dadc44ba2398576a98a26de73802f92ba77a` | `8ffcf166d3467df1c38991fa6196c8798b7e2bb9101d8fa34f6cd3c186913f14` |
+The model downloader is a build/CI tool, not an end-user setup step. It obtains files from immutable Hugging Face revisions and verifies exact byte size and SHA-256 before the package builder stages them.
 
-These file hashes are the LFS SHA-256 OIDs reported in the immutable Hugging Face file-tree metadata for those revisions. The quantized model repository cards and base-model cards report Apache-2.0; retain the linked source cards and notices with any redistributed files.
+Run it on a connected development computer:
+- python3 tools/download-models.py --output-dir /tmp/orbisai-models --timeout 300
+- python3 tools/download-models.py --output-dir /tmp/orbisai-models --verify-only
 
-## Download on a connected computer
+The final package script independently re-checks each file's size, GGUF magic and SHA-256, then places it at the exact catalog path inside the staged PS4 app:
 
-From the repository root, run:
+- /app0/models/nano/SmolLM2-360M-Instruct-Q4_K_M.gguf
+- /app0/models/lite/Qwen_Qwen3-0.6B-Q4_K_M.gguf
+- /app0/models/plus/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf
 
-```sh
-python3 tools/download-models.py
-```
+The weights are excluded from Git history. The output PKG contains the application, native PRX, runtime assets and all three models together. The release workflow must keep the resulting PKG below GitHub's 2 GiB per-release-asset limit.
 
-The script downloads all three exact files into `models/downloads/<model-id>/`. It streams each file, checks the expected byte count, calculates SHA-256, and only moves the temporary download into place after both checks pass. Existing valid files are reused; an existing invalid file is not silently overwritten.
+## Runtime behavior
 
-To download one model:
+On first launch, OrbisAI starts loading the selected bundled model (Orbis Nano by default). Users can select Orbis Lite or Orbis Plus from Model Center and choose **Load Selected Model**. Only one model is resident in inference memory at a time; switching unloads the old model before loading the next one.
 
-```sh
-python3 tools/download-models.py --model orbis-lite
-```
+At load time, the application re-checks the bundled file's pinned byte size and SHA-256. The native engine then validates the actual GGUF/model architecture. The GGUF's embedded chat template is used for formatting, rather than applying one hard-coded template to every model.
 
-To re-check all downloaded files without using the network:
+## Verification boundaries
 
-```sh
-python3 tools/download-models.py --verify-only
-```
-
-To replace an invalid local file deliberately:
-
-```sh
-python3 tools/download-models.py --model orbis-lite --overwrite
-```
-
-Interrupted downloads leave no final file. A retry restarts the incomplete transfer; the script does not resume partial downloads. Keep downloaded GGUF files out of Git. Copy each model into the matching catalog folder under a PS4-visible writable location, then set Model Center's full installed-model path to that model's catalog destination (for example, `<library-root>/models/nano/SmolLM2-360M-Instruct-Q4_K_M.gguf`). Model Center derives and persists the library root. The folder must already be mounted; OrbisAI does not mount USB devices. The app itself never downloads models and inference does not require network access.
-
-## Quantization and importer checks
-
-All three entries use Q4_K_M. The importer checks GGUF architecture, embedded `tokenizer.chat_template`, and `general.file_type=15` before import. The production import path also checks the catalog-pinned exact file size and SHA-256 before promotion. It records the repository and revision in the model sidecar; installed model checks re-hash the file against the pinned catalog digest.
-
-The native llama.cpp loader remains the final authority for tensor compatibility. Passing the metadata and checksum checks does not guarantee that the full model loads within PS4 memory limits or generates a response at an acceptable speed.
-
-## Storage budget
-
-The three pinned files total 1,740,859,392 bytes (about 1,741 MB decimal) before the application, runtime, temporary import space, caches and backups. The planned 2,000 MB total-install ceiling is provisional and must be measured on the target console.
-
-## Prompt templates and runtime acceptance
-
-The runtime uses the chat template embedded in each GGUF, rather than applying one hard-coded ChatML prompt to every model. The native model-smoke test passed with each exact pinned file on an Ubuntu host: architecture query, embedded-template formatting, tokenization/generation, cancellation/reset and unload all completed. Physical PS4 loading, performance, memory and stability remain release gates; host success does not prove target-device compatibility.
-
-## Useful commands
-
-```sh
-python3 tools/validate-model-manifest.py
-python3 -m unittest discover -s tests -p 'test_model_*.py' -v
-python3 tools/download-models.py --verify-only
-```
+The three exact model files previously passed real host-side llama.cpp tests for load, embedded-template formatting, generation, cancellation/reset and unload. This verifies the model artifacts on a host, not the PS4's memory envelope, performance, temperature, stability, firmware compatibility or native PRX loading. Those require a physical-console test.
