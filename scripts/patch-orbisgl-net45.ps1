@@ -812,8 +812,8 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
 Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
         private bool Initialized;
 '@ @'
-        private bool Initialized;
         private bool _Disposed;
+        private bool Initialized;
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
@@ -899,8 +899,9 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
             {
                 try { Object.Dispose(); }
                 catch { }
-                if (Object is Control Controller)
-                    Controller._Application = null;
+                Control controller = Object as Control;
+                if (controller != null)
+                    controller._Application = null;
             }
             _Objects.Clear();
 
