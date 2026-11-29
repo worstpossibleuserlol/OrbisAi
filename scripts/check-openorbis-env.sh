@@ -13,9 +13,21 @@ if [ ! -d "$OO_PS4_TOOLCHAIN" ]; then
 fi
 
 missing=0
-for tool in clang clang++ ld.lld cmake; do
+# Match the exact versioned tools consumed by build-orbis-prx.sh and the
+# OpenOrbis CMake toolchain. Generic clang/ld.lld binaries are not sufficient.
+for tool in clang-18 clang++-18 ld.lld-18 llvm-ar-18 llvm-ranlib-18 cmake file readelf; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "Missing host build tool: $tool" >&2
+        missing=1
+    fi
+done
+
+for required in "$OO_PS4_TOOLCHAIN/link.x" \
+    "$OO_PS4_TOOLCHAIN/lib/crtlib.o" \
+    "$OO_PS4_TOOLCHAIN/bin/linux/create-fself" \
+    "$OO_PS4_TOOLCHAIN/include/c++/v1"; do
+    if [ ! -e "$required" ]; then
+        echo "Missing OpenOrbis SDK component: $required" >&2
         missing=1
     fi
 done
@@ -24,5 +36,5 @@ if [ "$missing" -ne 0 ]; then
     exit 2
 fi
 
-echo "OpenOrbis toolchain directory and required host tools were found."
+echo "OpenOrbis SDK components and the exact LLVM 18 build tools were found."
 echo "This is an environment check only; it does not compile or validate an Orbis executable."
