@@ -188,6 +188,14 @@ int32_t orbisai_engine_load_model(
             return ORBISAI_ENGINE_MODEL_LOAD_FAILED;
         }
 
+        const char * embedded_template = llama_model_chat_template(engine->model, nullptr);
+        if (embedded_template == nullptr || embedded_template[0] == '\\0') {
+            release_model(engine);
+            set_error(error_buffer, error_capacity,
+                "This GGUF does not contain a supported default chat template.");
+            return ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE;
+        }
+
         llama_context_params context_params = llama_context_default_params();
         context_params.n_ctx = selected.context_tokens;
         context_params.n_batch = std::min<uint32_t>(selected.context_tokens, 128);
@@ -301,8 +309,9 @@ int32_t orbisai_engine_format_chat(
 
     if (engine == nullptr || messages == nullptr || message_count == 0 ||
         message_count > 128 || output_buffer == nullptr || output_capacity == 0 ||
-        output_bytes == nullptr) {
-        set_error(error_buffer, error_capacity, "A loaded engine, 1-128 chat messages and an output buffer are required.");
+        output_bytes == nullptr ||
+        output_capacity > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+        set_error(error_buffer, error_capacity, "A loaded engine, 1-128 chat messages and a valid output buffer are required.");
         return ORBISAI_ENGINE_INVALID_ARGUMENT;
     }
 

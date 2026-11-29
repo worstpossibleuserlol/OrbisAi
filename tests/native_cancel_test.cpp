@@ -10,7 +10,7 @@ int main() {
     size_t formatted_bytes = 0;
     assert(orbisai_engine_unload_model(null_engine) == ORBISAI_ENGINE_INVALID_ARGUMENT);
     assert(orbisai_engine_get_model_architecture(
-        null_engine, architecture, sizeof(architecture), error, sizeof(null_error)) == ORBISAI_ENGINE_INVALID_ARGUMENT);
+        null_engine, architecture, sizeof(architecture), null_error, sizeof(null_error)) == ORBISAI_ENGINE_INVALID_ARGUMENT);
     assert(orbisai_engine_format_chat(
         null_engine, nullptr, 0, architecture, sizeof(architecture),
         &formatted_bytes, null_error, sizeof(null_error)) == ORBISAI_ENGINE_INVALID_ARGUMENT);

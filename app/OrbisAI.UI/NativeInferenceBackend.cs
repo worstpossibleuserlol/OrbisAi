@@ -139,6 +139,12 @@ namespace OrbisAI.UI
 
         public bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error)
         {
+            return LoadModel(modelPath, settings, null, out error);
+        }
+
+        public bool LoadModel(string modelPath, RuntimeInferenceSettings settings,
+            string expectedArchitecture, out string error)
+        {
             error = null;
             if (settings == null)
             {
@@ -201,6 +207,17 @@ namespace OrbisAI.UI
                 {
                     NativeUnloadModel(_engine);
                     _loadError = "The GGUF model does not declare its architecture.";
+                    error = _loadError;
+                    return false;
+                }
+
+                if (!string.IsNullOrWhiteSpace(expectedArchitecture) &&
+                    !string.Equals(_modelArchitecture, expectedArchitecture, StringComparison.OrdinalIgnoreCase))
+                {
+                    NativeUnloadModel(_engine);
+                    _modelArchitecture = null;
+                    _loadError = "Model architecture mismatch. Expected " + expectedArchitecture +
+                        " but the GGUF declares " + _modelArchitecture + ".";
                     error = _loadError;
                     return false;
                 }

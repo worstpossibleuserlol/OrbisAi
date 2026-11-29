@@ -38,6 +38,8 @@ namespace OrbisAI.UI
     {
         bool IsReady { get; }
         bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error);
+        bool LoadModel(string modelPath, RuntimeInferenceSettings settings,
+            string expectedArchitecture, out string error);
         bool TryGenerate(string prompt, out string response, out string error);
         bool TryGenerateChat(IList<InferenceMessage> messages, out string response, out string error);
         bool TryGenerateChat(IList<InferenceMessage> messages, Action<string> onToken,
@@ -55,6 +57,12 @@ namespace OrbisAI.UI
         {
             error = "The native local inference module is unavailable in this build.";
             return false;
+        }
+
+        public bool LoadModel(string modelPath, RuntimeInferenceSettings settings,
+            string expectedArchitecture, out string error)
+        {
+            return LoadModel(modelPath, settings, out error);
         }
 
         public bool TryGenerate(string prompt, out string response, out string error)
