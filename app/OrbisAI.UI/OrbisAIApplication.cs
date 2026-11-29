@@ -2142,7 +2142,16 @@ namespace OrbisAI.UI
             else if (page == UiPage.History) _historySearchBox.Focus();
             else if (page == UiPage.Models) _modelChoiceButtons[0].Focus();
             else if (page == UiPage.Storage) _storagePathBox.Focus();
-            else if (page == UiPage.Tools) _toolButtons[0].Focus();
+            else if (page == UiPage.Tools)
+            {
+                // Model-assisted tools temporarily disable every tool control.
+                // Re-entering the page during that operation must not try to
+                // focus a disabled selector and leave focus on a hidden page.
+                if (_toolRunButton != null && !_toolRunButton.Enabled)
+                    _navTools.Focus();
+                else
+                    _toolButtons[0].Focus();
+            }
             else if (page == UiPage.Diagnostics) _diagnosticsRefreshButton.Focus();
             else if (page == UiPage.Settings) _threadsBox.Focus();
             else if (page == UiPage.About) _navAbout.Focus();
