@@ -15,6 +15,8 @@ namespace OrbisAI.UI
         public uint ContextTokens;
         public uint MaxNewTokens;
         public int TopK;
+        public int RepeatLastN;
+        public float RepeatPenalty;
         public float TopP;
         public float Temperature;
         public uint RandomSeed;
@@ -27,6 +29,8 @@ namespace OrbisAI.UI
                 ContextTokens = settings.ContextTokens,
                 MaxNewTokens = settings.MaxNewTokens,
                 TopK = settings.TopK,
+                RepeatLastN = settings.RepeatLastN,
+                RepeatPenalty = settings.RepeatPenalty,
                 TopP = settings.TopP,
                 Temperature = settings.Temperature,
                 RandomSeed = 0x4F524249
@@ -39,8 +43,8 @@ namespace OrbisAI.UI
     internal sealed class NativeInferenceBackend : ILocalInferenceBackend, IDisposable
     {
         private const string NativeLibraryName = "liborbisai_native.prx";
-        private const uint ExpectedAbiVersion = 2;
-        private const uint RequiredCapabilities = 0x3FU;
+        private const uint ExpectedAbiVersion = 3;
+        private const uint RequiredCapabilities = 0x7FU;
         private const int ErrorCapacity = 1024;
         private const int OutputCapacity = 16 * 1024;
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
