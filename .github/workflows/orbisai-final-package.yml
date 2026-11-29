@@ -3,13 +3,14 @@ name: OrbisAI final PS4 package
 on:
   push:
     branches:
-      - "feature/2.0.0/models"
       - "release/2.0.0"
     paths:
       - "app/**"
       - "engine/**"
       - "include/**"
       - "cmake/**"
+      - "models/**"
+      - "tools/download-models.py"
       - "package/**"
       - "!package/README.md"
       - "scripts/**"
@@ -179,6 +180,7 @@ jobs:
   build-package:
     name: Assemble and validate OrbisAI PKG
     runs-on: ubuntu-22.04
+    timeout-minutes: 180
     needs:
       - build-managed
       - build-native
@@ -215,6 +217,17 @@ jobs:
 
       - name: Install Pillow
         run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Download and verify all three bundled GGUF models
+        shell: bash
+        run: |
+          python3 tools/download-models.py \
+            --output-dir "$RUNNER_TEMP/orbisai-models" \
+            --timeout 300
+          python3 tools/download-models.py \
+            --output-dir "$RUNNER_TEMP/orbisai-models" \
+            --verify-only
+          du -sh "$RUNNER_TEMP/orbisai-models"
 
       - name: Generate the supplied-logo PS4 launcher icon
         shell: bash
@@ -290,35 +303,37 @@ jobs:
           export NATIVE_PRX_PATH="$GITHUB_WORKSPACE/.ci-artifacts/native-prx/liborbisai_native.prx"
           export PKG_TOOL_PATH="$RUNNER_TEMP/pkgtool-fixed/PkgTool.Core"
           export PKG_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
+          export MODEL_SOURCE_DIR="$RUNNER_TEMP/orbisai-models"
           bash scripts/package-orbisai.sh
 
-      - name: Publish OrbisAI v2.0.0 PKG to the public artifact branch
+      - name: Publish bundled OrbisAI 2.0.0 PKG as a GitHub Release asset
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           PKG="$GITHUB_WORKSPACE/dist/OrbisAI_2.0.0.pkg"
           test -s "$PKG"
           SIZE="$(stat -c '%s' "$PKG")"
           echo "OrbisAI_2.0.0.pkg: $SIZE bytes"
-          if [ "$SIZE" -ge 100000000 ]; then
-            echo "PKG is at least 100 MB; refusing to commit a file GitHub rejects." >&2
+          if [ "$SIZE" -ge 2147483648 ]; then
+            echo "PKG exceeds GitHub's per-release-asset limit of 2 GiB." >&2
             exit 1
           fi
-          sha256sum "$PKG"
+          HASH="$(sha256sum "$PKG" | awk '{print $1}')"
+          printf '%s  OrbisAI_2.0.0.pkg\n' "$HASH" > "$RUNNER_TEMP/OrbisAI_2.0.0.pkg.sha256"
+          cat "$RUNNER_TEMP/OrbisAI_2.0.0.pkg.sha256"
 
-          OUTPUT="$RUNNER_TEMP/OrbisAI_2.0.0.pkg"
-          cp "$PKG" "$OUTPUT"
-
-          # Packaging generates tracked icon/staging changes. Reset only after
-          # the finished package has been copied to RUNNER_TEMP.
-          git reset --hard HEAD
-          git clean -fd
-          git switch --orphan orbisai-pkg-artifacts
-          git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
-          mkdir -p .ci-artifacts/package
-          cp "$OUTPUT" .ci-artifacts/package/OrbisAI_2.0.0.pkg
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f .ci-artifacts/package/OrbisAI_2.0.0.pkg
-          git commit -m "build: publish public OrbisAI v2.0.0 PKG [skip ci]"
-          git push --force origin HEAD:refs/heads/orbisai-pkg-artifacts
-          echo "Public package artifact branch updated: orbisai-pkg-artifacts"
+          # GitHub Releases permits a single asset below 2 GiB; Git storage and
+          # the Free Actions-artifact quota are unsuitable for this bundled PKG.
+          TAG="orbisai-2.0.0-bundled-${GITHUB_SHA:0:12}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$PKG" "$RUNNER_TEMP/OrbisAI_2.0.0.pkg.sha256" --clobber
+          else
+            gh release create "$TAG" "$PKG" "$RUNNER_TEMP/OrbisAI_2.0.0.pkg.sha256" \
+              --title "OrbisAI 2.0.0 — All Models Bundled" \
+              --notes "Single unsigned PS4 PKG with Orbis Nano, Orbis Lite and Orbis Plus GGUF weights bundled under /app0/models. Model files are SHA-256 verified at build and load time. Physical-console installation, launch and performance still require PS4 testing." \
+              --prerelease \
+              --target "$GITHUB_SHA"
+          fi
+          gh release view "$TAG" --json url,assets --jq '{url: .url, assets: [.assets[].name]}'
+          echo "PKG_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/OrbisAI_2.0.0.pkg" >> "$GITHUB_OUTPUT"
