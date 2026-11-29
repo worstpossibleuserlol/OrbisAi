@@ -460,8 +460,10 @@ static int32_t generate_internal(
         output_buffer[0] = '\0';
 
     if (engine == nullptr || formatted_prompt == nullptr ||
-        output_buffer == nullptr || output_capacity == 0 || output_bytes == nullptr) {
-        set_error(error_buffer, error_capacity, "The engine, prompt, output buffer, and length pointer are required.");
+        output_buffer == nullptr || output_capacity == 0 || output_bytes == nullptr ||
+        output_capacity > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+        set_error(error_buffer, error_capacity,
+            "The engine, prompt, and output buffer are required; output capacity must fit the native API.");
         return ORBISAI_ENGINE_INVALID_ARGUMENT;
     }
 
