@@ -861,8 +861,11 @@ namespace OrbisAI.UI
                 string response = string.Empty;
                 if (!legacy)
                 {
-                    try { response = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(parts[4])); }
+                    byte[] responseBytes;
+                    try { responseBytes = Convert.FromBase64String(parts[4]); }
                     catch (FormatException) { throw new InvalidDataException("Benchmark response sample is malformed."); }
+                    try { response = new UTF8Encoding(false, true).GetString(responseBytes); }
+                    catch (DecoderFallbackException) { throw new InvalidDataException("Benchmark response sample is not valid UTF-8."); }
                     if (response.Length > 4096)
                         throw new InvalidDataException("Benchmark response sample exceeds its size limit.");
                 }
