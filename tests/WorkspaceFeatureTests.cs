@@ -364,8 +364,9 @@ namespace OrbisAI.Storage.Tests
             string draftPath = Path.Combine(directory, "composer-draft-77.dat");
             File.Move(draftPath, draftPath + ".bak");
             value = new DraftStore(directory).Load(77);
-            Assert(value != null && value.Text == "unfinished prompt" && !File.Exists(draftPath + ".bak"),
-                "draft store restores its backup after an interrupted replacement");
+            Assert(value != null && value.Text == "ordinary draft" && !value.IsPromptEdit &&
+                !File.Exists(draftPath + ".bak"),
+                "draft store restores the latest committed backup after an interrupted replacement");
             store.Save(88, "another conversation draft");
             Assert(store.Load(77).Text == "ordinary draft" &&
                 store.Load(88).Text == "another conversation draft",
