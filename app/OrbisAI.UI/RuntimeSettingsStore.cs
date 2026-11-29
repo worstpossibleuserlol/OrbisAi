@@ -13,6 +13,8 @@ namespace OrbisAI.UI
         public float Temperature;
         public float TopP;
         public int TopK;
+        public float RepeatPenalty;
+        public int RepeatLastN;
         public string ModelId;
         public string ModelLibraryRoot;
 
@@ -28,6 +30,8 @@ namespace OrbisAI.UI
                 Temperature = 0.7f,
                 TopP = 0.9f,
                 TopK = 40,
+                RepeatPenalty = 1.1f,
+                RepeatLastN = 64,
                 ModelId = "orbis-nano",
                 ModelLibraryRoot = DefaultModelLibraryRoot
             };
@@ -43,6 +47,8 @@ namespace OrbisAI.UI
                 Temperature = Temperature,
                 TopP = TopP,
                 TopK = TopK,
+                RepeatPenalty = RepeatPenalty,
+                RepeatLastN = RepeatLastN,
                 ModelId = ModelId,
                 ModelLibraryRoot = ModelLibraryRoot
             };
@@ -70,6 +76,11 @@ namespace OrbisAI.UI
                 error = "Top-p must be greater than 0 and no more than 1.";
             else if (TopK < 1 || TopK > 1000)
                 error = "Top-k must be between 1 and 1000.";
+            else if (float.IsNaN(RepeatPenalty) || float.IsInfinity(RepeatPenalty) ||
+                     RepeatPenalty < 1.0f || RepeatPenalty > 1.5f)
+                error = "Repeat penalty must be between 1.0 and 1.5.";
+            else if (RepeatLastN < 0 || RepeatLastN > 4096)
+                error = "Repeat penalty window must be between 0 and 4096 tokens.";
             else
             {
                 error = null;
@@ -84,7 +95,7 @@ namespace OrbisAI.UI
     // It deliberately avoids a JSON runtime dependency on the legacy Mono target.
     internal sealed class RuntimeSettingsStore
     {
-        private const string Header = "ORBSCFG4";
+        private const string Header = "ORBSCFG5";
         private const int MaximumFileBytes = 4096;
 
         private readonly string _path;
@@ -116,8 +127,9 @@ namespace OrbisAI.UI
             bool legacyV1 = lines.Length == 6 && lines[0] == "ORBSCFG1";
             bool legacyV2 = lines.Length == 7 && lines[0] == "ORBSCFG2";
             bool legacyV3 = lines.Length == 8 && lines[0] == "ORBSCFG3";
-            bool current = lines.Length == 9 && lines[0] == Header;
-            if (!legacyV1 && !legacyV2 && !legacyV3 && !current)
+            bool legacyV4 = lines.Length == 9 && lines[0] == "ORBSCFG4";
+            bool current = lines.Length == 11 && lines[0] == Header;
+            if (!legacyV1 && !legacyV2 && !legacyV3 && !legacyV4 && !current)
                 throw new InvalidDataException("Runtime settings file has an invalid header or field count.");
 
             RuntimeInferenceSettings result = RuntimeInferenceSettings.Defaults();
@@ -135,9 +147,14 @@ namespace OrbisAI.UI
                 throw new InvalidDataException("Runtime settings contain a missing or invalid value.");
             if ((legacyV2 || legacyV3 || current) && !TryReadString(lines[6], "model_id", out result.ModelId))
                 throw new InvalidDataException("Runtime settings contain an invalid selected model identifier.");
-            if (current && (!TryReadInt(lines[7], "top_k", out result.TopK) ||
-                !TryReadPath(lines[8], "model_library_root", out result.ModelLibraryRoot)))
-                throw new InvalidDataException("Runtime settings contain an invalid top-k value or model library root.");
+            if ((legacyV4 || current) && !TryReadInt(lines[7], "top_k", out result.TopK))
+                throw new InvalidDataException("Runtime settings contain an invalid top-k value.");
+            if (current && (!TryReadFloat(lines[8], "repeat_penalty", out result.RepeatPenalty) ||
+                !TryReadInt(lines[9], "repeat_last_n", out result.RepeatLastN) ||
+                !TryReadPath(lines[10], "model_library_root", out result.ModelLibraryRoot)))
+                throw new InvalidDataException("Runtime settings contain invalid repeat penalty values or model library root.");
+            if (legacyV4 && !TryReadPath(lines[8], "model_library_root", out result.ModelLibraryRoot))
+                throw new InvalidDataException("Runtime settings contain an invalid model library root.");
             if (legacyV3 && !TryReadPath(lines[7], "model_library_root", out result.ModelLibraryRoot))
                 throw new InvalidDataException("Runtime settings contain an invalid model library root.");
 
@@ -173,6 +190,8 @@ namespace OrbisAI.UI
                 "top_p=" + settings.TopP.ToString("R", CultureInfo.InvariantCulture),
                 "model_id=" + settings.ModelId,
                 "top_k=" + settings.TopK.ToString(CultureInfo.InvariantCulture),
+                "repeat_penalty=" + settings.RepeatPenalty.ToString("R", CultureInfo.InvariantCulture),
+                "repeat_last_n=" + settings.RepeatLastN.ToString(CultureInfo.InvariantCulture),
                 "model_library_root=" + settings.ModelLibraryRoot
             }) + "\n";
 
