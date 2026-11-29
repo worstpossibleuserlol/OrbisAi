@@ -65,7 +65,7 @@ int main() {
         engine, "prompt", capacity_output, oversized_capacity,
         &capacity_bytes, error, sizeof(error));
     if (oversized_generation != ORBISAI_ENGINE_INVALID_ARGUMENT ||
-        capacity_bytes != 0 || capacity_output[0] != '\\0') {
+        capacity_bytes != 0 || capacity_output[0] != '\0') {
         std::cerr << "native generation accepted an output capacity larger than int32; result="
                   << oversized_generation << "\\n";
         orbisai_engine_destroy(engine);
@@ -78,7 +78,7 @@ int main() {
         engine, "prompt", capacity_output, oversized_capacity,
         &capacity_bytes, nullptr, nullptr, error, sizeof(error));
     if (oversized_stream != ORBISAI_ENGINE_INVALID_ARGUMENT ||
-        capacity_bytes != 0 || capacity_output[0] != '\\0') {
+        capacity_bytes != 0 || capacity_output[0] != '\0') {
         std::cerr << "native streaming accepted an output capacity larger than int32; result="
                   << oversized_stream << "\\n";
         orbisai_engine_destroy(engine);
