@@ -263,12 +263,20 @@ namespace OrbisAI.Storage.Tests
                 Assert(File.Exists(indexPath), "missing history index is rebuilt at startup");
                 Assert(listed.Count == 1, "missing-index recovery preserves conversation entries");
 
+                StoredConversation largeResponse = store.Create("Large response");
+                string longText = new string('x', 200 * 1024);
+                largeResponse.Messages.Add(new StoredMessage { Role = StoredMessageRole.Assistant, Text = longText });
+                store.Save(largeResponse);
+                StoredConversation largeResponseLoaded = store.Load(largeResponse.Id);
+                Assert(largeResponseLoaded != null && largeResponseLoaded.Messages[0].Text.Length == longText.Length,
+                    "valid long model responses survive ORBA save and load");
+
                 StoredConversation tooLarge = store.Create("Too large");
-                tooLarge.Messages.Add(new StoredMessage { Role = StoredMessageRole.User, Text = new string('x', 16385) });
+                tooLarge.Messages.Add(new StoredMessage { Role = StoredMessageRole.User, Text = new string('x', 256 * 1024 + 1) });
                 bool rejected = false;
                 try { store.Save(tooLarge); }
                 catch (InvalidDataException) { rejected = true; }
-                Assert(rejected, "message larger than 16 KiB should be rejected");
+                Assert(rejected, "message larger than 256 KiB should be rejected");
 
                 string corrupt = Path.Combine(root, "corrupt.orba");
                 File.WriteAllBytes(corrupt, new byte[] { 0, 1, 2, 3 });
