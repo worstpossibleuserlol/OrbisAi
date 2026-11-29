@@ -59,6 +59,8 @@ namespace OrbisAI.Storage.Tests
             Assert(settings.ContextTokens == 512, "default context size");
             Assert(settings.MaxNewTokens == 192, "default output limit");
             Assert(settings.ModelId == "orbis-nano", "default selected model");
+            Assert(settings.ModelLibraryRoot == RuntimeInferenceSettings.DefaultModelLibraryRoot,
+                "default model library root");
 
             settings.Threads = 6;
             settings.ContextTokens = 1024;
@@ -66,6 +68,7 @@ namespace OrbisAI.Storage.Tests
             settings.Temperature = 0.65f;
             settings.TopP = 0.92f;
             settings.ModelId = "orbis-lite";
+            settings.ModelLibraryRoot = Path.Combine(Path.GetTempPath(), "orbisai-external-models");
             settingsStore.Save(settings);
 
             RuntimeInferenceSettings loaded = settingsStore.Load();
@@ -73,6 +76,7 @@ namespace OrbisAI.Storage.Tests
             Assert(loaded.ContextTokens == 1024, "context setting round trip");
             Assert(loaded.MaxNewTokens == 256, "generation limit round trip");
             Assert(loaded.ModelId == "orbis-lite", "selected model round trip");
+            Assert(loaded.ModelLibraryRoot == settings.ModelLibraryRoot, "custom model library root round trip");
             Assert(Math.Abs(loaded.Temperature - 0.65f) < 0.0001f, "temperature round trip");
             Assert(Math.Abs(loaded.TopP - 0.92f) < 0.0001f, "top-p round trip");
 
@@ -88,6 +92,12 @@ namespace OrbisAI.Storage.Tests
             try { settingsStore.Save(invalid); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "unknown selected model must not be saved");
+            invalid = loaded.Copy();
+            invalid.ModelLibraryRoot = "relative/models";
+            rejected = false;
+            try { settingsStore.Save(invalid); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "relative model library roots must be rejected");
 
             string path = Path.Combine(directory, "runtime.cfg");
             string backup = path + ".bak";
@@ -97,6 +107,26 @@ namespace OrbisAI.Storage.Tests
             loaded = settingsStore.Load();
             Assert(loaded.Threads == 6, "settings store recovers interrupted replacement");
             Assert(!File.Exists(backup), "settings backup is consumed during recovery");
+
+            File.WriteAllText(path, string.Join("\n", new[]
+            {
+                "ORBSCFG2", "threads=6", "context_tokens=1024", "max_new_tokens=256",
+                "temperature=0.65", "top_p=0.92", "model_id=orbis-plus"
+            }) + "\n", new UTF8Encoding(false));
+            loaded = settingsStore.Load();
+            Assert(loaded.ModelId == "orbis-plus", "ORBSCFG2 settings remain readable");
+            Assert(loaded.ModelLibraryRoot == RuntimeInferenceSettings.DefaultModelLibraryRoot,
+                "ORBSCFG2 migration supplies default model library root");
+
+            File.WriteAllText(path, string.Join("\n", new[]
+            {
+                "ORBSCFG1", "threads=4", "context_tokens=512", "max_new_tokens=192",
+                "temperature=0.7", "top_p=0.9"
+            }) + "\n", new UTF8Encoding(false));
+            loaded = settingsStore.Load();
+            Assert(loaded.ModelId == "orbis-nano", "ORBSCFG1 settings still migrate to Nano");
+            Assert(loaded.ModelLibraryRoot == RuntimeInferenceSettings.DefaultModelLibraryRoot,
+                "ORBSCFG1 migration supplies default model library root");
 
             File.WriteAllText(path, "not-a-valid-config", new UTF8Encoding(false));
             rejected = false;

@@ -551,7 +551,7 @@ namespace OrbisAI.UI
                 "  •  " + initiallySelected.Quantization + "  •  about " +
                 (initiallySelected.FileSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB",
                 30, 126, 18, TextPrimary);
-            AddText(model, "Installed model path", 30, 164, 15, TextMuted);
+            AddText(model, "Model library path (full path; use an already-mounted writable folder)", 30, 164, 15, TextMuted);
 
             _modelPathBox = new TextBox(1050, 23);
             _modelPathBox.Position = new Vector2(30, 188);
@@ -560,8 +560,9 @@ namespace OrbisAI.UI
             _modelPathBox.PrimaryBackgroundColor = AccentBlue;
             _modelPathBox.PrimaryForegroundColor = TextPrimary;
             string initialInstalledPath;
-            _modelPathBox.Text = ModelImportService.IsInstalled(initiallySelected.Id, "/data/OrbisAI", out initialInstalledPath)
-                ? initialInstalledPath : Path.Combine("/data/OrbisAI", initiallySelected.RelativeInstallPath);
+            _modelPathBox.Text = ModelImportService.IsInstalled(initiallySelected.Id,
+                _runtimeSettings.ModelLibraryRoot, out initialInstalledPath)
+                ? initialInstalledPath : Path.Combine(_runtimeSettings.ModelLibraryRoot, initiallySelected.RelativeInstallPath);
             model.AddChild(_modelPathBox);
 
             _modelLoadButton = AddButton(model, "Load Installed", 1110, 180, 280, 62, false,
@@ -607,6 +608,20 @@ namespace OrbisAI.UI
             if (model == null)
                 return;
 
+            string libraryRoot = _runtimeSettings.ModelLibraryRoot;
+            ModelDefinition previousModel = ModelCatalog.Find(_selectedModelId);
+            if (previousModel != null && _modelPathBox != null)
+            {
+                try
+                {
+                    libraryRoot = ModelImportService.ResolveDataRoot(previousModel.Id, _modelPathBox.Text);
+                }
+                catch
+                {
+                    // Keep the last saved root when the edited full path is incomplete.
+                }
+            }
+            _runtimeSettings.ModelLibraryRoot = libraryRoot;
             _selectedModelId = model.Id;
             _runtimeSettings.ModelId = model.Id;
             IList<ModelDefinition> definitions = ModelCatalog.All;
@@ -625,10 +640,10 @@ namespace OrbisAI.UI
                 (model.FileSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB";
 
             string installedPath;
-            if (ModelImportService.IsInstalled(model.Id, "/data/OrbisAI", out installedPath))
+            if (ModelImportService.IsInstalled(model.Id, _runtimeSettings.ModelLibraryRoot, out installedPath))
                 _modelPathBox.Text = installedPath;
             else
-                _modelPathBox.Text = Path.Combine("/data/OrbisAI", model.RelativeInstallPath);
+                _modelPathBox.Text = Path.Combine(_runtimeSettings.ModelLibraryRoot, model.RelativeInstallPath);
 
             _modelRuntimeStatus.Text = "Selected " + model.DisplayName + ". Import its local GGUF or load an installed file.";
             _modelPathBox.Focus();
@@ -1808,15 +1823,33 @@ namespace OrbisAI.UI
             if (_inferenceBusy) { _modelRuntimeStatus.Text = "Another local operation is still running."; return; }
             ModelDefinition selected = ModelCatalog.Find(_selectedModelId);
             if (selected == null) { _modelRuntimeStatus.Text = "Choose a valid model first."; return; }
+
+            string dataRoot;
+            try { dataRoot = ModelImportService.ResolveDataRoot(selected.Id, _modelPathBox.Text); }
+            catch (Exception pathError)
+            {
+                _modelRuntimeStatus.Text = "Invalid model library path: " + pathError.Message;
+                return;
+            }
+
             if (string.Equals(_loadedModelId, selected.Id, StringComparison.Ordinal) && _inference != null && _inference.IsReady)
             {
                 string unloadError;
                 if (!_inference.UnloadModel(out unloadError)) { _modelRuntimeStatus.Text = "Could not unload the active model: " + (unloadError ?? "Unknown error"); return; }
                 _loadedModelId = null;
             }
-            bool removed = ModelImportService.RemoveInstalledModel(selected.Id, "/data/OrbisAI");
+
+            _runtimeSettings.ModelLibraryRoot = dataRoot;
+            try { if (_settingsStore != null) _settingsStore.Save(_runtimeSettings); }
+            catch (Exception saveError)
+            {
+                _modelRuntimeStatus.Text = "Could not save the model library path: " + saveError.Message;
+                return;
+            }
+
+            bool removed = ModelImportService.RemoveInstalledModel(selected.Id, dataRoot);
             _modelRuntimeStatus.Text = removed ? selected.DisplayName + " removed from local storage." : "No installed model file was found for this assistant.";
-            _modelPathBox.Text = Path.Combine("/data/OrbisAI", selected.RelativeInstallPath);
+            _modelPathBox.Text = Path.Combine(dataRoot, selected.RelativeInstallPath);
         }
 
         private void BeginModelImport()
@@ -1838,6 +1871,26 @@ namespace OrbisAI.UI
             if (selectedModel == null || sourcePath.Length == 0)
             {
                 _modelRuntimeStatus.Text = "Choose a model and enter a local GGUF source path.";
+                return;
+            }
+
+            string dataRoot;
+            try
+            {
+                dataRoot = ModelImportService.ResolveDataRoot(selectedModel.Id, _modelPathBox.Text);
+                if (!Directory.Exists(dataRoot))
+                {
+                    if (string.Equals(dataRoot, RuntimeInferenceSettings.DefaultModelLibraryRoot, StringComparison.Ordinal))
+                        Directory.CreateDirectory(dataRoot);
+                    else
+                        throw new DirectoryNotFoundException("The selected model library folder is not mounted or accessible.");
+                }
+                _runtimeSettings.ModelLibraryRoot = dataRoot;
+                if (_settingsStore != null) _settingsStore.Save(_runtimeSettings);
+            }
+            catch (Exception pathError)
+            {
+                _modelRuntimeStatus.Text = "Model library path error: " + pathError.Message;
                 return;
             }
 
@@ -1867,7 +1920,7 @@ namespace OrbisAI.UI
                 try
                 {
                     ModelImportResult result = new ModelImportService().Import(
-                        selectedModel.Id, sourcePath, "/data/OrbisAI");
+                        selectedModel.Id, sourcePath, dataRoot);
                     installedPath = result.InstalledPath;
                     loadAttempted = true;
                     loaded = _inference.LoadModel(installedPath, _runtimeSettings.Copy(), selectedModel.Architecture, out error);
@@ -1876,7 +1929,7 @@ namespace OrbisAI.UI
                         // The import passed GGUF metadata checks, but llama.cpp is
                         // authoritative for tensor/model compatibility. Do not leave
                         // an unusable file presented as an installed model.
-                        ModelImportService.RemoveInstalledModel(selectedModel.Id, "/data/OrbisAI");
+                        ModelImportService.RemoveInstalledModel(selectedModel.Id, dataRoot);
                         installedPath = null;
                     }
                 }
@@ -1934,6 +1987,24 @@ namespace OrbisAI.UI
             ModelDefinition selectedModel = ModelCatalog.Find(_selectedModelId);
             if (selectedModel == null) { _modelRuntimeStatus.Text = "Choose a valid model first."; return; }
             string modelPath = (_modelPathBox.Text ?? string.Empty).Trim();
+            string dataRoot;
+            string verifiedPath;
+            try
+            {
+                dataRoot = ModelImportService.ResolveDataRoot(selectedModel.Id, modelPath);
+                if (!ModelImportService.IsInstalled(selectedModel.Id, dataRoot, out verifiedPath) ||
+                    !string.Equals(Path.GetFullPath(modelPath), Path.GetFullPath(verifiedPath), StringComparison.Ordinal))
+                    throw new InvalidDataException("The selected file is not the checksum-verified model artifact in the catalog.");
+                _runtimeSettings.ModelLibraryRoot = dataRoot;
+                if (_settingsStore != null) _settingsStore.Save(_runtimeSettings);
+                modelPath = verifiedPath;
+            }
+            catch (Exception pathError)
+            {
+                _modelRuntimeStatus.Text = "Model verification failed: " + pathError.Message;
+                return;
+            }
+
             try
             {
                 _inference.ResetCancellation();

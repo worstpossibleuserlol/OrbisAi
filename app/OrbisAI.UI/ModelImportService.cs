@@ -31,6 +31,30 @@ namespace OrbisAI.UI
             _availableBytes = availableBytes;
         }
 
+        public static string ResolveDataRoot(string modelId, string installedModelPath)
+        {
+            ModelDefinition model = ModelCatalog.Find(modelId);
+            if (model == null || string.IsNullOrWhiteSpace(installedModelPath))
+                throw new InvalidDataException("A model identifier and full installed model path are required.");
+
+            string fullPath = Path.GetFullPath(installedModelPath.Trim());
+            string relativePath = model.RelativeInstallPath.TrimStart(
+                Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string suffix = Path.DirectorySeparatorChar + relativePath;
+            if (!fullPath.EndsWith(suffix, StringComparison.Ordinal))
+                throw new InvalidDataException("The path must end with " + model.RelativeInstallPath + ".");
+
+            string root = fullPath.Substring(0, fullPath.Length - suffix.Length);
+            string pathRoot = Path.GetPathRoot(fullPath) ?? string.Empty;
+            string normalizedRoot = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string normalizedPathRoot = pathRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (normalizedRoot.Length == 0 ||
+                string.Equals(normalizedRoot, normalizedPathRoot, StringComparison.Ordinal))
+                throw new InvalidDataException("Choose a model library folder below the filesystem root.");
+
+            return Path.GetFullPath(root);
+        }
+
         // Production import requires the catalog-pinned file size and SHA-256.
         public ModelImportResult Import(string modelId, string sourcePath, string dataRoot)
         {

@@ -50,7 +50,7 @@ To replace an invalid local file deliberately:
 python3 tools/download-models.py --model orbis-lite --overwrite
 ```
 
-Interrupted downloads leave no final file. A retry restarts the incomplete transfer; the script does not resume partial downloads. Keep downloaded GGUF files out of Git. Copy them to a PS4-visible location supported by the console build, then import them through Model Center. The app itself never downloads models and inference does not require network access.
+Interrupted downloads leave no final file. A retry restarts the incomplete transfer; the script does not resume partial downloads. Keep downloaded GGUF files out of Git. Copy each model into the matching catalog folder under a PS4-visible writable location, then set Model Center's full installed-model path to that model's catalog destination (for example, `<library-root>/models/nano/SmolLM2-360M-Instruct-Q4_K_M.gguf`). Model Center derives and persists the library root. The folder must already be mounted; OrbisAI does not mount USB devices. The app itself never downloads models and inference does not require network access.
 
 ## Quantization and importer checks
 

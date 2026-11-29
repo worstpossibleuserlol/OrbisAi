@@ -45,11 +45,13 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] Conversation search is available in the History UI.
 - [x] ORBA archive import validates the source and assigns a new conversation ID.
 - [x] ORBA archive export validates the source and refuses overwrite.
-- [x] Runtime settings are versioned; legacy ORBSCFG1 settings migrate to ORBSCFG2 defaults.
+- [x] Runtime settings use ORBSCFG3 with a persisted model-library root; ORBSCFG1/2 settings remain readable and migrate to the default root.
 - [x] Conversation storage size can be reported from actual file lengths.
 - [x] Build a checksummed rebuildable conversation index; host tests verify missing/corrupt index reconstruction and lazy history summaries.
 - [ ] Test low-space/full-storage and power-loss behavior against real PS4 Savedata.
-- [ ] Validate a user-selected external model-library path through supported PS4 filesystem APIs; the current path entry requires an already-mounted accessible location.
+- [x] Add a configurable model-library root, persist it, route model import/remove/load through it, and reject paths that do not match the selected model's catalog slot.
+- [x] Verify the selected installed model against its catalog-pinned size/SHA-256 sidecar before passing it to llama.cpp.
+- [ ] Verify a USB/external model-library mount through supported filesystem APIs on physical PS4 hardware.
 - [x] No cloud inference endpoint or provider API key is used by the local generation path.
 
 ## Television UI and tools

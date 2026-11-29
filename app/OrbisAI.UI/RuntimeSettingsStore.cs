@@ -13,6 +13,9 @@ namespace OrbisAI.UI
         public float Temperature;
         public float TopP;
         public string ModelId;
+        public string ModelLibraryRoot;
+
+        public const string DefaultModelLibraryRoot = "/data/OrbisAI";
 
         public static RuntimeInferenceSettings Defaults()
         {
@@ -23,7 +26,8 @@ namespace OrbisAI.UI
                 MaxNewTokens = 192,
                 Temperature = 0.7f,
                 TopP = 0.9f,
-                ModelId = "orbis-nano"
+                ModelId = "orbis-nano",
+                ModelLibraryRoot = DefaultModelLibraryRoot
             };
         }
 
@@ -36,13 +40,18 @@ namespace OrbisAI.UI
                 MaxNewTokens = MaxNewTokens,
                 Temperature = Temperature,
                 TopP = TopP,
-                ModelId = ModelId
+                ModelId = ModelId,
+                ModelLibraryRoot = ModelLibraryRoot
             };
         }
 
         public bool Validate(out string error)
         {
-            if (ModelCatalog.Find(ModelId) == null)
+            if (string.IsNullOrWhiteSpace(ModelLibraryRoot) || ModelLibraryRoot.Length > 512 ||
+                !Path.IsPathRooted(ModelLibraryRoot) ||
+                ModelLibraryRoot.IndexOf('\n') >= 0 || ModelLibraryRoot.IndexOf('\r') >= 0)
+                error = "Model library root must be an absolute path no longer than 512 characters.";
+            else if (ModelCatalog.Find(ModelId) == null)
                 error = "Selected model identifier is not in the model catalog.";
             else if (Threads < 1 || Threads > 16)
                 error = "CPU threads must be between 1 and 16.";
@@ -70,7 +79,7 @@ namespace OrbisAI.UI
     // It deliberately avoids a JSON runtime dependency on the legacy Mono target.
     internal sealed class RuntimeSettingsStore
     {
-        private const string Header = "ORBSCFG2";
+        private const string Header = "ORBSCFG3";
         private const int MaximumFileBytes = 4096;
 
         private readonly string _path;
@@ -99,9 +108,10 @@ namespace OrbisAI.UI
                 throw new InvalidDataException("Runtime settings file has an invalid size.");
 
             string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
-            bool legacy = lines.Length == 6 && lines[0] == "ORBSCFG1";
-            bool current = lines.Length == 7 && lines[0] == Header;
-            if (!legacy && !current)
+            bool legacyV1 = lines.Length == 6 && lines[0] == "ORBSCFG1";
+            bool legacyV2 = lines.Length == 7 && lines[0] == "ORBSCFG2";
+            bool current = lines.Length == 8 && lines[0] == Header;
+            if (!legacyV1 && !legacyV2 && !current)
                 throw new InvalidDataException("Runtime settings file has an invalid header or field count.");
 
             RuntimeInferenceSettings result = RuntimeInferenceSettings.Defaults();
@@ -117,8 +127,10 @@ namespace OrbisAI.UI
                 !TryReadFloat(lines[4], "temperature", out temperature) ||
                 !TryReadFloat(lines[5], "top_p", out topP))
                 throw new InvalidDataException("Runtime settings contain a missing or invalid value.");
-            if (current && !TryReadString(lines[6], "model_id", out result.ModelId))
+            if ((legacyV2 || current) && !TryReadString(lines[6], "model_id", out result.ModelId))
                 throw new InvalidDataException("Runtime settings contain an invalid selected model identifier.");
+            if (current && !TryReadPath(lines[7], "model_library_root", out result.ModelLibraryRoot))
+                throw new InvalidDataException("Runtime settings contain an invalid model library root.");
 
             result.Threads = threads;
             result.ContextTokens = contextTokens;
@@ -150,7 +162,8 @@ namespace OrbisAI.UI
                 "max_new_tokens=" + settings.MaxNewTokens.ToString(CultureInfo.InvariantCulture),
                 "temperature=" + settings.Temperature.ToString("R", CultureInfo.InvariantCulture),
                 "top_p=" + settings.TopP.ToString("R", CultureInfo.InvariantCulture),
-                "model_id=" + settings.ModelId
+                "model_id=" + settings.ModelId,
+                "model_library_root=" + settings.ModelLibraryRoot
             }) + "\n";
 
             byte[] bytes = new UTF8Encoding(false).GetBytes(content);
@@ -227,6 +240,17 @@ namespace OrbisAI.UI
                 return false;
             value = line.Substring(prefix.Length);
             return value.Length > 0 && value.Length <= 64;
+        }
+
+        private static bool TryReadPath(string line, string key, out string value)
+        {
+            value = null;
+            string prefix = key + "=";
+            if (!line.StartsWith(prefix, StringComparison.Ordinal))
+                return false;
+            value = line.Substring(prefix.Length);
+            return value.Length > 0 && value.Length <= 512 &&
+                Path.IsPathRooted(value) && value.IndexOf('\n') < 0 && value.IndexOf('\r') < 0;
         }
 
         private static bool TryReadFloat(string line, string key, out float value)

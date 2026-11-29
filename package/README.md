@@ -61,3 +61,8 @@ CI does **not** establish that:
 - Memory use, generation speed, thermals, stability or the 1.6–2.0 GB installed-size target are acceptable on a console.
 
 The final 2.0.0 product must not be described as fully hardware-verified until those checks pass.
+
+
+## Configurable model-library folder
+
+Model Center's full installed-model path field can point to the catalog-relative model file below any already-mounted writable directory. The app derives the root by checking the selected model's exact catalog path suffix and persists it in ORBSCFG3 runtime settings. Older ORBSCFG1/2 settings migrate to the default `/data/OrbisAI` root. Import, removal and installed-model loading all use the saved root; before loading, the app rechecks the catalog-pinned file size and SHA-256 sidecar. A custom folder must already be mounted by the console environment; automatic USB mounting is not implemented or hardware-verified.
