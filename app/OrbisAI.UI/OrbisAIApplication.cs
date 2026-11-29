@@ -776,7 +776,7 @@ namespace OrbisAI.UI
                 try { _settingsStore.Save(_runtimeSettings); }
                 catch (Exception saveError)
                 {
-                    _modelRuntimeStatus.Text = "Model selected; preference could not be saved: " + saveError.Message;
+                    RecordStorageWarning("Model selection preference could not be saved: " + saveError.Message);
                 }
             }
 
