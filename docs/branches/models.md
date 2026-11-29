@@ -1,12 +1,10 @@
-# Model catalog branch — OrbisAI 2.0.0
+# Bundled model catalog — OrbisAI 2.0.0
 
 ## Ownership
 
-This branch owns the local GGUF catalog, source attribution, integrity rules and safe model-import lifecycle. The user-facing assistant identities are Orbis Nano, Orbis Lite and Orbis Plus.
+This branch owns the catalog, model source attribution, immutable artifact pins and integrity policy for the three assistants: Orbis Nano, Orbis Lite and Orbis Plus.
 
-The source of truth is models/manifest.json. The managed catalog in app/OrbisAI.UI/ModelCatalog.cs mirrors its model identity, architecture, quantization, pinned revision, checksum, filename and byte-size values. Update both together and keep the manifest validator and importer tests in sync.
-
-## Integrated 2.0.0 catalog
+## Included model catalog
 
 | Assistant | Base model | GGUF architecture | Quantization | Exact file size |
 |---|---|---|---|---:|
@@ -14,30 +12,32 @@ The source of truth is models/manifest.json. The managed catalog in app/OrbisAI.
 | Orbis Lite | Qwen3 0.6B | qwen3 | Q4_K_M | 484,220,320 bytes |
 | Orbis Plus | Qwen2.5 1.5B Instruct | qwen2 | Q4_K_M | 986,048,512 bytes |
 
-All three entries use GGUF file type 15. Exact filenames, immutable source revisions, SHA-256 digests, upstream model cards and license sources are recorded in models/manifest.json. The model-weight total is 1,740,859,392 bytes (about 1,741 decimal MB). This is the weight total only; it does not prove the complete installed-size budget.
+The exact filenames, immutable source revisions, SHA-256 digests, model cards and license sources are recorded in models/manifest.json. The weights total 1,740,859,392 bytes.
 
-## Implemented and CI-verified
+## Single-package lifecycle
 
-- Schema-v2 manifest validation checks unique IDs/names/paths, path traversal, format, offline policy, size totals and source-revision/checksum syntax.
-- The connected-computer downloader uses immutable source revisions, streams files to temporary paths, verifies exact byte size and SHA-256, then atomically promotes verified GGUF files.
-- The managed importer checks the expected model identity, file size, SHA-256, GGUF metadata, architecture, quantization/file type and embedded chat-template metadata before a model is marked available.
-- Imports are staged so an interrupted or invalid file cannot replace a known-good installed model.
-- The model-library root is configurable and persisted in versioned runtime settings. Import, removal and load resolve through that root and re-check the catalog-pinned integrity sidecar.
-- Model binaries remain external downloads. They are not committed to Git and are not bundled in OrbisAI_2.0.0.pkg.
-- Release validation downloaded all three exact model artifacts, re-verified their sizes and SHA-256 values, then loaded each real model with the host llama.cpp smoke test. The test formatted its embedded chat template, generated non-empty output, exercised cancellation/reset and unloaded each model successfully (validation run 46233525335).
+- Model binaries are not committed to Git history.
+- The release workflow downloads the exact immutable GGUF artifacts during the build and checks pinned byte sizes and SHA-256 values.
+- The package builder independently rechecks the files and copies them to the catalog paths under /app0/models.
+- The final PS4 PKG contains the managed app, native PRX, runtime assets and all three GGUF files together.
+- The user-facing app contains no model-import, model-copy or model-download feature. It selects one bundled model and loads it directly from package storage.
+- The runtime rechecks the model's file size and SHA-256 on a background worker before native loading. The native engine verifies the loaded architecture and uses the GGUF's embedded chat template.
+- Only one model is kept resident in inference memory at a time.
 
-## Current status
+## Build-time downloader
 
-**Source-pinned and host-tested.**
+tools/download-models.py is a developer/CI packaging helper. It does not run on the PS4 and is not part of the app's first-run flow. Use it on a connected development computer to retrieve and verify the exact pinned model files.
 
-The catalog, importer, downloader and host inference paths are validated by CI. This is not proof that the models fit, load or perform acceptably on a physical PS4.
+## Validation status
+
+The exact three artifacts passed host-side llama.cpp load, template-formatting, generation, cancellation/reset and unload smoke tests. This is not physical-PS4 validation.
 
 ## Remaining target-console checks
 
-1. Import each verified model from storage actually mounted by the target console.
-2. Load and unload each model on the declared firmware, with only one model resident at a time.
-3. Measure peak memory, load time, generation speed, thermals and repeated-run stability.
-4. Verify cancellation, switching and clean shutdown on the target runtime.
-5. Measure app, model, cache, staging and backup space before approving a complete installed-size budget.
+1. Install and launch the bundled PKG on the declared firmware.
+2. Verify that the app can read all three model files from /app0/models.
+3. Load, switch and unload each model while keeping only one resident.
+4. Measure peak memory, model load time, generation speed, thermals and repeated-run stability.
+5. Verify generation, cancellation, clean exit and saved conversation behavior with the bundled models.
 
 Do not label a model PS4-ready until those hardware checks have passing evidence.
