@@ -21,7 +21,7 @@ namespace OrbisAI.Storage.Tests
             Directory.CreateDirectory(root);
             string source = Path.Combine(root, "source.gguf");
             string dataRoot = Path.Combine(root, "data");
-            WriteFakeGguf(source, 1024);
+            WriteFakeGguf(source, 1024, "qwen3", true);
             ModelImportService importer = new ModelImportService(delegate { return 1024L * 1024L * 1024L; });
 
             ModelImportResult result = importer.Import("orbis-lite", source, dataRoot, null);
@@ -32,8 +32,20 @@ namespace OrbisAI.Storage.Tests
                 "installed model checksum and sidecar verify");
             Assert(verifiedPath == result.InstalledPath, "installed path is stable");
 
+            rejected = false;
+            try { importer.Import("orbis-nano", source, dataRoot, null); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "GGUF architecture cannot be imported into the wrong assistant slot");
+
+            string noTemplate = Path.Combine(root, "no-template.gguf");
+            WriteFakeGguf(noTemplate, 1024, "qwen3", false);
+            rejected = false;
+            try { importer.Import("orbis-lite", noTemplate, dataRoot, null); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "model without GGUF chat template is rejected");
+
             byte[] original = File.ReadAllBytes(result.InstalledPath);
-            WriteFakeGguf(source, 2048);
+            WriteFakeGguf(source, 2048, "qwen3", true);
             bool rejected = false;
             try
             {
@@ -60,7 +72,7 @@ namespace OrbisAI.Storage.Tests
             try
             {
                 ModelImportService lowSpace = new ModelImportService(delegate { return 1; });
-                lowSpace.Import("orbis-plus", source, dataRoot, null);
+                lowSpace.Import("orbis-lite", source, dataRoot, null);
             }
             catch (IOException) { rejected = true; }
             Assert(rejected, "insufficient free space is rejected before copy");
@@ -68,7 +80,8 @@ namespace OrbisAI.Storage.Tests
             Console.WriteLine("Model import tests passed (" + _assertions + " assertions).");
         }
 
-        private static void WriteFakeGguf(string path, int payloadBytes)
+        private static void WriteFakeGguf(string path, int payloadBytes,
+            string architecture, bool includeChatTemplate)
         {
             using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.Write))
             using (BinaryWriter writer = new BinaryWriter(stream))
@@ -76,11 +89,27 @@ namespace OrbisAI.Storage.Tests
                 writer.Write(new byte[] { (byte)'G', (byte)'G', (byte)'U', (byte)'F' });
                 writer.Write((uint)3);
                 writer.Write((ulong)1);
-                writer.Write((ulong)1);
+                writer.Write((ulong)(includeChatTemplate ? 2 : 1));
+                WriteGgufString(writer, "general.architecture");
+                writer.Write((uint)8);
+                WriteGgufString(writer, architecture);
+                if (includeChatTemplate)
+                {
+                    WriteGgufString(writer, "tokenizer.chat_template");
+                    writer.Write((uint)8);
+                    WriteGgufString(writer, "chatml");
+                }
                 writer.Write(new byte[payloadBytes]);
                 while (stream.Length < 16L * 1024L * 1024L)
                     writer.Write((byte)0);
             }
+        }
+
+        private static void WriteGgufString(BinaryWriter writer, string value)
+        {
+            byte[] bytes = new UTF8Encoding(false, true).GetBytes(value);
+            writer.Write((ulong)bytes.Length);
+            writer.Write(bytes);
         }
 
         private static bool ByteArraysEqual(byte[] left, byte[] right)

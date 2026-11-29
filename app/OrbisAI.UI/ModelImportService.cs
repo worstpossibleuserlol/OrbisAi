@@ -52,7 +52,7 @@ namespace OrbisAI.UI
             FileInfo sourceInfo = new FileInfo(source);
             if (sourceInfo.Length < MinimumGgufBytes)
                 throw new InvalidDataException("The selected file is too small to be a supported model GGUF.");
-            ValidateGgufHeader(source);
+            ValidateGgufMetadata(source, model.Architecture);
 
             string relative = model.RelativeInstallPath;
             string destination = Path.GetFullPath(Path.Combine(root, relative));
@@ -151,15 +151,16 @@ namespace OrbisAI.UI
             try
             {
                 string[] lines = File.ReadAllLines(path + ".orbisai", new UTF8Encoding(false, true));
-                if (lines.Length != 4 || lines[0] != "ORBISAI-MODEL-1" ||
-                    lines[1] != "id=" + model.Id)
+                if (lines.Length != 5 || lines[0] != "ORBISAI-MODEL-2" ||
+                    lines[1] != "id=" + model.Id ||
+                    lines[2] != "architecture=" + model.Architecture)
                     return false;
 
                 long expectedLength;
-                if (!long.TryParse(lines[2].Substring(lines[2].IndexOf('=') + 1),
+                if (!long.TryParse(lines[3].Substring(lines[3].IndexOf('=') + 1),
                     NumberStyles.Integer, CultureInfo.InvariantCulture, out expectedLength))
                     return false;
-                string expectedHash = lines[3].Substring(lines[3].IndexOf('=') + 1);
+                string expectedHash = lines[4].Substring(lines[4].IndexOf('=') + 1);
                 FileInfo info = new FileInfo(path);
                 if (info.Length != expectedLength || !IsSha256(expectedHash))
                     return false;
@@ -201,10 +202,10 @@ namespace OrbisAI.UI
                 File.Delete(metadataStaging);
         }
 
-        private static void ValidateGgufHeader(string path)
+        private static void ValidateGgufMetadata(string path, string expectedArchitecture)
         {
             using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (BinaryReader reader = new BinaryReader(stream))
+            using (BinaryReader reader = new BinaryReader(stream, new UTF8Encoding(false, true)))
             {
                 byte[] magic = reader.ReadBytes(4);
                 if (magic.Length != 4 || magic[0] != (byte)'G' || magic[1] != (byte)'G' ||
@@ -213,10 +214,114 @@ namespace OrbisAI.UI
 
                 uint version = reader.ReadUInt32();
                 ulong tensors = reader.ReadUInt64();
-                ulong metadata = reader.ReadUInt64();
+                ulong metadataCount = reader.ReadUInt64();
                 if (version < 2 || version > 3 || tensors == 0 || tensors > 1000000 ||
-                    metadata == 0 || metadata > 100000)
+                    metadataCount == 0 || metadataCount > 100000)
                     throw new InvalidDataException("The GGUF header has an unsupported version or invalid counts.");
+
+                string architecture = null;
+                bool hasChatTemplate = false;
+                for (ulong index = 0; index < metadataCount; index++)
+                {
+                    string key = ReadGgufString(reader);
+                    uint valueType = reader.ReadUInt32();
+                    if (key == "general.architecture" && valueType == 8)
+                    {
+                        architecture = ReadGgufString(reader);
+                    }
+                    else if (key == "tokenizer.chat_template" && valueType == 8)
+                    {
+                        string template = ReadGgufString(reader);
+                        hasChatTemplate = !string.IsNullOrWhiteSpace(template);
+                    }
+                    else if (key == "tokenizer.chat_template" && valueType == 9)
+                    {
+                        uint elementType = reader.ReadUInt32();
+                        ulong elementCount = reader.ReadUInt64();
+                        if (elementCount > 10000)
+                            throw new InvalidDataException("The GGUF chat-template array is too large.");
+                        if (elementType == 8)
+                        {
+                            for (ulong item = 0; item < elementCount; item++)
+                            {
+                                string template = ReadGgufString(reader);
+                                if (!string.IsNullOrWhiteSpace(template))
+                                    hasChatTemplate = true;
+                            }
+                        }
+                        else
+                        {
+                            SkipGgufArray(reader, elementType, elementCount);
+                        }
+                    }
+                    else
+                    {
+                        SkipGgufValue(reader, valueType);
+                    }
+                }
+
+                if (!string.Equals(architecture, expectedArchitecture, StringComparison.Ordinal))
+                    throw new InvalidDataException("GGUF architecture mismatch. Expected " +
+                        expectedArchitecture + " but found " + (architecture ?? "missing") + ".");
+                if (!hasChatTemplate)
+                    throw new InvalidDataException("The GGUF file does not contain a supported tokenizer.chat_template value.");
+            }
+        }
+
+        private static string ReadGgufString(BinaryReader reader)
+        {
+            ulong length = reader.ReadUInt64();
+            if (length > 1024UL * 1024UL ||
+                length > (ulong)(reader.BaseStream.Length - reader.BaseStream.Position))
+                throw new InvalidDataException("A GGUF metadata string is invalid or truncated.");
+
+            byte[] bytes = reader.ReadBytes((int)length);
+            if ((ulong)bytes.Length != length)
+                throw new EndOfStreamException("GGUF metadata string is truncated.");
+            return new UTF8Encoding(false, true).GetString(bytes);
+        }
+
+        private static void SkipGgufArray(BinaryReader reader, uint elementType, ulong count)
+        {
+            if (count > 1000000)
+                throw new InvalidDataException("A GGUF metadata array exceeds the supported element limit.");
+            for (ulong index = 0; index < count; index++)
+                SkipGgufValue(reader, elementType);
+        }
+
+        private static void SkipGgufValue(BinaryReader reader, uint valueType)
+        {
+            switch (valueType)
+            {
+                case 0:
+                case 1:
+                case 7:
+                    reader.ReadByte();
+                    return;
+                case 2:
+                case 3:
+                    reader.ReadUInt16();
+                    return;
+                case 4:
+                case 5:
+                case 6:
+                    reader.ReadUInt32();
+                    return;
+                case 8:
+                    ReadGgufString(reader);
+                    return;
+                case 9:
+                    uint elementType = reader.ReadUInt32();
+                    ulong count = reader.ReadUInt64();
+                    SkipGgufArray(reader, elementType, count);
+                    return;
+                case 10:
+                case 11:
+                case 12:
+                    reader.ReadUInt64();
+                    return;
+                default:
+                    throw new InvalidDataException("The GGUF metadata contains an unknown value type.");
             }
         }
 
@@ -242,8 +347,9 @@ namespace OrbisAI.UI
 
         private static void WriteMetadata(string path, ModelDefinition model, long size, string sha256)
         {
-            string content = "ORBISAI-MODEL-1\n" +
+            string content = "ORBISAI-MODEL-2\n" +
                 "id=" + model.Id + "\n" +
+                "architecture=" + model.Architecture + "\n" +
                 "size=" + size.ToString(CultureInfo.InvariantCulture) + "\n" +
                 "sha256=" + sha256 + "\n";
             byte[] bytes = new UTF8Encoding(false).GetBytes(content);
