@@ -257,7 +257,13 @@ namespace OrbisAI.UI
                 throw new IOException("The export destination already exists.");
             string temporary = destination + ".tmp";
             if (File.Exists(temporary))
-                throw new IOException("An unfinished export file already exists at the destination.");
+            {
+                try { File.Delete(temporary); }
+                catch (Exception cleanupError)
+                {
+                    throw new IOException("An unfinished export file could not be cleared from the destination.", cleanupError);
+                }
+            }
 
             try
             {
