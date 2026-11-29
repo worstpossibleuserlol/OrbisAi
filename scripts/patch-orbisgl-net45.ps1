@@ -1897,4 +1897,46 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/BasePlayer.cs" @'
                         CurrentTime += TimeSpan.FromSeconds(Readed / (double)BufferSize);
 '@
 
+
+# Reject short fmt chunks before reading their fields, and require a complete
+# data chunk made of whole PCM sample frames before playback starts.
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+                case "fmt ":
+                    var Format = new CHUNKINFO<FORMATCHUNK>();
+'@ @'
+                case "fmt ":
+                    if (Info.ChunkSize < 16)
+                        throw new InvalidDataException("WAV fmt chunk is shorter than the PCM format header.");
+                    var Format = new CHUNKINFO<FORMATCHUNK>();
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+                        Format.Data.WBlockAlign != Format.Data.WChannels * 2)
+'@ @'
+                        Format.Data.WBlockAlign != Format.Data.WChannels * 2 ||
+                        Format.Data.DAvgBytesPerSec != (uint)Format.Data.WBlockAlign * Format.Data.DSamplesPerSec)
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+            while (Stream.BaseStream.Position + 8 <= Stream.BaseStream.Length)
+            {
+                ReadChunk();
+            }
+        }
+
+        private void ReadChunk()
+'@ @'
+            while (Stream.BaseStream.Position + 8 <= Stream.BaseStream.Length)
+            {
+                ReadChunk();
+            }
+
+            if (Format.WBlockAlign == 0 || DataOffset <= 0 || DataSize <= 0 ||
+                DataSize % Format.WBlockAlign != 0)
+                throw new InvalidDataException("WAV file is missing valid PCM format or frame-aligned audio data.");
+        }
+
+        private void ReadChunk()
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
