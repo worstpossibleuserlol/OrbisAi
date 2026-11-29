@@ -46,19 +46,19 @@ static int test_model(OrbisAiEngine * engine, const char * path, const char * ex
             engine, path, &options, error, sizeof(error));
         cancel_loader.join();
         if (cancelled_load != ORBISAI_ENGINE_CANCELLED) {
-            std::fprintf(stderr, "Model loading did not stop on request (%d): %s\\n",
+            std::fprintf(stderr, "Model loading did not stop on request (%d): %s\n",
                 cancelled_load, error);
             if (orbisai_engine_is_ready(engine) != 0)
                 orbisai_engine_unload_model(engine);
             return 1;
         }
         if (orbisai_engine_is_ready(engine) != 0) {
-            std::fprintf(stderr, "Cancelled model load left a partially ready engine.\\n");
+            std::fprintf(stderr, "Cancelled model load left a partially ready engine.\n");
             orbisai_engine_unload_model(engine);
             return 1;
         }
         orbisai_engine_reset_cancel(engine);
-        error[0] = '\\0';
+        error[0] = '\0';
     }
 
     int32_t result = orbisai_engine_load_model(engine, path, &options, error, sizeof(error));
