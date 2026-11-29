@@ -804,6 +804,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
             IntPtr pStructBuff = Marshal.AllocHGlobal(96);
 '@ @'
             IntPtr pStructBuff = Marshal.AllocHGlobal(96);
+            int rst;
             try
             {
 '@
@@ -820,6 +821,12 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
             }
 
             if (rst == Constants.ORBIS_OK)
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
+            int rst = sceImeDialogInit(pParam, null);
+'@ @'
+            rst = sceImeDialogInit(pParam, null);
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
