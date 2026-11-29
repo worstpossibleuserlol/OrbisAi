@@ -12,9 +12,9 @@ The script creates and validates the 512×512 `package/sce_sys/icon0.png` asset.
 
 ## OrbisAI 2.0.0 package
 
-The final package workflow is `.github/workflows/orbisai-final-package.yml`. On release commit `ea3a3a09e76e3ad169684b873bf6e4fb8f394fca`, all three jobs completed successfully:
+The final package workflow is `.github/workflows/orbisai-final-package.yml`. On release commit `e09bb62c31e97b9efff846ae6a222129da8f5222`, all three jobs completed successfully:
 
-- [Managed OrbisGL application and storage/tool regression tests](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46229841750).
+- [Managed OrbisGL application and storage/tool regression tests](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231851972).
 - Native llama.cpp PRX cross-compilation using the pinned OpenOrbis SDK.
 - Assembly of the PS4 PKG using the PS4-OpenOrbis-Mono 2.0 template and pinned LibOrbisPkg build.
 
@@ -24,12 +24,12 @@ The final package workflow is `.github/workflows/orbisai-final-package.yml`. On 
 | --- | --- |
 | File name | `OrbisAI_2.0.0.pkg` |
 | Size | 85,131,264 bytes (81.19 MiB) |
-| SHA-256 | `58baaf6a3857f7f6c8acb9a5a988352777b8d8c3fe708aa5e7a087217161fb3e` |
+| SHA-256 | `5cfdeb71aebdc02c340da82e40e8c01de92737f0b78936e48e82c11293728959` |
 | Title ID | `ORBI26001` |
 | Content ID | `IV0000-ORBI26001_00-ORBISAI000000000` |
 | Package type | Unsigned PS4 PKG |
 
-The package was built and published from the source commit above. CI passed the managed application and regression tests, host/model/native tests, OpenOrbis PRX cross-build and final PKG assembly. Later model-pin and importer changes require a fresh release build before a refreshed PKG can be called final.
+The package was built and published from the source commit above. CI passed the managed application and regression tests, host/model/native tests, OpenOrbis PRX cross-build and final PKG assembly. The model-pinned source commit was rebuilt and published by the package run above.
 
 ## Model files and first-run setup
 
