@@ -1339,9 +1339,9 @@ namespace OrbisAI.UI
                 "A library has 24 shelves with 18 books on each shelf. How many books are there? Show the calculation."
             };
             _benchmarkButton.Enabled = false;
-            // Keep controller navigation on an enabled control while the
-            // focused benchmark button is temporarily disabled.
-            _diagnosticsRefreshButton.Focus();
+            // Keep controller navigation on the enabled sidebar. The refresh
+            // button's right link points to the disabled benchmark control.
+            _navDiagnostics.Focus();
             _benchmarkSummaryLabel.Text = "Running three fixed prompts against " + modelId +
                 ". Keep the app open; cancel is available through the normal stop control.";
             Interlocked.Exchange(ref _operationCancellationRequested, 0);
