@@ -25,6 +25,7 @@ namespace OrbisAI.Storage.Tests
             RunHistorySelectionTests();
             RunRuntimeSettingsTests();
             RunStreamingUtf8DecoderTests();
+            RunNativeResponseTextTests();
             RunMarkdownTests();
             RunMetadataTests(Path.Combine(root, "metadata"));
             RunPromptTests(Path.Combine(root, "prompts"));
@@ -130,6 +131,11 @@ namespace OrbisAI.Storage.Tests
             Assert(result != null && error == null, "context builder returns a valid chat");
             Assert(result[0].Role == "system" && result[result.Count - 1].Content == "Current question",
                 "system and current user prompt retain their required positions");
+
+            const string formattedPrompt = "\n    int answer = 42;\n        return answer;\n";
+            result = ConversationContextBuilder.Build(null, formattedPrompt, 512, "system", out error);
+            Assert(result != null && result[result.Count - 1].Content == formattedPrompt,
+                "chat context preserves leading indentation and trailing line breaks");
             Assert(result.Count <= 128, "native message limit is respected");
             Assert(result[result.Count - 2].Content.Length > 0,
                 "a recent overlong turn is clipped instead of discarding all context");
@@ -182,6 +188,15 @@ namespace OrbisAI.Storage.Tests
             try { new StreamingUtf8Decoder().Decode(new byte[] { 0xFF }, true); }
             catch (DecoderFallbackException) { rejected = true; }
             Assert(rejected, "stream decoder rejects malformed UTF-8 instead of silently corrupting output");
+        }
+
+        private static void RunNativeResponseTextTests()
+        {
+            const string formattedResponse = "\n    if (ready)\n        return 42;\n";
+            Assert(InferenceResponseText.Preserve(formattedResponse) == formattedResponse,
+                "native response preservation retains whitespace formatting");
+            Assert(!InferenceResponseText.HasContent(" \r\n\t"),
+                "whitespace-only native output is rejected as empty");
         }
 
         private static void RunMarkdownTests()

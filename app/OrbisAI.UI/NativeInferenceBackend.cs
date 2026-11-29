@@ -326,8 +326,8 @@ namespace OrbisAI.UI
                     return false;
                 }
 
-                response = Utf8.GetString(output, 0, (int)count).Trim();
-                if (response.Length == 0)
+                response = InferenceResponseText.Preserve(Utf8.GetString(output, 0, (int)count));
+                if (!InferenceResponseText.HasContent(response))
                 {
                     error = "The local model returned an empty response.";
                     return false;
@@ -498,7 +498,8 @@ namespace OrbisAI.UI
             }
 
             if (count > 0)
-                response = (result == 0 ? Utf8 : ErrorUtf8).GetString(output, 0, (int)count).Trim();
+                response = InferenceResponseText.Preserve(
+                    (result == 0 ? Utf8 : ErrorUtf8).GetString(output, 0, (int)count));
 
             if (callbackError != null)
             {
@@ -514,7 +515,7 @@ namespace OrbisAI.UI
                 return false;
             }
 
-            if (string.IsNullOrEmpty(response))
+            if (!InferenceResponseText.HasContent(response))
             {
                 error = "The local model returned an empty response.";
                 return false;

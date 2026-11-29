@@ -9,6 +9,21 @@ namespace OrbisAI.UI
 {
     internal sealed class InferenceMessage { public string Role; public string Content; }
 
+    internal static class InferenceResponseText
+    {
+        // Whitespace can be meaningful in code, Markdown and structured output.
+        // Preserve it verbatim; only reject a response that contains no content.
+        public static string Preserve(string value)
+        {
+            return value ?? string.Empty;
+        }
+
+        public static bool HasContent(string value)
+        {
+            return !string.IsNullOrWhiteSpace(value);
+        }
+    }
+
     // Keeps incomplete UTF-8 sequences between native token callbacks and sizes
     // its character buffer from the actual byte count instead of assuming tokens
     // are short. A single native callback may contain up to 64 KiB.

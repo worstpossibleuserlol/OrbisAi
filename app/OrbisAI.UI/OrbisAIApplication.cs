@@ -279,6 +279,9 @@ namespace OrbisAI.UI
             }
             finally
             {
+                // The periodic draft timer may not have fired yet (for example,
+                // on a quick exit). Flush the composer before unmounting storage.
+                PersistComposerDraft();
                 CancelActiveOperation(true);
                 if (_inferenceThread != null && _inferenceThread.IsAlive)
                 {
@@ -2763,8 +2766,8 @@ namespace OrbisAI.UI
             string prompt;
             if (_editingLastPrompt)
             {
-                prompt = (_promptBox.Text ?? string.Empty).Trim();
-                if (prompt.Length == 0)
+                prompt = _promptBox.Text ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(prompt))
                 {
                     _runtimeStatus.Text = "Enter a prompt before regenerating.";
                     _promptBox.Focus();
@@ -2791,8 +2794,8 @@ namespace OrbisAI.UI
                 return;
             }
 
-            string prompt = (_promptBox.Text ?? string.Empty).Trim();
-            if (prompt.Length == 0)
+            string prompt = _promptBox.Text ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(prompt))
                 return;
 
             if (prompt.IndexOf('\0') >= 0)
