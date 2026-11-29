@@ -137,8 +137,9 @@ namespace OrbisAI.Storage.Tests
                     WriteGgufString(writer, "chatml");
                 }
                 writer.Write(new byte[payloadBytes]);
-                while (stream.Length < 16L * 1024L * 1024L)
-                    writer.Write((byte)0);
+                long remaining = 16L * 1024L * 1024L - stream.Length;
+                if (remaining > 0)
+                    writer.Write(new byte[checked((int)remaining)]);
             }
         }
 
@@ -160,8 +161,9 @@ namespace OrbisAI.Storage.Tests
                 writer.Write((ulong)2);
                 WriteGgufString(writer, "{% for message in messages %}{{ message.content }}{% endfor %}");
                 WriteGgufString(writer, "{{ bos_token }}{{ messages[0].content }}");
-                while (stream.Length < 16L * 1024L * 1024L)
-                    writer.Write((byte)0);
+                long remaining = 16L * 1024L * 1024L - stream.Length;
+                if (remaining > 0)
+                    writer.Write(new byte[checked((int)remaining)]);
             }
         }
 
