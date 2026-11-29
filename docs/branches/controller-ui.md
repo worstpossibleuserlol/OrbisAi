@@ -2,36 +2,39 @@
 
 ## Ownership
 
-This branch owns the 16:9 OrbisGL presentation layer, DualShock 4 focus/navigation, PS4 keyboard text entry, profile presentation and all user-facing state/error screens.
+This branch owns the OrbisGL television interface, DualShock 4 navigation/focus, PS4 text-entry path, profile presentation and user-facing runtime/error states.
 
-It consumes stable contracts from runtime, storage and tools. It must not invoke llama.cpp directly or invent state that the backend has not confirmed.
+It consumes runtime, storage and built-in-tool contracts. It must not invoke llama.cpp directly or invent backend state.
 
-## Existing baseline
+## Integrated interface
 
-- The OrbisGL application uses a 1920×1080 target canvas with a 48 px safe margin.
-- The app includes Chat, History, Models, Settings and About pages plus exit confirmation.
-- The sidebar profile control uses a local fallback; the current pinned API does not expose a verified display name/avatar flow in this implementation.
-- Controller focus and model switching are partially connected.
-- Touch controls are disabled in the chat interaction layout.
+- The design target is a 1920×1080, 16:9 landscape television layout with a 48 px safe margin and readable chat typography.
+- The application includes Chat, History, Models, Storage, Tools, Diagnostics, Settings and About surfaces.
+- Chat includes the conversation view and composer, with generation/stop states and a model identity selector.
+- Model Center connects to the three catalog identities and displays import/validation/runtime availability rather than treating catalog presence as proof that a file is installed.
+- History includes search and conversation actions. Storage Center connects to conversation archive import/export and reports measured conversation-file usage.
+- Tools exposes a deterministic calculator and local-model-assisted writing, summarization, translation and code explanation.
+- Diagnostics reports local engine, selected/loaded model, settings and storage status.
+- Controller focus links are wired for the sidebar pages and core actions. The UI includes a PS4 text-entry path and a neutral Local profile fallback where a verified PS4 profile name/avatar is unavailable.
+- The supplied OrbisAI logo is embedded in the managed UI and the package workflow generates the PS4 launcher icon from it.
 
-## 2.0.0 work
+## Controller and TV requirements
 
-1. Preserve a clean, polished 16:9 landscape television layout.
-2. Keep text readable from a typical TV viewing distance and all critical controls inside the safe area.
-3. Complete deterministic focus order, visible focus indication and predictable Circle/back behavior for every page and modal.
-4. Make the composer and PS4 on-screen keyboard usable with DualShock 4 only.
-5. Add Orbis Nano/Lite/Plus selector and truthful loading/ready/error states.
-6. Add storage center, built-in tools and diagnostics pages using the backend contracts.
-7. Show the active PS4 user only when a supported API returns verified information; otherwise show a neutral local profile.
-8. Preserve unsent prompts and clear conversation context only after an explicit action.
-9. Ensure long responses, code blocks, errors and settings fit the 16:9 layout without clipping.
-10. Test display safe areas and every focus transition on a physical console.
+- DualShock 4 is the primary input; no required action depends on touch.
+- D-pad navigation must always expose a visible focus target.
+- Cross confirms, Circle backs/closes, Square stops generation, Triangle starts a new chat from chat context, and Options opens settings.
+- Keep the complete interaction inside the 16:9 TV safe area. Preserve readable text, focus contrast and clear Loading, Ready, Generating, Stopping, Unavailable and Error states.
+- Keep the active PS4 user label neutral unless the platform provides verified profile information.
 
-## Acceptance criteria
+## CI evidence
 
-- No required action needs touch input.
-- Focus cannot become trapped in hidden controls.
-- Back/confirm/stop behavior is consistent.
-- 1920×1080 screenshots show no clipped controls inside the safe margin.
-- Runtime status and model labels are backend-derived.
-- PS4 keyboard input, exit and profile fallback are validated on target hardware.
+The PS4-configured managed application compiles in the Windows CI workflow. Managed storage/tool tests pass, and the final release validation passed on 2026-11-29. CI validates the code and build output, not physical display geometry or real controller behavior.
+
+## Remaining target-console checks
+
+1. Verify actual 16:9 output, overscan and safe-area placement on a physical PS4/TV.
+2. Exercise every page's initial focus, return focus, back and confirm behavior using only DualShock 4.
+3. Verify PS4 keyboard text entry, stop/cancel, exit confirmation and focus recovery.
+4. Confirm long responses, dialogs, code blocks and error messages do not clip at real output resolutions.
+
+Do not mark television ergonomics or full controller behavior hardware-verified without console screenshots and input-test evidence.
