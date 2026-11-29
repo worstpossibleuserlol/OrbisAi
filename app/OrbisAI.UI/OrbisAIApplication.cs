@@ -26,37 +26,31 @@ namespace OrbisAI.UI
     internal enum UiPage { Chat, History, Models, Settings, About }
     internal enum MessageKind { User, Assistant, System }
 
-    // The UI depends on this boundary, not on a cloud provider. Replace this
-    // implementation when the native C/C++ inference engine has an Orbis bridge.
+    internal sealed class InferenceMessage { public string Role; public string Content; }
+
     internal interface ILocalInferenceBackend
     {
         bool IsReady { get; }
+        string RuntimeVersion { get; }
         bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error);
+        bool LoadModel(string modelPath, RuntimeInferenceSettings settings, string expectedArchitecture, out string error);
         bool TryGenerate(string prompt, out string response, out string error);
-        void ResetCancellation();
-        void Cancel();
+        bool TryGenerateChat(IList<InferenceMessage> messages, out string response, out string error);
+        bool TryGenerateChat(IList<InferenceMessage> messages, Action<string> onToken, out string response, out string error);
+        void ResetCancellation(); void Cancel(); bool UnloadModel(out string error);
     }
 
     internal sealed class UnavailableInferenceBackend : ILocalInferenceBackend
     {
         public bool IsReady { get { return false; } }
-
-        public bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error)
-        {
-            error = "The native local inference module is unavailable in this build.";
-            return false;
-        }
-
-        public bool TryGenerate(string prompt, out string response, out string error)
-        {
-            response = null;
-            error = "The native local inference engine is not connected to this UI build. " +
-                    "Your prompt remains in this session and was not sent anywhere.";
-            return false;
-        }
-
-        public void ResetCancellation() { }
-        public void Cancel() { }
+        public string RuntimeVersion { get { return "unavailable"; } }
+        public bool LoadModel(string path, RuntimeInferenceSettings settings, out string error) { error = "The native local inference module is unavailable in this build."; return false; }
+        public bool LoadModel(string path, RuntimeInferenceSettings settings, string architecture, out string error) { return LoadModel(path, settings, out error); }
+        public bool TryGenerate(string prompt, out string response, out string error) { response = null; error = "The native local inference engine is unavailable. Your prompt remains local."; return false; }
+        public bool TryGenerateChat(IList<InferenceMessage> messages, out string response, out string error) { return TryGenerate(string.Empty, out response, out error); }
+        public bool TryGenerateChat(IList<InferenceMessage> messages, Action<string> onToken, out string response, out string error) { return TryGenerate(string.Empty, out response, out error); }
+        public bool UnloadModel(out string error) { error = "The native local inference engine is unavailable."; return false; }
+        public void ResetCancellation() { } public void Cancel() { }
     }
 
     public sealed class OrbisAIApplication : Application
@@ -79,6 +73,7 @@ namespace OrbisAI.UI
         private Button _modelRemoveButton;
         private Label _selectedModelLabel;
         private string _selectedModelId = "orbis-nano";
+        private string _loadedModelId;
         private Label _modelRuntimeStatus;
         private TextBox _threadsBox;
         private TextBox _contextTokensBox;
@@ -1280,8 +1275,8 @@ namespace OrbisAI.UI
             }
 
             string promptError;
-            string formattedPrompt = BuildConversationPrompt(prompt, out promptError);
-            if (formattedPrompt == null)
+            IList<InferenceMessage> chatMessages = BuildConversationMessages(prompt, out promptError);
+            if (chatMessages == null)
             {
                 AddMessageBubble(MessageKind.System, promptError);
                 _runtimeStatus.Text = "Prompt is too long for this chat";
@@ -1314,7 +1309,7 @@ namespace OrbisAI.UI
                 bool succeeded = false;
                 try
                 {
-                    succeeded = _inference.TryGenerate(formattedPrompt, out response, out error);
+                    succeeded = _inference.TryGenerateChat(chatMessages, out response, out error);
                 }
                 catch (Exception workerError)
                 {
@@ -1352,24 +1347,21 @@ namespace OrbisAI.UI
             _inferenceThread.Start();
         }
 
-        private string BuildConversationPrompt(string currentPrompt, out string error)
+        private IList<InferenceMessage> BuildConversationMessages(string currentPrompt, out string error)
         {
             const int approximateCharactersPerToken = 3;
             const int systemReserveCharacters = 192;
             error = null;
 
             int characterBudget = (int)_runtimeSettings.ContextTokens * approximateCharactersPerToken;
-            int availableForHistory = characterBudget - systemReserveCharacters -
-                (currentPrompt == null ? 0 : currentPrompt.Length);
-            if (availableForHistory < 0)
+            int usedCharacters = systemReserveCharacters + (currentPrompt == null ? 0 : currentPrompt.Length);
+            if (usedCharacters > characterBudget)
             {
                 error = "This prompt is too long for the configured context. Shorten it or increase Context Tokens in Settings.";
                 return null;
             }
 
-            List<string> history = new List<string>();
-            int usedCharacters = 0;
-
+            List<InferenceMessage> history = new List<InferenceMessage>();
             if (_currentConversation != null)
             {
                 for (int index = _currentConversation.Messages.Count - 1; index >= 0; index--)
@@ -1379,58 +1371,45 @@ namespace OrbisAI.UI
                         continue;
 
                     string text = message.Text ?? string.Empty;
-                    int remaining = availableForHistory - usedCharacters;
-                    if (remaining <= 0)
+                    if (usedCharacters + text.Length > characterBudget)
                         break;
 
-                    // Older context may be trimmed from its beginning to keep the
-                    // newest turns. The current prompt is never silently shortened.
-                    if (text.Length > remaining)
-                        text = text.Substring(text.Length - remaining);
-
-                    string role = message.Role == StoredMessageRole.User ? "user" : "assistant";
-                    history.Add("<|im_start|>" + role + "\n" + text + "\n<|im_end|>\n");
+                    history.Add(new InferenceMessage
+                    {
+                        Role = message.Role == StoredMessageRole.User ? "user" : "assistant",
+                        Content = text
+                    });
                     usedCharacters += text.Length;
                 }
             }
 
             history.Reverse();
-            StringBuilder result = new StringBuilder();
-            result.Append("<|im_start|>system\n");
-            result.Append("You are OrbisAI, a helpful offline assistant running locally on a PlayStation 4. ");
-            result.Append("Answer clearly and honestly. Do not claim to access the internet or remote services. ");
-            result.Append("If unsure, say so.\n<|im_end|>\n");
-
-            foreach (string turn in history)
-                result.Append(turn);
-
-            result.Append("<|im_start|>user\n");
-            result.Append(currentPrompt ?? string.Empty);
-            result.Append("\n<|im_end|>\n<|im_start|>assistant\n");
-            return result.ToString();
+            List<InferenceMessage> result = new List<InferenceMessage>();
+            result.Add(new InferenceMessage
+            {
+                Role = "system",
+                Content = "You are OrbisAI, a helpful offline assistant running locally on a PlayStation 4. " +
+                    "Answer clearly and honestly. Do not claim to access the internet or remote services. If unsure, say so."
+            });
+            result.AddRange(history);
+            result.Add(new InferenceMessage { Role = "user", Content = currentPrompt ?? string.Empty });
+            return result;
         }
 
         private void BeginModelRemove()
         {
-            if (_inferenceBusy)
-            {
-                _modelRuntimeStatus.Text = "Another local operation is still running.";
-                return;
-            }
-
-            if (_inference != null && _inference.IsReady)
-            {
-                _modelRuntimeStatus.Text = "Close and reopen OrbisAI to unload the active model before removing installed weights.";
-                return;
-            }
-
-            bool removed = ModelImportService.RemoveInstalledModel(_selectedModelId, "/data/OrbisAI");
+            if (_inferenceBusy) { _modelRuntimeStatus.Text = "Another local operation is still running."; return; }
             ModelDefinition selected = ModelCatalog.Find(_selectedModelId);
-            _modelRuntimeStatus.Text = removed
-                ? (selected == null ? "Installed model removed." : selected.DisplayName + " removed from local storage.")
-                : "No installed model file was found for this assistant.";
-            if (selected != null)
-                _modelPathBox.Text = Path.Combine("/data/OrbisAI", selected.RelativeInstallPath);
+            if (selected == null) { _modelRuntimeStatus.Text = "Choose a valid model first."; return; }
+            if (string.Equals(_loadedModelId, selected.Id, StringComparison.Ordinal) && _inference != null && _inference.IsReady)
+            {
+                string unloadError;
+                if (!_inference.UnloadModel(out unloadError)) { _modelRuntimeStatus.Text = "Could not unload the active model: " + (unloadError ?? "Unknown error"); return; }
+                _loadedModelId = null;
+            }
+            bool removed = ModelImportService.RemoveInstalledModel(selected.Id, "/data/OrbisAI");
+            _modelRuntimeStatus.Text = removed ? selected.DisplayName + " removed from local storage." : "No installed model file was found for this assistant.";
+            _modelPathBox.Text = Path.Combine("/data/OrbisAI", selected.RelativeInstallPath);
         }
 
         private void BeginModelImport()
@@ -1477,12 +1456,14 @@ namespace OrbisAI.UI
                 string error = null;
                 string installedPath = null;
                 bool loaded = false;
+                bool loadAttempted = false;
                 try
                 {
                     ModelImportResult result = new ModelImportService().Import(
                         selectedModel.Id, sourcePath, "/data/OrbisAI", null);
                     installedPath = result.InstalledPath;
-                    loaded = _inference.LoadModel(installedPath, _runtimeSettings.Copy(), out error);
+                    loadAttempted = true;
+                    loaded = _inference.LoadModel(installedPath, _runtimeSettings.Copy(), selectedModel.Architecture, out error);
                     if (!loaded)
                     {
                         // The import passed GGUF metadata checks, but llama.cpp is
@@ -1513,6 +1494,8 @@ namespace OrbisAI.UI
 
                     if (installedPath != null)
                         _modelPathBox.Text = installedPath;
+                    if (loaded) _loadedModelId = selectedModel.Id;
+                    else if (loadAttempted) _loadedModelId = null;
 
                     _modelRuntimeStatus.Text = loaded
                         ? selectedModel.DisplayName + " READY  •  LOCAL CPU INFERENCE"
@@ -1541,6 +1524,8 @@ namespace OrbisAI.UI
                 return;
             }
 
+            ModelDefinition selectedModel = ModelCatalog.Find(_selectedModelId);
+            if (selectedModel == null) { _modelRuntimeStatus.Text = "Choose a valid model first."; return; }
             string modelPath = (_modelPathBox.Text ?? string.Empty).Trim();
             try
             {
@@ -1563,7 +1548,7 @@ namespace OrbisAI.UI
                 bool loaded = false;
                 try
                 {
-                    loaded = _inference.LoadModel(modelPath, _runtimeSettings.Copy(), out error);
+                    loaded = _inference.LoadModel(modelPath, _runtimeSettings.Copy(), selectedModel.Architecture, out error);
                 }
                 catch (Exception workerError)
                 {
@@ -1575,6 +1560,7 @@ namespace OrbisAI.UI
                     _inferenceBusy = false;
                     _inferenceThread = null;
                     _modelLoadButton.Text = "Load Model";
+                    if (loaded) _loadedModelId = selectedModel.Id; else _loadedModelId = null;
 
                     if (operation != _operationId)
                     {

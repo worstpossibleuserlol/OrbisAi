@@ -1,5 +1,6 @@
 #if ORBIS
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -38,6 +39,8 @@ namespace OrbisAI.UI
     internal sealed class NativeInferenceBackend : ILocalInferenceBackend, IDisposable
     {
         private const string NativeLibraryName = "liborbisai_native.prx";
+        private const uint ExpectedAbiVersion = 2;
+        private const uint RequiredCapabilities = 0x3FU;
         private const int ErrorCapacity = 1024;
         private const int OutputCapacity = 16 * 1024;
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
@@ -45,6 +48,22 @@ namespace OrbisAI.UI
         private readonly object _sync = new object();
         private IntPtr _engine;
         private string _loadError;
+        private string _modelArchitecture;
+
+        public string RuntimeVersion { get; private set; }
+        public string ModelArchitecture { get { lock (_sync) return _modelArchitecture; } }
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_abi_version",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern uint NativeAbiVersion();
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_capabilities",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern uint NativeCapabilities();
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_runtime_version",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr NativeRuntimeVersionPointer();
 
         [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_create",
             CallingConvention = CallingConvention.Cdecl)]
@@ -60,11 +79,44 @@ namespace OrbisAI.UI
             IntPtr engine, byte[] modelPath, ref NativeEngineOptions options,
             byte[] errorBuffer, UIntPtr errorCapacity);
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeChatMessage
+        {
+            public IntPtr Role;
+            public IntPtr Content;
+        }
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_format_chat",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern int NativeFormatChat(
+            IntPtr engine, IntPtr messages, UIntPtr messageCount, byte[] outputBuffer,
+            UIntPtr outputCapacity, out UIntPtr outputBytes, byte[] errorBuffer, UIntPtr errorCapacity);
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_get_model_architecture",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern int NativeGetModelArchitecture(
+            IntPtr engine, byte[] architectureBuffer, UIntPtr architectureCapacity,
+            byte[] errorBuffer, UIntPtr errorCapacity);
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_unload_model",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern int NativeUnloadModel(IntPtr engine);
+
         [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_generate",
             CallingConvention = CallingConvention.Cdecl)]
         private static extern int NativeGenerate(
             IntPtr engine, byte[] prompt, byte[] outputBuffer, UIntPtr outputCapacity,
             out UIntPtr outputBytes, byte[] errorBuffer, UIntPtr errorCapacity);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int NativeTokenCallback(IntPtr utf8Bytes, UIntPtr byteCount, IntPtr userData);
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_generate_stream",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern int NativeGenerateStream(
+            IntPtr engine, byte[] prompt, byte[] outputBuffer, UIntPtr outputCapacity,
+            out UIntPtr outputBytes, NativeTokenCallback tokenCallback, IntPtr userData,
+            byte[] errorBuffer, UIntPtr errorCapacity);
 
         [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_reset_cancel",
             CallingConvention = CallingConvention.Cdecl)]
@@ -86,6 +138,21 @@ namespace OrbisAI.UI
             if (moduleId < 0)
                 throw new InvalidOperationException("Could not load the local inference module (code " + moduleId + ").");
 
+            uint abiVersion = NativeAbiVersion();
+            if (abiVersion != ExpectedAbiVersion)
+                throw new InvalidOperationException("Unsupported native inference ABI. Expected " +
+                    ExpectedAbiVersion + " but found " + abiVersion + ".");
+
+            uint capabilities = NativeCapabilities();
+            if ((capabilities & RequiredCapabilities) != RequiredCapabilities)
+                throw new InvalidOperationException("The native inference module is missing required llama runtime capabilities.");
+
+            IntPtr runtimeVersion = NativeRuntimeVersionPointer();
+            RuntimeVersion = runtimeVersion == IntPtr.Zero
+                ? "unknown" : Marshal.PtrToStringAnsi(runtimeVersion);
+            if (string.IsNullOrEmpty(RuntimeVersion))
+                RuntimeVersion = "unknown";
+
             _engine = NativeCreate();
             if (_engine == IntPtr.Zero)
                 throw new InvalidOperationException("The native inference module did not create an engine instance.");
@@ -101,6 +168,12 @@ namespace OrbisAI.UI
         }
 
         public bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error)
+        {
+            return LoadModel(modelPath, settings, null, out error);
+        }
+
+        public bool LoadModel(string modelPath, RuntimeInferenceSettings settings,
+            string expectedArchitecture, out string error)
         {
             error = null;
             if (settings == null)
@@ -144,6 +217,39 @@ namespace OrbisAI.UI
                 {
                     _loadError = DecodeError(errorBuffer);
                     error = _loadError ?? ("Model load failed (code " + result + ").");
+                    return false;
+                }
+
+                byte[] architectureBuffer = new byte[128];
+                int infoResult = NativeGetModelArchitecture(_engine, architectureBuffer,
+                    new UIntPtr((uint)architectureBuffer.Length), errorBuffer,
+                    new UIntPtr(ErrorCapacity));
+                if (infoResult != 0)
+                {
+                    NativeUnloadModel(_engine);
+                    _loadError = DecodeError(errorBuffer) ?? "The model architecture metadata could not be read.";
+                    error = _loadError;
+                    return false;
+                }
+
+                _modelArchitecture = DecodeError(architectureBuffer);
+                if (string.IsNullOrEmpty(_modelArchitecture))
+                {
+                    NativeUnloadModel(_engine);
+                    _loadError = "The GGUF model does not declare its architecture.";
+                    error = _loadError;
+                    return false;
+                }
+
+                if (!string.IsNullOrWhiteSpace(expectedArchitecture) &&
+                    !string.Equals(_modelArchitecture, expectedArchitecture, StringComparison.OrdinalIgnoreCase))
+                {
+                    string actualArchitecture = _modelArchitecture;
+                    NativeUnloadModel(_engine);
+                    _modelArchitecture = null;
+                    _loadError = "Model architecture mismatch. Expected " + expectedArchitecture +
+                        " but the GGUF declares " + actualArchitecture + ".";
+                    error = _loadError;
                     return false;
                 }
 
@@ -200,6 +306,224 @@ namespace OrbisAI.UI
 
                 return true;
             }
+        }
+
+        public bool TryGenerateChat(IList<InferenceMessage> messages, out string response, out string error)
+        {
+            return TryGenerateChat(messages, null, out response, out error);
+        }
+
+        public bool TryGenerateChat(IList<InferenceMessage> messages, Action<string> onToken,
+            out string response, out string error)
+        {
+            response = null;
+            error = null;
+            if (messages == null || messages.Count == 0 || messages.Count > 128)
+            {
+                error = "The conversation must contain between 1 and 128 messages.";
+                return false;
+            }
+
+            lock (_sync)
+            {
+                if (_engine == IntPtr.Zero || NativeIsReady(_engine) == 0)
+                {
+                    error = _loadError ?? "Load a local GGUF model in Model Center first.";
+                    return false;
+                }
+
+                IntPtr messageArray = IntPtr.Zero;
+                List<IntPtr> allocatedStrings = new List<IntPtr>();
+                try
+                {
+                    int structureSize = Marshal.SizeOf(typeof(NativeChatMessage));
+                    messageArray = Marshal.AllocHGlobal(checked(structureSize * messages.Count));
+                    for (int index = 0; index < messages.Count; index++)
+                    {
+                        InferenceMessage message = messages[index];
+                        if (message == null || string.IsNullOrEmpty(message.Role) || message.Content == null)
+                            throw new InvalidDataException("A chat message is missing its role or content.");
+
+                        NativeChatMessage nativeMessage = new NativeChatMessage
+                        {
+                            Role = AllocateUtf8(message.Role, allocatedStrings),
+                            Content = AllocateUtf8(message.Content, allocatedStrings)
+                        };
+                        Marshal.StructureToPtr(nativeMessage,
+                            IntPtr.Add(messageArray, index * structureSize), false);
+                    }
+
+                    byte[] promptBuffer = new byte[128 * 1024];
+                    byte[] errorBuffer = new byte[ErrorCapacity];
+                    UIntPtr promptBytes;
+                    int formatResult = NativeFormatChat(_engine, messageArray,
+                        new UIntPtr((uint)messages.Count), promptBuffer,
+                        new UIntPtr((uint)promptBuffer.Length), out promptBytes,
+                        errorBuffer, new UIntPtr(ErrorCapacity));
+                    if (formatResult != 0)
+                    {
+                        error = DecodeError(errorBuffer) ??
+                            "The model's GGUF chat template could not be applied (code " + formatResult + ").";
+                        return false;
+                    }
+
+                    ulong count = promptBytes.ToUInt64();
+                    if (count == 0 || count > (ulong)(promptBuffer.Length - 1))
+                    {
+                        error = "The native engine returned an invalid formatted prompt length.";
+                        return false;
+                    }
+
+                    string formattedPrompt = Utf8.GetString(promptBuffer, 0, (int)count);
+                    return TryGenerateLocked(formattedPrompt, onToken, out response, out error);
+                }
+                catch (Exception failure)
+                {
+                    error = "Could not format the local conversation: " + failure.Message;
+                    return false;
+                }
+                finally
+                {
+                    if (messageArray != IntPtr.Zero)
+                        Marshal.FreeHGlobal(messageArray);
+                    foreach (IntPtr value in allocatedStrings)
+                        Marshal.FreeHGlobal(value);
+                }
+            }
+        }
+
+        private bool TryGenerateLocked(string prompt, Action<string> onToken,
+            out string response, out string error)
+        {
+            response = null;
+            error = null;
+            byte[] promptBytes = NullTerminatedUtf8(prompt);
+            byte[] output = new byte[OutputCapacity];
+            byte[] errorBuffer = new byte[ErrorCapacity];
+            UIntPtr outputBytes;
+            string callbackError = null;
+            Decoder decoder = Utf8.GetDecoder();
+            char[] decodedChars = new char[1024];
+            NativeTokenCallback callback = null;
+
+            if (onToken != null)
+            {
+                callback = delegate(IntPtr chunkPointer, UIntPtr chunkLength, IntPtr userData)
+                {
+                    try
+                    {
+                        ulong length = chunkLength.ToUInt64();
+                        if (chunkPointer == IntPtr.Zero || length == 0 || length > 64 * 1024)
+                            throw new InvalidDataException("The native token callback supplied an invalid byte range.");
+
+                        byte[] chunk = new byte[(int)length];
+                        Marshal.Copy(chunkPointer, chunk, 0, chunk.Length);
+                        int charCount = decoder.GetChars(chunk, 0, chunk.Length, decodedChars, 0, false);
+                        if (charCount > 0)
+                            onToken(new string(decodedChars, 0, charCount));
+                        return 0;
+                    }
+                    catch (Exception callbackFailure)
+                    {
+                        callbackError = callbackFailure.Message;
+                        return 1;
+                    }
+                };
+            }
+
+            int result;
+            if (callback == null)
+            {
+                result = NativeGenerate(_engine, promptBytes, output,
+                    new UIntPtr((uint)OutputCapacity), out outputBytes, errorBuffer,
+                    new UIntPtr(ErrorCapacity));
+            }
+            else
+            {
+                result = NativeGenerateStream(_engine, promptBytes, output,
+                    new UIntPtr((uint)OutputCapacity), out outputBytes, callback,
+                    IntPtr.Zero, errorBuffer, new UIntPtr(ErrorCapacity));
+            }
+
+            ulong count = outputBytes.ToUInt64();
+            if (count > (ulong)(output.Length - 1))
+            {
+                error = "The native engine returned an invalid output length.";
+                return false;
+            }
+
+            try
+            {
+                if (onToken != null && result == 0)
+                {
+                    int trailingChars = decoder.GetChars(new byte[0], 0, 0, decodedChars, 0, true);
+                    if (trailingChars > 0)
+                        onToken(new string(decodedChars, 0, trailingChars));
+                }
+            }
+            catch (Exception decodeFailure)
+            {
+                callbackError = decodeFailure.Message;
+            }
+
+            if (count > 0)
+                response = Utf8.GetString(output, 0, (int)count).Trim();
+
+            if (callbackError != null)
+            {
+                error = "Streaming callback failed: " + callbackError;
+                return false;
+            }
+
+            if (result != 0)
+            {
+                error = DecodeError(errorBuffer);
+                if (string.IsNullOrEmpty(error))
+                    error = "Local generation failed (code " + result + ").";
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(response))
+            {
+                error = "The local model returned an empty response.";
+                return false;
+            }
+            return true;
+        }
+
+        public bool UnloadModel(out string error)
+        {
+            error = null;
+            lock (_sync)
+            {
+                if (_engine == IntPtr.Zero)
+                {
+                    error = "The native inference engine is unavailable.";
+                    return false;
+                }
+
+                int result = NativeUnloadModel(_engine);
+                if (result != 0)
+                {
+                    error = "Could not unload the current model (code " + result + ").";
+                    return false;
+                }
+
+                _modelArchitecture = null;
+                _loadError = null;
+                return true;
+            }
+        }
+
+        private static IntPtr AllocateUtf8(string value, IList<IntPtr> allocated)
+        {
+            byte[] bytes = Utf8.GetBytes(value ?? string.Empty);
+            IntPtr pointer = Marshal.AllocHGlobal(bytes.Length + 1);
+            byte[] terminated = new byte[bytes.Length + 1];
+            Buffer.BlockCopy(bytes, 0, terminated, 0, bytes.Length);
+            Marshal.Copy(terminated, 0, pointer, terminated.Length);
+            allocated.Add(pointer);
+            return pointer;
         }
 
         public void ResetCancellation()
