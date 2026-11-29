@@ -58,7 +58,9 @@ namespace OrbisAI.Storage.Tests
 
         private static void RunMarkdownTests()
         {
-            string formatted = MarkdownDisplayFormatter.Format("# Heading\\n- item\\n> note\\n```cs\\nint x = 1;\\n```");
+            string formatted = MarkdownDisplayFormatter.Format("# Heading" + Environment.NewLine +
+                "- item" + Environment.NewLine + "> note" + Environment.NewLine +
+                "```cs" + Environment.NewLine + "int x = 1;" + Environment.NewLine + "```");
             Assert(formatted.Contains("◆ Heading"), "Markdown heading becomes a clear TV label");
             Assert(formatted.Contains("• item"), "Markdown bullet gets a readable marker");
             Assert(formatted.Contains("│ note"), "Markdown quote gets a readable marker");
