@@ -9,6 +9,21 @@ extern "C" {
 
 typedef struct OrbisAiEngine OrbisAiEngine;
 
+#define ORBISAI_ENGINE_ABI_VERSION 2U
+
+typedef enum OrbisAiEngineCapability {
+    ORBISAI_CAP_STRUCTURED_CHAT = 1U << 0,
+    ORBISAI_CAP_MODEL_UNLOAD = 1U << 1,
+    ORBISAI_CAP_TOKEN_STREAMING = 1U << 2,
+    ORBISAI_CAP_MODEL_ARCHITECTURE = 1U << 3,
+    ORBISAI_CAP_CANCELLATION = 1U << 4,
+    ORBISAI_CAP_CHAT_TEMPLATE_VALIDATION = 1U << 5
+} OrbisAiEngineCapability;
+
+uint32_t orbisai_engine_abi_version(void);
+uint32_t orbisai_engine_capabilities(void);
+const char * orbisai_engine_runtime_version(void);
+
 typedef int32_t (*OrbisAiTokenCallback)(
     const char * utf8_bytes,
     size_t byte_count,

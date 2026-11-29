@@ -37,6 +37,7 @@ namespace OrbisAI.UI
     internal interface ILocalInferenceBackend
     {
         bool IsReady { get; }
+        string RuntimeVersion { get; }
         bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error);
         bool LoadModel(string modelPath, RuntimeInferenceSettings settings,
             string expectedArchitecture, out string error);
@@ -52,6 +53,7 @@ namespace OrbisAI.UI
     internal sealed class UnavailableInferenceBackend : ILocalInferenceBackend
     {
         public bool IsReady { get { return false; } }
+        public string RuntimeVersion { get { return "unavailable"; } }
 
         public bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error)
         {

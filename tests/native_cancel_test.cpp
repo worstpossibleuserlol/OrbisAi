@@ -4,6 +4,16 @@
 #include <iostream>
 
 int main() {
+    const uint32_t required_capabilities = ORBISAI_CAP_STRUCTURED_CHAT |
+        ORBISAI_CAP_MODEL_UNLOAD |
+        ORBISAI_CAP_TOKEN_STREAMING |
+        ORBISAI_CAP_MODEL_ARCHITECTURE |
+        ORBISAI_CAP_CANCELLATION |
+        ORBISAI_CAP_CHAT_TEMPLATE_VALIDATION;
+    assert(orbisai_engine_abi_version() == ORBISAI_ENGINE_ABI_VERSION);
+    assert((orbisai_engine_capabilities() & required_capabilities) == required_capabilities);
+    assert(orbisai_engine_runtime_version() != nullptr);
+
     OrbisAiEngine * null_engine = nullptr;
     char architecture[64] = {};
     char null_error[128] = {};

@@ -113,6 +113,23 @@ int32_t process_tokens(
 
 extern "C" {
 
+uint32_t orbisai_engine_abi_version(void) {
+    return ORBISAI_ENGINE_ABI_VERSION;
+}
+
+uint32_t orbisai_engine_capabilities(void) {
+    return ORBISAI_CAP_STRUCTURED_CHAT |
+        ORBISAI_CAP_MODEL_UNLOAD |
+        ORBISAI_CAP_TOKEN_STREAMING |
+        ORBISAI_CAP_MODEL_ARCHITECTURE |
+        ORBISAI_CAP_CANCELLATION |
+        ORBISAI_CAP_CHAT_TEMPLATE_VALIDATION;
+}
+
+const char * orbisai_engine_runtime_version(void) {
+    return llama_version();
+}
+
 OrbisAiEngineOptions orbisai_engine_default_options(void) {
     OrbisAiEngineOptions options = {};
     options.threads = 4;

@@ -39,6 +39,8 @@ namespace OrbisAI.UI
     internal sealed class NativeInferenceBackend : ILocalInferenceBackend, IDisposable
     {
         private const string NativeLibraryName = "liborbisai_native.prx";
+        private const uint ExpectedAbiVersion = 2;
+        private const uint RequiredCapabilities = 0x3FU;
         private const int ErrorCapacity = 1024;
         private const int OutputCapacity = 16 * 1024;
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
@@ -48,7 +50,20 @@ namespace OrbisAI.UI
         private string _loadError;
         private string _modelArchitecture;
 
+        public string RuntimeVersion { get; private set; }
         public string ModelArchitecture { get { lock (_sync) return _modelArchitecture; } }
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_abi_version",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern uint NativeAbiVersion();
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_capabilities",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern uint NativeCapabilities();
+
+        [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_runtime_version",
+            CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr NativeRuntimeVersionPointer();
 
         [DllImport(NativeLibraryName, EntryPoint = "orbisai_engine_create",
             CallingConvention = CallingConvention.Cdecl)]
@@ -122,6 +137,21 @@ namespace OrbisAI.UI
             int moduleId = Kernel.LoadStartModule(modulePath);
             if (moduleId < 0)
                 throw new InvalidOperationException("Could not load the local inference module (code " + moduleId + ").");
+
+            uint abiVersion = NativeAbiVersion();
+            if (abiVersion != ExpectedAbiVersion)
+                throw new InvalidOperationException("Unsupported native inference ABI. Expected " +
+                    ExpectedAbiVersion + " but found " + abiVersion + ".");
+
+            uint capabilities = NativeCapabilities();
+            if ((capabilities & RequiredCapabilities) != RequiredCapabilities)
+                throw new InvalidOperationException("The native inference module is missing required llama runtime capabilities.");
+
+            IntPtr runtimeVersion = NativeRuntimeVersionPointer();
+            RuntimeVersion = runtimeVersion == IntPtr.Zero
+                ? "unknown" : Marshal.PtrToStringAnsi(runtimeVersion);
+            if (string.IsNullOrEmpty(RuntimeVersion))
+                RuntimeVersion = "unknown";
 
             _engine = NativeCreate();
             if (_engine == IntPtr.Zero)
