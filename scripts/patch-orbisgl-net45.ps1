@@ -1876,4 +1876,25 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
                 throw new NotSupportedException("Invalid or Unsupported WAV file");
 '@
 
+
+# Audio time advances by the bytes actually consumed, not by a full second
+# for every read. A zero-byte read before the declared end must not spin forever.
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/BasePlayer.cs" @'
+                        int Readed = Input.Read(DataBuffer, 0, DataBuffer.Length);
+                        
+                        while (Driver.IsRunnning && (Driver.ToBeFlushed || Buffer.CantWrite(Readed)))
+'@ @'
+                        int Readed = Input.Read(DataBuffer, 0, DataBuffer.Length);
+                        if (Readed <= 0)
+                            break;
+
+                        while (Driver.IsRunnning && (Driver.ToBeFlushed || Buffer.CantWrite(Readed)))
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/BasePlayer.cs" @'
+                        CurrentTime += TimeSpan.FromSeconds(1);
+'@ @'
+                        CurrentTime += TimeSpan.FromSeconds(Readed / (double)BufferSize);
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
