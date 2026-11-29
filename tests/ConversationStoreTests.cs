@@ -282,7 +282,8 @@ namespace OrbisAI.Storage.Tests
                 File.WriteAllBytes(corrupt, new byte[] { 0, 1, 2, 3 });
                 listed = store.List(out warnings);
                 Assert(warnings.Count == 1, "corrupt history entry should be reported without hiding valid entries");
-                Assert(listed.Count == 1, "corrupt history entry should not be loaded");
+                Assert(listed.Count == 2,
+                    "corrupt history entry is skipped while both valid conversations remain visible");
 
                 string backup = file + ".bak";
                 File.Copy(file, backup, true);
