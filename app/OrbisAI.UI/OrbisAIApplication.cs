@@ -89,6 +89,7 @@ namespace OrbisAI.UI
         private RuntimeSettingsStore _settingsStore;
         private WorkspaceMetadataStore _workspaceMetadataStore;
         private PromptLibraryStore _promptLibraryStore;
+        private ActiveAssistantStore _activeAssistantStore;
         private DraftStore _draftStore;
         private BenchmarkHistoryStore _benchmarkHistoryStore;
         private string _activeSystemPrompt;
@@ -399,6 +400,41 @@ namespace OrbisAI.UI
                 catch (Exception promptError)
                 {
                     RecordStorageWarning("Prompt Library is unavailable: " + promptError.Message);
+                }
+                try
+                {
+                    _activeAssistantStore = new ActiveAssistantStore(workspaceDirectory);
+                    if (_promptLibraryStore != null)
+                    {
+                        string activePresetId = _activeAssistantStore.Load();
+                        IList<PromptPreset> presets = _promptLibraryStore.List();
+                        PromptPreset activePreset = null;
+                        foreach (PromptPreset preset in presets)
+                        {
+                            if (string.Equals(preset.Id, activePresetId, StringComparison.Ordinal))
+                            {
+                                activePreset = preset;
+                                break;
+                            }
+                        }
+
+                        if (activePreset != null)
+                        {
+                            _activeSystemPrompt = activePreset.SystemPrompt;
+                        }
+                        else
+                        {
+                            // A stale or missing custom preset must not block startup.
+                            _activeSystemPrompt = PromptLibraryStoreDefaultSystemPrompt();
+                            _activeAssistantStore.Save("balanced");
+                            RecordStorageWarning("The previously active assistant was unavailable; Balanced Assistant was restored.");
+                        }
+                    }
+                }
+                catch (Exception assistantError)
+                {
+                    _activeAssistantStore = null;
+                    RecordStorageWarning("Active assistant preference is unavailable: " + assistantError.Message);
                 }
                 try { _draftStore = new DraftStore(workspaceDirectory); }
                 catch (Exception draftError)
@@ -1599,6 +1635,22 @@ namespace OrbisAI.UI
             else _promptLibraryCloseButton.Focus();
         }
 
+        private void ActivateAssistantPreset(PromptPreset preset)
+        {
+            if (preset == null)
+                return;
+
+            _activeSystemPrompt = preset.SystemPrompt;
+            if (_activeAssistantStore == null)
+                return;
+
+            try { _activeAssistantStore.Save(preset.Id); }
+            catch (Exception error)
+            {
+                RecordStorageWarning("Active assistant preference could not be saved: " + error.Message);
+            }
+        }
+
         private void RefreshPromptLibrary()
         {
             if (_promptLibraryEntries == null || _promptLibraryStore == null) return;
@@ -1613,7 +1665,7 @@ namespace OrbisAI.UI
                     14, 10 + i * 48, 780, 42, false,
                     delegate
                     {
-                        _activeSystemPrompt = preset.SystemPrompt;
+                        ActivateAssistantPreset(preset);
                         if (!string.IsNullOrEmpty(preset.PromptTemplate))
                             _promptBox.Text = preset.PromptTemplate;
                         _runtimeStatus.Text = "Assistant preset applied: " + preset.Name;
@@ -1677,7 +1729,7 @@ namespace OrbisAI.UI
             {
                 PromptPreset preset = _promptLibraryStore.Save(
                     _customPresetNameBox.Text, _customSystemPromptBox.Text, string.Empty);
-                _activeSystemPrompt = preset.SystemPrompt;
+                ActivateAssistantPreset(preset);
                 _runtimeStatus.Text = "Custom assistant saved and activated: " + preset.Name;
                 RefreshPromptLibrary();
                 _customPresetNameBox.Text = string.Empty;
