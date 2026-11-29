@@ -233,6 +233,12 @@ jobs:
         shell: bash
         run: python3 scripts/generate-icon0.py
 
+      - name: Generate and verify OrbisAI launch artwork (replace Mono splash)
+        shell: bash
+        run: |
+          python3 scripts/generate-splash-assets.py
+          python3 scripts/generate-splash-assets.py --check
+
       - name: Fetch and verify the official PS4-OpenOrbis-Mono template
         shell: bash
         run: |
