@@ -59,6 +59,7 @@ namespace OrbisAI.Storage.Tests
             Assert(settings.ContextTokens == 512, "default context size");
             Assert(settings.MaxNewTokens == 192, "default output limit");
             Assert(settings.ModelId == "orbis-nano", "default selected model");
+            Assert(settings.TopK == 40, "default top-k");
             Assert(settings.ModelLibraryRoot == RuntimeInferenceSettings.DefaultModelLibraryRoot,
                 "default model library root");
 
@@ -67,6 +68,7 @@ namespace OrbisAI.Storage.Tests
             settings.MaxNewTokens = 256;
             settings.Temperature = 0.65f;
             settings.TopP = 0.92f;
+            settings.TopK = 64;
             settings.ModelId = "orbis-lite";
             settings.ModelLibraryRoot = Path.Combine(Path.GetTempPath(), "orbisai-external-models");
             settingsStore.Save(settings);
@@ -79,6 +81,7 @@ namespace OrbisAI.Storage.Tests
             Assert(loaded.ModelLibraryRoot == settings.ModelLibraryRoot, "custom model library root round trip");
             Assert(Math.Abs(loaded.Temperature - 0.65f) < 0.0001f, "temperature round trip");
             Assert(Math.Abs(loaded.TopP - 0.92f) < 0.0001f, "top-p round trip");
+            Assert(loaded.TopK == 64, "top-k round trip");
 
             RuntimeInferenceSettings invalid = loaded.Copy();
             invalid.Threads = 0;
@@ -98,6 +101,12 @@ namespace OrbisAI.Storage.Tests
             try { settingsStore.Save(invalid); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "relative model library roots must be rejected");
+            invalid = loaded.Copy();
+            invalid.TopK = 0;
+            rejected = false;
+            try { settingsStore.Save(invalid); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "invalid top-k must be rejected");
 
             string path = Path.Combine(directory, "runtime.cfg");
             string backup = path + ".bak";
@@ -117,6 +126,16 @@ namespace OrbisAI.Storage.Tests
             Assert(loaded.ModelId == "orbis-plus", "ORBSCFG2 settings remain readable");
             Assert(loaded.ModelLibraryRoot == RuntimeInferenceSettings.DefaultModelLibraryRoot,
                 "ORBSCFG2 migration supplies default model library root");
+
+            File.WriteAllText(path, string.Join("\n", new[]
+            {
+                "ORBSCFG3", "threads=6", "context_tokens=1024", "max_new_tokens=256",
+                "temperature=0.65", "top_p=0.92", "model_id=orbis-plus",
+                "model_library_root=" + RuntimeInferenceSettings.DefaultModelLibraryRoot
+            }) + "\n", new UTF8Encoding(false));
+            loaded = settingsStore.Load();
+            Assert(loaded.ModelId == "orbis-plus" && loaded.TopK == 40,
+                "ORBSCFG3 migration supplies the default top-k value");
 
             File.WriteAllText(path, string.Join("\n", new[]
             {
