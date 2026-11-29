@@ -1,0 +1,149 @@
+name: OrbisAI 3.0.0 branch validation
+
+on:
+  push:
+    branches:
+      - "release/3.0.0"
+      - "feature/3.0.0/**"
+      - "ci/3.0.0-validation"
+    paths:
+      - "app/**"
+      - "engine/**"
+      - "include/**"
+      - "cmake/**"
+      - "models/**"
+      - "config/**"
+      - "src/**"
+      - "tests/**"
+      - "tools/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+      - "!**/.gitkeep"
+  pull_request:
+    branches:
+      - "release/3.0.0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-validation:
+    name: Host, model catalog and native tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate model catalog
+        run: python3 tools/validate-model-manifest.py
+
+      - name: Run model catalog unit tests when present
+        shell: bash
+        run: |
+          if [ -f tests/test_model_manifest.py ]; then
+            python3 -m unittest discover -s tests -p 'test_model_*.py' -v
+          else
+            echo "Model catalog unit tests are not part of this branch yet."
+          fi
+
+      - name: Run portable conversation storage tests
+        run: sh scripts/run-storage-tests.sh
+
+      - name: Run controller state tests
+        run: sh scripts/run-controller-tests.sh
+
+      - name: Configure native host build
+        run: cmake -S engine -B build/llama-host -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build native inference bridge and cancellation test
+        run: cmake --build build/llama-host --target orbisai_native orbisai_native_cancel_test orbisai_model_smoke_test --parallel 2
+
+      - name: Run native cancellation regression test
+        run: ./build/llama-host/orbisai_native_cancel_test
+
+  managed-validation:
+    name: Managed OrbisGL application and storage tests
+    runs-on: windows-2022
+    steps:
+      - name: Check out project and pinned UI dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Apply pinned ImageSharp .NET 4.5 compatibility patch
+        shell: pwsh
+        run: ./scripts/patch-orbisgl-net45.ps1
+
+      - name: Install .NET Framework 4.5 reference assemblies
+        shell: pwsh
+        run: |
+          nuget install Microsoft.NETFramework.ReferenceAssemblies.net45 -Version 1.0.3 -OutputDirectory .ci/packages -NonInteractive
+          $source = Join-Path $env:GITHUB_WORKSPACE ".ci/packages/Microsoft.NETFramework.ReferenceAssemblies.net45.1.0.3/build/.NETFramework/v4.5"
+          $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+          $target = Join-Path $programFilesX86 "Reference Assemblies/Microsoft/Framework/.NETFramework/v4.5"
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item -Path (Join-Path $source "*") -Destination $target -Recurse -Force
+
+      - name: Restore NuGet packages
+        run: msbuild app/OrbisAI.UI/OrbisAI.UI.csproj /t:Restore /p:RestorePackagesConfig=true /verbosity:minimal
+
+      - name: Verify Mono entrypoint
+        run: python scripts/verify-mono-entrypoint.py
+
+      - name: Build PS4-configured managed application
+        run: msbuild app/OrbisAI.UI/OrbisAI.UI.csproj /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /m /verbosity:minimal
+
+      - name: Build managed storage tests
+        run: msbuild tests/OrbisAI.Storage.Tests.csproj /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /m /verbosity:minimal
+
+      - name: Run managed storage tests
+        shell: pwsh
+        run: ./tests/bin/Release/OrbisAI.Storage.Tests.exe
+
+  real-model-smoke:
+    name: Real GGUF host inference smoke tests (release branch)
+    if: github.ref == 'refs/heads/release/3.0.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out project and pinned llama.cpp
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download all immutable model artifacts
+        run: python3 tools/download-models.py --output-dir "$RUNNER_TEMP/orbisai-models"
+
+      - name: Re-verify every downloaded model file
+        run: python3 tools/download-models.py --output-dir "$RUNNER_TEMP/orbisai-models" --verify-only
+
+      - name: Configure native llama.cpp host runtime
+        run: cmake -S engine -B build/llama-host -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build native model smoke executable
+        run: cmake --build build/llama-host --target orbisai_model_smoke_test --parallel 2
+
+      - name: Load, format chat, generate and unload all three real models
+        shell: bash
+        run: |
+          MODEL_DIR="$RUNNER_TEMP/orbisai-models"
+          scripts/run-model-smoke-tests.sh \
+            "$MODEL_DIR/orbis-nano/SmolLM2-360M-Instruct-Q4_K_M.gguf" \
+            "$MODEL_DIR/orbis-lite/Qwen_Qwen3-0.6B-Q4_K_M.gguf" \
+            "$MODEL_DIR/orbis-plus/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf"

@@ -746,4 +746,36 @@ namespace OrbisAI.UI
             return (ulong)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
         }
     }
+
+    // Removes the most recent user turn and all subsequent messages so an edit
+    // or retry reuses earlier conversation context instead of duplicating a turn.
+    internal static class ConversationTurnEditor
+    {
+        public static bool TryRemoveLastUserTurn(IList<StoredMessage> messages, out string prompt)
+        {
+            prompt = null;
+            if (messages == null || messages.Count == 0)
+                return false;
+
+            int lastUserIndex = -1;
+            for (int index = messages.Count - 1; index >= 0; index--)
+            {
+                if (messages[index] != null && messages[index].Role == StoredMessageRole.User)
+                {
+                    lastUserIndex = index;
+                    break;
+                }
+            }
+
+            if (lastUserIndex < 0)
+                return false;
+
+            prompt = messages[lastUserIndex].Text ?? string.Empty;
+            for (int index = messages.Count - 1; index >= lastUserIndex; index--)
+                messages.RemoveAt(index);
+
+            return true;
+        }
+    }
+
 }

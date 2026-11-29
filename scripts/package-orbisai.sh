@@ -15,7 +15,8 @@ OUTPUT="${PKG_OUTPUT_DIR:-${ROOT}/dist}"
 MODEL_SOURCE_DIR="${MODEL_SOURCE_DIR:-${ROOT}/models/downloads}"
 
 TITLE="OrbisAI"
-APP_VER="02.00"
+APP_VER="03.00"
+PKG_NAME="OrbisAI_3.0.0.pkg"
 TITLE_ID="${ORBI_TITLE_ID:-ORBI26001}"
 CONTENT_ID="${ORBI_CONTENT_ID:-IV0000-ORBI26001_00-ORBISAI000000000}"
 
@@ -249,10 +250,10 @@ print("PS4 PKG header and file size validated; package is below 2 GiB.")
 PY
 
 mkdir -p "${OUTPUT}"
-cp -f "${PKG}" "${OUTPUT}/OrbisAI_2.0.0.pkg"
-file "${OUTPUT}/OrbisAI_2.0.0.pkg"
-sha256sum "${OUTPUT}/OrbisAI_2.0.0.pkg"
-echo "Created ${OUTPUT}/OrbisAI_2.0.0.pkg"
+cp -f "${PKG}" "${OUTPUT}/${PKG_NAME}"
+file "${OUTPUT}/${PKG_NAME}"
+sha256sum "${OUTPUT}/${PKG_NAME}"
+echo "Created ${OUTPUT}/${PKG_NAME}"
 echo "Title ID: ${TITLE_ID}"
 echo "Content ID: ${CONTENT_ID}"
 echo "All three GGUF model files are bundled under /app0/models; no import or separate download is required."

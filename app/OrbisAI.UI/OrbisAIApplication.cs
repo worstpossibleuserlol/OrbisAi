@@ -58,6 +58,7 @@ namespace OrbisAI.UI
         private const int ScreenWidth = 1920;
         private const int ScreenHeight = 1080;
         private const int MaxPromptCharacters = 4096;
+        private const string AppVersion = "3.0.0";
 
         private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
         private readonly ConcurrentQueue<Action> _uiActions = new ConcurrentQueue<Action>();
@@ -70,6 +71,8 @@ namespace OrbisAI.UI
         private Label _selectedModelLabel;
         private string _selectedModelId = "orbis-nano";
         private string _loadedModelId;
+        private string _lastSubmittedPrompt;
+        private bool _editingLastPrompt;
         private Label _modelRuntimeStatus;
         private TextBox _threadsBox;
         private TextBox _contextTokensBox;
@@ -127,6 +130,8 @@ namespace OrbisAI.UI
         private Button _profileExitButton;
         private Button _profileCloseButton;
         private Button _sendButton;
+        private Button _editLastPromptButton;
+        private Button _regenerateButton;
         private Button _historyBackButton;
         private Button _historyOpenButton;
         private Button _historySearchButton;
@@ -165,6 +170,10 @@ namespace OrbisAI.UI
         private UiPage _currentPage = UiPage.Chat;
         private int _messageY = 18;
         private int _messageCount;
+        private bool _hasGenerationMetrics;
+        private long _lastGenerationMilliseconds;
+        private int _lastResponseCharacters;
+        private double _lastCharactersPerSecond;
 
         private static readonly RGBColor Canvas = new RGBColor("#07101F");
         private static readonly RGBColor Header = new RGBColor("#0C1930");
@@ -415,7 +424,9 @@ namespace OrbisAI.UI
             _modelSelectorButton.Links = new ControlLink { Left = _navChat, Down = _promptBox };
             _historyBackButton.Links = new ControlLink { Left = _navHistory, Up = _navHistory, Down = _navChat };
             _promptBox.Links = new ControlLink { Left = _modelSelectorButton, Right = _sendButton, Up = _modelSelectorButton, Down = _sendButton };
-            _sendButton.Links = new ControlLink { Left = _promptBox, Right = _navHistory, Up = _promptBox, Down = _promptBox };
+            _sendButton.Links = new ControlLink { Left = _promptBox, Right = _editLastPromptButton, Up = _promptBox, Down = _promptBox };
+            _editLastPromptButton.Links = new ControlLink { Left = _sendButton, Right = _regenerateButton, Up = _promptBox, Down = _promptBox };
+            _regenerateButton.Links = new ControlLink { Left = _editLastPromptButton, Right = _navHistory, Up = _promptBox, Down = _promptBox };
             _historySearchBox.Links = new ControlLink { Left = _navHistory, Right = _historySearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
             _historySearchButton.Links = new ControlLink { Left = _historySearchBox, Right = _historyClearSearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
             _historyClearSearchButton.Links = new ControlLink { Left = _historySearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
@@ -466,7 +477,7 @@ namespace OrbisAI.UI
 
             Panel composerPanel = AddPanel(_chatPage, 18, 662, 1456, 132, SurfaceRaised, 1.6f);
 
-            _promptBox = new TextBox(1180, 25);
+            _promptBox = new TextBox(855, 25);
             _promptBox.Position = new Vector2(22, 49);
             _promptBox.BackgroundColor = Canvas;
             _promptBox.ForegroundColor = TextPrimary;
@@ -474,9 +485,15 @@ namespace OrbisAI.UI
             _promptBox.PrimaryForegroundColor = TextPrimary;
             composerPanel.AddChild(_promptBox);
 
-            _sendButton = AddButton(composerPanel, "Send", 1220, 40, 190, 68, true, SubmitPrompt);
+            _sendButton = AddButton(composerPanel, "Send", 900, 40, 165, 68, true, SubmitPrompt);
+            _editLastPromptButton = AddButton(composerPanel, "Edit Last", 1075, 40, 165, 68, false,
+                delegate { EditLastPrompt(); });
+            _regenerateButton = AddButton(composerPanel, "Regenerate", 1250, 40, 185, 68, false,
+                delegate { RegenerateLastResponse(); });
             _promptBox.Links = new ControlLink { Left = _modelSelectorButton, Right = _sendButton, Up = _modelSelectorButton, Down = _sendButton };
-            _sendButton.Links = new ControlLink { Left = _promptBox, Right = _navHistory, Up = _promptBox, Down = _promptBox };
+            _sendButton.Links = new ControlLink { Left = _promptBox, Right = _editLastPromptButton, Up = _promptBox, Down = _promptBox };
+            _editLastPromptButton.Links = new ControlLink { Left = _sendButton, Right = _regenerateButton, Up = _promptBox, Down = _promptBox };
+            _regenerateButton.Links = new ControlLink { Left = _editLastPromptButton, Right = _navHistory, Up = _promptBox, Down = _promptBox };
 
             AddText(_chatPage, "CROSS  SELECT     CIRCLE  BACK     OPTIONS  SETTINGS",
                 26, 817, 14, TextMuted);
@@ -917,11 +934,14 @@ namespace OrbisAI.UI
             catch (Exception error) { storage = "inspection failed: " + error.Message; }
             string[] lines =
             {
-                "Application: OrbisAI 2.0.0",
+                "Application: OrbisAI " + AppVersion,
                 "Native engine: " + engineVersion + " (" + engineReady + ")",
                 "Selected model: " + (selected == null ? _selectedModelId : selected.DisplayName + " [" + selected.Id + "]"),
                 "Loaded model: " + loaded,
                 "Inference operation: " + (_inferenceBusy ? "busy" : "idle"),
+                "Last local output: " + (!_hasGenerationMetrics ? "not run" :
+                    _lastResponseCharacters + " characters in " + _lastGenerationMilliseconds + " ms (" +
+                    Math.Round(_lastCharactersPerSecond).ToString("N0", CultureInfo.InvariantCulture) + " chars/s)"),
                 "Settings: " + _runtimeSettings.Threads + " threads  •  " + _runtimeSettings.ContextTokens +
                     " context tokens  •  " + _runtimeSettings.MaxNewTokens + " output tokens",
                 "Conversation storage: " + storage,
@@ -1047,7 +1067,7 @@ namespace OrbisAI.UI
             AddText(_aboutPage, "Local intelligence. Console-first design.", 36, 80, 19, TextMuted);
 
             Panel about = AddPanel(_aboutPage, 28, 140, 1436, 390, SurfaceRaised, 1.7f);
-            AddText(about, "ORBISAI  •  DEVELOPMENT UI", 28, 25, 17, Accent);
+            AddText(about, "ORBISAI  •  VERSION " + AppVersion, 28, 25, 17, Accent);
             AddText(about, "Offline-first AI assistant for PlayStation 4.", 28, 78, 28, TextPrimary);
             AddText(about, "No account. No provider API key. No cloud generation.", 28, 132, 20, TextMuted);
             AddText(about, "UI framework: OrbisGL (MIT).", 28, 205, 20, TextPrimary);
@@ -1058,7 +1078,7 @@ namespace OrbisAI.UI
 
             Panel status = AddPanel(_aboutPage, 28, 560, 1436, 150, Canvas, 1.5f);
             AddText(status, "IMPORTANT", 26, 22, 16, Accent);
-            AddText(status, "The 2.0.0 unsigned PKG and native PRX cross-build pass CI. Physical PS4 installation, firmware compatibility and model inference still require device testing.",
+            AddText(status, "This is an unsigned PS4 package. CI validates builds and host-side inference; physical installation, firmware compatibility, console inference and long-session stability still require PS4 testing.",
                 26, 66, 20, TextPrimary);
         }
 
@@ -1298,6 +1318,8 @@ namespace OrbisAI.UI
             _currentConversation = _conversationStore != null
                 ? _conversationStore.Create("New conversation")
                 : null;
+            _lastSubmittedPrompt = null;
+            _editingLastPrompt = false;
             _promptBox.Text = string.Empty;
             _chatTitle.Text = "New conversation";
             _runtimeStatus.Text = _inference != null && _inference.IsReady
@@ -1314,6 +1336,12 @@ namespace OrbisAI.UI
             _chatTranscript.ScrollY = 0;
             _messageY = 18;
             _messageCount = 0;
+            // A cancelled worker can still have a queued token callback. Detach old
+            // controls so delayed chunks cannot mutate a different conversation.
+            _streamingBubble = null;
+            _streamingLabel = null;
+            _streamingBuilder = null;
+            _streamingBubbleHeight = 0;
         }
 
         private void OpenMostRecentOrStart()
@@ -1378,11 +1406,15 @@ namespace OrbisAI.UI
             ClearTranscript();
             _chatTitle.Text = conversation.Title;
             _promptBox.Text = string.Empty;
+            _lastSubmittedPrompt = null;
+            _editingLastPrompt = false;
             _runtimeStatus.Text = _inference != null && _inference.IsReady
                 ? "Ready" : "Choose a model to begin";
 
             foreach (StoredMessage message in conversation.Messages)
             {
+                if (message.Role == StoredMessageRole.User)
+                    _lastSubmittedPrompt = message.Text;
                 MessageKind kind = message.Role == StoredMessageRole.User
                     ? MessageKind.User
                     : message.Role == StoredMessageRole.System ? MessageKind.System : MessageKind.Assistant;
@@ -1636,6 +1668,110 @@ namespace OrbisAI.UI
             return title.Length == 0 ? "New conversation" : title;
         }
 
+
+        private bool TryPrepareLastPromptForEdit(out string prompt)
+        {
+            prompt = null;
+            if (_inferenceBusy)
+            {
+                _runtimeStatus.Text = "Wait for the current local operation to finish first.";
+                return false;
+            }
+
+            if (_currentConversation != null && _conversationStore != null)
+            {
+                List<StoredMessage> originalMessages = new List<StoredMessage>(_currentConversation.Messages);
+                if (ConversationTurnEditor.TryRemoveLastUserTurn(_currentConversation.Messages, out prompt))
+                {
+                    try
+                    {
+                        _conversationStore.Save(_currentConversation);
+                    }
+                    catch (Exception saveError)
+                    {
+                        _currentConversation.Messages.Clear();
+                        _currentConversation.Messages.AddRange(originalMessages);
+                        _storageError = "Could not save the edited conversation: " + saveError.Message;
+                        _runtimeStatus.Text = _storageError;
+                        return false;
+                    }
+
+                    ClearTranscript();
+                    _chatTitle.Text = _currentConversation.Title;
+                    foreach (StoredMessage message in _currentConversation.Messages)
+                    {
+                        MessageKind kind = message.Role == StoredMessageRole.User
+                            ? MessageKind.User
+                            : message.Role == StoredMessageRole.System ? MessageKind.System : MessageKind.Assistant;
+                        RenderMessageBubble(kind, message.Text);
+                    }
+                    if (_currentConversation.Messages.Count == 0)
+                        RenderMessageBubble(MessageKind.Assistant,
+                            "Your earlier conversation context is clear. Edit the prompt below and send it when ready.");
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(prompt))
+                prompt = _lastSubmittedPrompt;
+            if (string.IsNullOrWhiteSpace(prompt))
+            {
+                AddMessageBubble(MessageKind.System,
+                    "There is no previous user prompt to edit or regenerate yet.");
+                return false;
+            }
+
+            _lastSubmittedPrompt = prompt;
+            _editingLastPrompt = true;
+            return true;
+        }
+
+        private void EditLastPrompt()
+        {
+            if (_editingLastPrompt)
+            {
+                _promptBox.Focus();
+                return;
+            }
+
+            string prompt;
+            if (!TryPrepareLastPromptForEdit(out prompt))
+                return;
+
+            _promptBox.Text = prompt;
+            _runtimeStatus.Text = "Last prompt restored. Edit it, then select Send.";
+            _promptBox.Focus();
+        }
+
+        private void RegenerateLastResponse()
+        {
+            if (_inference == null || !_inference.IsReady)
+            {
+                AddMessageBubble(MessageKind.System,
+                    "Load a local model before regenerating the last response.");
+                return;
+            }
+
+            string prompt;
+            if (_editingLastPrompt)
+            {
+                prompt = (_promptBox.Text ?? string.Empty).Trim();
+                if (prompt.Length == 0)
+                {
+                    _runtimeStatus.Text = "Enter a prompt before regenerating.";
+                    _promptBox.Focus();
+                    return;
+                }
+            }
+            else if (!TryPrepareLastPromptForEdit(out prompt))
+            {
+                return;
+            }
+
+            _promptBox.Text = prompt;
+            _lastSubmittedPrompt = prompt;
+            SubmitPrompt(this, EventArgs.Empty);
+        }
+
         private void SubmitPrompt(object sender, EventArgs args)
         {
             if (_inferenceBusy)
@@ -1685,6 +1821,8 @@ namespace OrbisAI.UI
                 return;
             }
 
+            _lastSubmittedPrompt = prompt;
+            _editingLastPrompt = false;
             AddMessageBubble(MessageKind.User, prompt);
             BeginAssistantStream();
             _promptBox.Text = string.Empty;
@@ -1692,6 +1830,7 @@ namespace OrbisAI.UI
             _sendButton.Text = "Stop";
             _inferenceBusy = true;
             int operation = Interlocked.Increment(ref _operationId);
+            Stopwatch generationTimer = Stopwatch.StartNew();
 
             _inferenceThread = new Thread(delegate()
             {
@@ -1710,8 +1849,17 @@ namespace OrbisAI.UI
                     error = "Local generation failed unexpectedly: " + workerError.Message;
                 }
 
+                generationTimer.Stop();
+                long generationMilliseconds = generationTimer.ElapsedMilliseconds;
+                int responseCharacters = response == null ? 0 : response.Length;
+                double charactersPerSecond = responseCharacters * 1000.0 / Math.Max(1L, generationMilliseconds);
+
                 _uiActions.Enqueue(delegate
                 {
+                    _hasGenerationMetrics = true;
+                    _lastGenerationMilliseconds = generationMilliseconds;
+                    _lastResponseCharacters = responseCharacters;
+                    _lastCharactersPerSecond = charactersPerSecond;
                     _inferenceBusy = false;
                     _inferenceThread = null;
                     _sendButton.Text = "Send";
@@ -1719,6 +1867,7 @@ namespace OrbisAI.UI
                     if (operation != _operationId)
                     {
                         UpdateRuntimeStatus();
+                        UpdateDiagnostics();
                         return;
                     }
 
@@ -1739,6 +1888,7 @@ namespace OrbisAI.UI
                         _runtimeStatus.Text = error != null && error.IndexOf("cancel", StringComparison.OrdinalIgnoreCase) >= 0
                             ? "Generation stopped" : "Couldn't generate a response";
                     }
+                    UpdateDiagnostics();
                 });
             });
             _inferenceThread.IsBackground = true;

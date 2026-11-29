@@ -237,6 +237,7 @@ namespace OrbisAI.Storage.Tests
 
                 RunSettingsTests(Path.Combine(root, "settings"));
                 BuiltInToolTests.Run();
+                ConversationTurnEditorTests.Run();
                 ModelImportTests.Run(Path.Combine(root, "model-import"));
 
                 Console.WriteLine("ConversationStore and runtime settings tests passed (" + _assertions + " assertions).");
@@ -258,4 +259,53 @@ namespace OrbisAI.Storage.Tests
             }
         }
     }
+
+    internal static class ConversationTurnEditorTests
+    {
+        private static int _assertions;
+
+        private static void Assert(bool condition, string message)
+        {
+            _assertions++;
+            if (!condition)
+                throw new InvalidOperationException("ConversationTurnEditor: " + message);
+        }
+
+        public static void Run()
+        {
+            List<StoredMessage> messages = new List<StoredMessage>
+            {
+                new StoredMessage { Role = StoredMessageRole.System, Text = "system" },
+                new StoredMessage { Role = StoredMessageRole.User, Text = "first question" },
+                new StoredMessage { Role = StoredMessageRole.Assistant, Text = "first answer" },
+                new StoredMessage { Role = StoredMessageRole.User, Text = "last question" },
+                new StoredMessage { Role = StoredMessageRole.Assistant, Text = "last answer" },
+                new StoredMessage { Role = StoredMessageRole.System, Text = "trailing status" }
+            };
+
+            string prompt;
+            Assert(ConversationTurnEditor.TryRemoveLastUserTurn(messages, out prompt),
+                "last user turn should be found");
+            Assert(prompt == "last question", "the original prompt should be returned");
+            Assert(messages.Count == 3, "the user turn and all later messages should be removed");
+            Assert(messages[1].Text == "first question" && messages[2].Text == "first answer",
+                "earlier conversation context should remain");
+
+            List<StoredMessage> noUserMessages = new List<StoredMessage>
+            {
+                new StoredMessage { Role = StoredMessageRole.System, Text = "system" },
+                new StoredMessage { Role = StoredMessageRole.Assistant, Text = "orphaned assistant" }
+            };
+            int originalCount = noUserMessages.Count;
+            Assert(!ConversationTurnEditor.TryRemoveLastUserTurn(noUserMessages, out prompt),
+                "a conversation without a user turn should be rejected");
+            Assert(noUserMessages.Count == originalCount, "rejected edit must not mutate the message list");
+            Assert(prompt == null, "rejected edit must not return a prompt");
+            Assert(!ConversationTurnEditor.TryRemoveLastUserTurn(null, out prompt),
+                "null lists should be rejected safely");
+
+            Console.WriteLine("Conversation turn edit/retry tests passed (" + _assertions + " assertions).");
+        }
+    }
+
 }
