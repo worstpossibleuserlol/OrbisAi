@@ -131,6 +131,10 @@ namespace OrbisAI.Storage.Tests
             try { store.SetFolder(12, new string('a', 41)); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "oversized folder names are rejected");
+            rejected = false;
+            try { store.SetFolder(12, "\uD800"); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "invalid UTF-16 folder names are rejected before UTF-8 persistence");
 
             string malformedDirectory = Path.Combine(directory, "malformed");
             Directory.CreateDirectory(malformedDirectory);
@@ -181,6 +185,10 @@ namespace OrbisAI.Storage.Tests
             Assert(presets[5].SystemPrompt == "You are a custom helper.", "custom assistant instructions persist");
             Assert(store.Delete(saved.Id), "custom preset can be deleted");
             Assert(!store.Delete("balanced"), "built-in presets cannot be deleted");
+            bool invalidUnicodeRejected = false;
+            try { store.Save("\uD800", "System prompt", string.Empty); }
+            catch (InvalidDataException) { invalidUnicodeRejected = true; }
+            Assert(invalidUnicodeRejected, "invalid UTF-16 prompt preset names are rejected");
 
             string failureDirectory = Path.Combine(directory, "write-failure");
             PromptLibraryStore failureStore = new PromptLibraryStore(failureDirectory);
@@ -289,6 +297,17 @@ namespace OrbisAI.Storage.Tests
                 ResponseText = "Second model sample output"
             });
             Assert(store.List().Count == 2, "results from different bundled models can be compared");
+            bool invalidUnicodeRejected = false;
+            try
+            {
+                store.Add(new BenchmarkRunRecord
+                {
+                    ModelId = "orbis-nano", ElapsedMilliseconds = 100,
+                    GeneratedTokens = 1, ResponseCharacters = 1, ResponseText = "\uD800"
+                });
+            }
+            catch (InvalidDataException) { invalidUnicodeRejected = true; }
+            Assert(invalidUnicodeRejected, "invalid UTF-16 benchmark samples are rejected");
 
             string failureDirectory = Path.Combine(directory, "write-failure");
             BenchmarkHistoryStore failureStore = new BenchmarkHistoryStore(failureDirectory);
