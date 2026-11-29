@@ -2110,7 +2110,7 @@ namespace OrbisAI.UI
             if (_deleteOverlay != null) _deleteOverlay.Visible = false;
             if (_exitOverlay != null) _exitOverlay.Visible = false;
             if (_profileOverlay != null) _profileOverlay.Visible = false;
-            if (_promptLibraryOverlay != null && page != UiPage.Chat)
+            if (_promptLibraryOverlay != null)
                 _promptLibraryOverlay.Visible = false;
 
             _currentPage = page;
