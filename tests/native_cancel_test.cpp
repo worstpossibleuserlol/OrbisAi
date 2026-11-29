@@ -55,6 +55,36 @@ int main() {
     }
 
 
+    // Generation later narrows output capacities to llama.cpp's int32 API.
+    // Reject oversized capacities before any narrowing cast or buffer access.
+    char capacity_output[16] = "stale";
+    size_t capacity_bytes = 99;
+    const size_t oversized_capacity =
+        static_cast<size_t>(std::numeric_limits<int32_t>::max()) + 1U;
+    int32_t oversized_generation = orbisai_engine_generate(
+        engine, "prompt", capacity_output, oversized_capacity,
+        &capacity_bytes, error, sizeof(error));
+    if (oversized_generation != ORBISAI_ENGINE_INVALID_ARGUMENT ||
+        capacity_bytes != 0 || capacity_output[0] != '\\0') {
+        std::cerr << "native generation accepted an output capacity larger than int32; result="
+                  << oversized_generation << "\\n";
+        orbisai_engine_destroy(engine);
+        return 1;
+    }
+
+    capacity_output[0] = 'x';
+    capacity_bytes = 99;
+    int32_t oversized_stream = orbisai_engine_generate_stream(
+        engine, "prompt", capacity_output, oversized_capacity,
+        &capacity_bytes, nullptr, nullptr, error, sizeof(error));
+    if (oversized_stream != ORBISAI_ENGINE_INVALID_ARGUMENT ||
+        capacity_bytes != 0 || capacity_output[0] != '\\0') {
+        std::cerr << "native streaming accepted an output capacity larger than int32; result="
+                  << oversized_stream << "\\n";
+        orbisai_engine_destroy(engine);
+        return 1;
+    }
+
     // The C ABI must reject invalid floating-point values before asking llama.cpp
     // to load a model. NaN otherwise passes ordinary lower/upper-bound comparisons.
     OrbisAiEngineOptions invalid_options = options;
