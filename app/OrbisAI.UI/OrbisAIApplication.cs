@@ -2476,7 +2476,12 @@ namespace OrbisAI.UI
             try
             {
                 _conversationStore.Save(_currentConversation);
-                _storageError = null;
+                // A successful transcript write only resolves transcript autosave
+                // failures. Do not erase unrelated warnings from drafts, prompts,
+                // model preferences or other workspace stores.
+                if (_storageError != null &&
+                    _storageError.StartsWith("Autosave failed:", StringComparison.Ordinal))
+                    _storageError = null;
             }
             catch (Exception error)
             {
