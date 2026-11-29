@@ -64,6 +64,11 @@ namespace OrbisAI.UI
             string directory = Path.GetDirectoryName(destination);
             Directory.CreateDirectory(directory);
 
+            string previouslyInstalled;
+            if (IsInstalled(model.Id, root, out previouslyInstalled))
+                throw new IOException("A verified " + model.DisplayName +
+                    " model is already installed. Remove it before importing a replacement.");
+
             long requiredBytes = checked(sourceInfo.Length + FreeSpaceReserveBytes);
             long availableBytes = _availableBytes(directory);
             if (availableBytes < requiredBytes)
@@ -174,6 +179,27 @@ namespace OrbisAI.UI
             {
                 return false;
             }
+        }
+
+        public static bool RemoveInstalledModel(string modelId, string dataRoot)
+        {
+            ModelDefinition model = ModelCatalog.Find(modelId);
+            if (model == null || string.IsNullOrWhiteSpace(dataRoot))
+                return false;
+
+            string root = Path.GetFullPath(dataRoot);
+            string path = Path.GetFullPath(Path.Combine(root, model.RelativeInstallPath));
+            string prefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(prefix, StringComparison.Ordinal))
+                throw new InvalidDataException("The model removal path escapes the configured data directory.");
+
+            bool existed = File.Exists(path) || File.Exists(path + ".orbisai");
+            if (File.Exists(path))
+                File.Delete(path);
+            if (File.Exists(path + ".orbisai"))
+                File.Delete(path + ".orbisai");
+            return existed;
         }
 
         private static void Recover(string destination, string backup, string metadata,

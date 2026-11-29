@@ -1456,6 +1456,14 @@ namespace OrbisAI.UI
                         selectedModel.Id, sourcePath, "/data/OrbisAI", null);
                     installedPath = result.InstalledPath;
                     loaded = _inference.LoadModel(installedPath, _runtimeSettings.Copy(), out error);
+                    if (!loaded)
+                    {
+                        // The import passed GGUF metadata checks, but llama.cpp is
+                        // authoritative for tensor/model compatibility. Do not leave
+                        // an unusable file presented as an installed model.
+                        ModelImportService.RemoveInstalledModel(selectedModel.Id, "/data/OrbisAI");
+                        installedPath = null;
+                    }
                 }
                 catch (Exception workerError)
                 {
