@@ -78,6 +78,8 @@ namespace OrbisAI.UI
         private TextBox _temperatureBox;
         private TextBox _topPBox;
         private TextBox _topKBox;
+        private TextBox _repeatPenaltyBox;
+        private TextBox _repeatLastNBox;
         private TextBox _historyFolderBox;
         private Button _saveSettingsButton;
         private Label _settingsStatus;
@@ -501,8 +503,10 @@ namespace OrbisAI.UI
             _maxNewTokensBox.Links = new ControlLink { Left = _contextTokensBox, Down = _saveSettingsButton };
             _temperatureBox.Links = new ControlLink { Up = _threadsBox, Right = _topPBox, Down = _saveSettingsButton };
             _topPBox.Links = new ControlLink { Left = _temperatureBox, Up = _contextTokensBox, Right = _topKBox };
-            _topKBox.Links = new ControlLink { Left = _topPBox, Up = _maxNewTokensBox, Down = _saveSettingsButton };
-            _saveSettingsButton.Links = new ControlLink { Up = _topKBox, Left = _topPBox, Down = _navAbout };
+            _topKBox.Links = new ControlLink { Left = _topPBox, Up = _maxNewTokensBox, Down = _repeatPenaltyBox };
+            _repeatPenaltyBox.Links = new ControlLink { Left = _navSettings, Right = _repeatLastNBox, Up = _topKBox, Down = _saveSettingsButton };
+            _repeatLastNBox.Links = new ControlLink { Left = _repeatPenaltyBox, Up = _topKBox, Down = _saveSettingsButton };
+            _saveSettingsButton.Links = new ControlLink { Up = _repeatLastNBox, Left = _repeatPenaltyBox, Down = _navAbout };
         }
 
                 private void BuildChatPage()
@@ -1013,7 +1017,9 @@ namespace OrbisAI.UI
                     _lastTokensPerSecond.ToString("0.0", CultureInfo.InvariantCulture) + " tokens/s; " +
                     Math.Round(_lastCharactersPerSecond).ToString("N0", CultureInfo.InvariantCulture) + " chars/s)"),
                 "Settings: " + _runtimeSettings.Threads + " threads  •  " + _runtimeSettings.ContextTokens +
-                    " context tokens  •  " + _runtimeSettings.MaxNewTokens + " output tokens  •  top-k " + _runtimeSettings.TopK,
+                    " context tokens  •  " + _runtimeSettings.MaxNewTokens + " output tokens  •  top-k " + _runtimeSettings.TopK +
+                    "  •  repeat penalty " + _runtimeSettings.RepeatPenalty.ToString("0.##", CultureInfo.InvariantCulture) +
+                    " / " + _runtimeSettings.RepeatLastN + " tokens",
                 "Conversation storage: " + storage,
                 "Storage warning: " + (_storageError ?? "none"),
                 "Native initialization: " + (_inferenceInitializationError ?? "none"),
@@ -1194,17 +1200,22 @@ namespace OrbisAI.UI
             AddSettingField(runtime, "TEMPERATURE  (0–2)", "0.7", 26, 235, 400, out _temperatureBox);
             AddSettingField(runtime, "TOP-P  (>0–1)", "0.9", 500, 235, 400, out _topPBox);
             AddSettingField(runtime, "TOP-K  (1–1000)", "40", 974, 235, 400, out _topKBox);
+            AddSettingField(runtime, "REPEAT PENALTY  (1.0–1.5)", "1.1", 26, 340, 400, out _repeatPenaltyBox);
+            AddSettingField(runtime, "REPEAT WINDOW  (0–4096)", "64", 500, 340, 400, out _repeatLastNBox);
 
             _saveSettingsButton = AddButton(runtime, "Save Settings", 974, 340, 400, 72, true,
                 delegate { SaveRuntimeSettings(); });
-            _settingsStatus = AddText(runtime, "Temperature, top-p and top-k control sampling; changes apply on the next model load.", 28, 420, 18, TextMuted);
+            _settingsStatus = AddText(runtime, "Sampling controls adjust output variety and repetition. Changes apply on the next model load.", 28, 420, 18, TextMuted);
 
             _threadsBox.Links = new ControlLink { Right = _contextTokensBox, Down = _temperatureBox, Left = _navSettings };
             _contextTokensBox.Links = new ControlLink { Left = _threadsBox, Right = _maxNewTokensBox, Down = _topPBox };
             _maxNewTokensBox.Links = new ControlLink { Left = _contextTokensBox, Down = _saveSettingsButton };
             _temperatureBox.Links = new ControlLink { Up = _threadsBox, Right = _topPBox, Down = _saveSettingsButton };
-            _topPBox.Links = new ControlLink { Left = _temperatureBox, Up = _contextTokensBox, Right = _saveSettingsButton };
-            _saveSettingsButton.Links = new ControlLink { Up = _topPBox, Left = _topPBox, Down = _navAbout };
+            _topPBox.Links = new ControlLink { Left = _temperatureBox, Up = _contextTokensBox, Right = _topKBox };
+            _topKBox.Links = new ControlLink { Left = _topPBox, Up = _maxNewTokensBox, Down = _repeatPenaltyBox };
+            _repeatPenaltyBox.Links = new ControlLink { Left = _navSettings, Right = _repeatLastNBox, Up = _topKBox, Down = _saveSettingsButton };
+            _repeatLastNBox.Links = new ControlLink { Left = _repeatPenaltyBox, Up = _topKBox, Down = _saveSettingsButton };
+            _saveSettingsButton.Links = new ControlLink { Up = _repeatLastNBox, Left = _repeatPenaltyBox, Down = _navAbout };
 
             AddInfoCard(_settingsPage, "DISPLAY", "1920 × 1080 target canvas  •  60 FPS render-loop target", 28, 660, 690, 90);
             AddInfoCard(_settingsPage, "CONTROLLER / PRIVACY", "DualShock 4  •  no login  •  no API key  •  no cloud endpoint", 740, 660, 724, 90);
@@ -1236,6 +1247,8 @@ namespace OrbisAI.UI
             _temperatureBox.Text = _runtimeSettings.Temperature.ToString("0.##", CultureInfo.InvariantCulture);
             _topPBox.Text = _runtimeSettings.TopP.ToString("0.##", CultureInfo.InvariantCulture);
             _topKBox.Text = _runtimeSettings.TopK.ToString(CultureInfo.InvariantCulture);
+            _repeatPenaltyBox.Text = _runtimeSettings.RepeatPenalty.ToString("0.##", CultureInfo.InvariantCulture);
+            _repeatLastNBox.Text = _runtimeSettings.RepeatLastN.ToString(CultureInfo.InvariantCulture);
         }
 
         private void SaveRuntimeSettings()
@@ -1246,13 +1259,17 @@ namespace OrbisAI.UI
             float temperature;
             float topP;
             int topK;
+            float repeatPenalty;
+            int repeatLastN;
 
             if (!int.TryParse(_threadsBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out threads) ||
                 !uint.TryParse(_contextTokensBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out contextTokens) ||
                 !uint.TryParse(_maxNewTokensBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out maxNewTokens) ||
                 !float.TryParse(_temperatureBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out temperature) ||
                 !float.TryParse(_topPBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out topP) ||
-                !int.TryParse(_topKBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out topK))
+                !int.TryParse(_topKBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out topK) ||
+                !float.TryParse(_repeatPenaltyBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out repeatPenalty) ||
+                !int.TryParse(_repeatLastNBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out repeatLastN))
             {
                 _settingsStatus.Text = "Invalid value. Use numbers and a dot for decimal values.";
                 return;
@@ -1266,6 +1283,8 @@ namespace OrbisAI.UI
                 Temperature = temperature,
                 TopP = topP,
                 TopK = topK,
+                RepeatPenalty = repeatPenalty,
+                RepeatLastN = repeatLastN,
                 ModelId = _selectedModelId,
                 ModelLibraryRoot = _runtimeSettings.ModelLibraryRoot ?? GetApplicationRoot()
             };
