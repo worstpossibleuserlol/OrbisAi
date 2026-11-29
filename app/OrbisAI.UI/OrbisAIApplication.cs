@@ -1019,6 +1019,7 @@ namespace OrbisAI.UI
 
             Interlocked.Exchange(ref _operationCancellationRequested, 0);
             _inferenceBusy = true;
+            _sendButton.Text = "Stop";
             _toolRunButton.Enabled = false;
             _toolStatusLabel.Text = "Running with the active local model...";
             _toolResultLabel.Text = "Working...";
@@ -1034,6 +1035,7 @@ namespace OrbisAI.UI
                 {
                     _inferenceBusy = false;
                     _inferenceThread = null;
+                    _sendButton.Text = "Send";
                     _toolRunButton.Enabled = true;
                     if (operation != _operationId) return;
                     if (succeeded)
@@ -1059,6 +1061,7 @@ namespace OrbisAI.UI
             {
                 _inferenceBusy = false;
                 _inferenceThread = null;
+                _sendButton.Text = "Send";
                 _toolRunButton.Enabled = true;
                 _toolResultLabel.Text = "No result.";
                 _toolStatusLabel.Text = "Could not start local tool: " + startError.Message;
@@ -1220,6 +1223,7 @@ namespace OrbisAI.UI
                 ". Keep the app open; cancel is available through the normal stop control.";
             Interlocked.Exchange(ref _operationCancellationRequested, 0);
             _inferenceBusy = true;
+            _sendButton.Text = "Stop";
             int operation = Interlocked.Increment(ref _operationId);
 
             _inferenceThread = new Thread(delegate()
@@ -1295,6 +1299,7 @@ namespace OrbisAI.UI
                 {
                     _inferenceBusy = false;
                     _inferenceThread = null;
+                    _sendButton.Text = "Send";
                     _benchmarkButton.Enabled = true;
                     if (operation == _operationId)
                         _benchmarkSummaryLabel.Text = resultText;
@@ -1312,6 +1317,7 @@ namespace OrbisAI.UI
             {
                 _inferenceBusy = false;
                 _inferenceThread = null;
+                _sendButton.Text = "Send";
                 _benchmarkButton.Enabled = true;
                 _benchmarkSummaryLabel.Text = "Could not start benchmark: " + startError.Message;
                 UpdateDiagnostics();
@@ -2854,6 +2860,7 @@ namespace OrbisAI.UI
             _runtimeStatus.Text = "Loading " + selectedModel.DisplayName;
             Interlocked.Exchange(ref _operationCancellationRequested, 0);
             _inferenceBusy = true;
+            _sendButton.Text = "Stop";
             int operation = Interlocked.Increment(ref _operationId);
             string previouslyLoadedModelId = _loadedModelId;
 
@@ -2947,6 +2954,7 @@ namespace OrbisAI.UI
             {
                 _inferenceBusy = false;
                 _inferenceThread = null;
+                _sendButton.Text = "Send";
                 _modelLoadButton.Enabled = true;
                 _modelLoadButton.Text = "Load Selected Model";
                 _modelRuntimeStatus.Text = "Could not start model loading: " + startError.Message +
