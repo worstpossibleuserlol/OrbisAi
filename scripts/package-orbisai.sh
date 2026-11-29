@@ -10,6 +10,8 @@ TEMPLATE="$(cd "$MONO_TEMPLATE_DIR" && pwd)"
 APP_OUTPUT="${APP_OUTPUT_DIR:-${ROOT}/app/OrbisAI.UI/bin/Release}"
 NATIVE_PRX="${NATIVE_PRX_PATH:-${ROOT}/package/sce_module/liborbisai_native.prx}"
 ICON="${ROOT}/package/sce_sys/icon0.png"
+PIC0="${ROOT}/package/sce_sys/pic0.png"
+PIC1="${ROOT}/package/sce_sys/pic1.png"
 STAGE="${ROOT}/package/stage"
 OUTPUT="${PKG_OUTPUT_DIR:-${ROOT}/dist}"
 MODEL_SOURCE_DIR="${MODEL_SOURCE_DIR:-${ROOT}/models/downloads}"
@@ -35,6 +37,8 @@ fail() {
 [[ -f "${APP_OUTPUT}/main.exe" ]] || fail "managed UI build did not produce main.exe in ${APP_OUTPUT}"
 [[ -f "${NATIVE_PRX}" ]] || fail "native inference PRX is missing: ${NATIVE_PRX}"
 [[ -f "${ICON}" ]] || fail "generated launcher icon is missing: ${ICON}"
+[[ -f "${PIC0}" ]] || fail "generated OrbisAI launch info image is missing: ${PIC0}"
+[[ -f "${PIC1}" ]] || fail "generated OrbisAI launch splash image is missing: ${PIC1}"
 [[ -x "${PKG_TOOL}" ]] || fail "PkgTool.Core is missing or not executable: ${PKG_TOOL}"
 [[ -x "${CREATE_GP4}" ]] || fail "create-gp4 is missing or not executable: ${CREATE_GP4}"
 
@@ -65,6 +69,11 @@ cp -f "${NATIVE_PRX}" "${STAGE}/sce_module/liborbisai_native.prx"
 
 mkdir -p "${STAGE}/sce_sys"
 cp -f "${ICON}" "${STAGE}/sce_sys/icon0.png"
+# Never ship the upstream Mono sample's PIC0/PIC1 artwork. Replace both PS4
+# launch images with generated OrbisAI branding after copying the runtime template.
+cp -f "${PIC0}" "${STAGE}/sce_sys/pic0.png"
+cp -f "${PIC1}" "${STAGE}/sce_sys/pic1.png"
+python3 "${ROOT}/scripts/generate-splash-assets.py" --check
 
 # Put the three exact GGUF models inside the same installed PS4 application package.
 python3 - "${ROOT}/models/manifest.json" "${MODEL_SOURCE_DIR}" "${STAGE}" <<'PY'
