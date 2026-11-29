@@ -14,7 +14,7 @@ int main() {
     if (orbisai_engine_abi_version() != 3U ||
         (orbisai_engine_capabilities() & ORBISAI_CAP_REPEAT_PENALTY) == 0U ||
         options.repeat_last_n != 64 || options.repeat_penalty < 1.0f || options.repeat_penalty > 1.5f) {
-        std::cerr << "native ABI or repeat-penalty defaults are invalid\\n";
+        std::cerr << "native ABI or repeat-penalty defaults are invalid\n";
         orbisai_engine_destroy(engine);
         return 1;
     }
@@ -29,33 +29,33 @@ int main() {
         &invalid_options, error, sizeof(error));
     if (invalid_result != ORBISAI_ENGINE_INVALID_ARGUMENT) {
         std::cerr << "native engine accepted a NaN temperature; result="
-                  << invalid_result << "\\n";
+                  << invalid_result << "\n";
         orbisai_engine_destroy(engine);
         return 1;
     }
 
     invalid_options = options;
     invalid_options.top_p = std::numeric_limits<float>::infinity();
-    error[0] = '\\0';
+    error[0] = '\0';
     invalid_result = orbisai_engine_load_model(
         engine, "/tmp/orbisai-invalid-options.gguf",
         &invalid_options, error, sizeof(error));
     if (invalid_result != ORBISAI_ENGINE_INVALID_ARGUMENT) {
         std::cerr << "native engine accepted an infinite top-p value; result="
-                  << invalid_result << "\\n";
+                  << invalid_result << "\n";
         orbisai_engine_destroy(engine);
         return 1;
     }
 
     invalid_options = options;
     invalid_options.max_new_tokens = invalid_options.context_tokens;
-    error[0] = '\\0';
+    error[0] = '\0';
     invalid_result = orbisai_engine_load_model(
         engine, "/tmp/orbisai-invalid-options.gguf",
         &invalid_options, error, sizeof(error));
     if (invalid_result != ORBISAI_ENGINE_INVALID_ARGUMENT) {
         std::cerr << "native engine accepted an output budget equal to its context; result="
-                  << invalid_result << "\\n";
+                  << invalid_result << "\n";
         orbisai_engine_destroy(engine);
         return 1;
     }
