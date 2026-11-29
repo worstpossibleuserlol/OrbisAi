@@ -749,15 +749,18 @@ namespace OrbisAI.UI
                     {
                         _historyPageIndex--;
                         RefreshHistory();
-                        _historyPreviousButton.Focus();
+                        FocusAfterHistoryPageChange(_historyPreviousButton);
                     }
                 });
             _historyNextButton = AddButton(_historyPage, "Next", 1344, 738, 120, 62, false,
                 delegate
                 {
-                    _historyPageIndex++;
-                    RefreshHistory();
-                    _historyNextButton.Focus();
+                    if (_historyNextButton.Enabled)
+                    {
+                        _historyPageIndex++;
+                        RefreshHistory();
+                        FocusAfterHistoryPageChange(_historyNextButton);
+                    }
                 });
             _historyPreviousButton.Enabled = false;
             _historyNextButton.Enabled = false;
@@ -1900,8 +1903,6 @@ namespace OrbisAI.UI
 
             // Rebuild the complete focus graph whenever selection changes. With
             // no selected item, no visible control navigates into disabled actions.
-            Control firstEntry = _historyButtons.Count > 0
-                ? (Control)_historyButtons[0] : (Control)_historySearchBox;
             Control lastEntry = _historyButtons.Count > 0
                 ? (Control)_historyButtons[_historyButtons.Count - 1] : (Control)_historySearchBox;
             Control entryTarget = hasSelection
@@ -2893,6 +2894,21 @@ namespace OrbisAI.UI
             RefreshHistory();
             if (_currentPage == UiPage.History)
                 FocusSelectedHistoryEntry();
+        }
+
+        private void FocusAfterHistoryPageChange(Button preferredButton)
+        {
+            // The previous/next control can become disabled on the new boundary
+            // page. Never leave controller focus parked on that disabled control.
+            if (preferredButton != null && preferredButton.Enabled && preferredButton.Focus())
+                return;
+
+            if (_historyButtons.Count > 0 && _historyButtons[0].Enabled &&
+                _historyButtons[0].Focus())
+                return;
+
+            if (_historySearchBox != null && _historySearchBox.Enabled)
+                _historySearchBox.Focus();
         }
 
         private void FocusSelectedHistoryEntry()
