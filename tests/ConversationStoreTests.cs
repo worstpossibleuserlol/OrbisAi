@@ -304,6 +304,20 @@ namespace OrbisAI.Storage.Tests
             Assert(!ConversationTurnEditor.TryRemoveLastUserTurn(null, out prompt),
                 "null lists should be rejected safely");
 
+            List<StoredConversation> history = new List<StoredConversation>
+            {
+                new StoredConversation { Id = 17, Title = "Earlier" },
+                new StoredConversation { Id = 29, Title = "Imported archive" }
+            };
+            Assert(ConversationHistorySelection.PreserveVisibleSelection(29, history, 2) == 29,
+                "a visible selected conversation should remain selected after refresh");
+            Assert(ConversationHistorySelection.PreserveVisibleSelection(31, history, 2) == 0,
+                "a filtered-out conversation should lose selection");
+            Assert(ConversationHistorySelection.PreserveVisibleSelection(29, history, 1) == 0,
+                "a selection outside the visible item cap should not be retained");
+            Assert(ConversationHistorySelection.PreserveVisibleSelection(29, null, 2) == 0,
+                "a null history list should safely clear selection");
+
             Console.WriteLine("Conversation turn edit/retry tests passed (" + _assertions + " assertions).");
         }
     }

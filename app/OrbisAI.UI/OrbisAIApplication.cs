@@ -1429,6 +1429,7 @@ namespace OrbisAI.UI
             if (_historyEntries == null || _historySummary == null)
                 return;
 
+            ulong previouslySelectedHistoryId = _selectedHistoryId;
             _historyEntries.RemoveChildren(true);
             _historyEntries.ScrollY = 0;
             _historyButtons.Clear();
@@ -1485,6 +1486,8 @@ namespace OrbisAI.UI
                         26, 30, 22, TextMuted);
 
                 int visible = Math.Min(100, conversations.Count);
+                _selectedHistoryId = ConversationHistorySelection.PreserveVisibleSelection(
+                    previouslySelectedHistoryId, conversations, visible);
                 for (int i = 0; i < visible; i++)
                 {
                     StoredConversation item = conversations[i];
@@ -1498,6 +1501,7 @@ namespace OrbisAI.UI
                                 _historyButtons[j].Primary = _historyButtons[j] == entry;
                             _historySummary.Text = item.Title + "  •  " + item.MessageCount + " message(s)";
                         });
+                    entry.Primary = item.Id == _selectedHistoryId;
                     _historyButtons.Add(entry);
                 }
 
