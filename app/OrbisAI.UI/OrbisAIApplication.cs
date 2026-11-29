@@ -1882,17 +1882,32 @@ namespace OrbisAI.UI
             else if (page == UiPage.About) _navAbout.Focus();
         }
 
-                private void CreateNewConversation()
+                private bool CreateNewConversation()
         {
             if (_chatTranscript == null)
-                return;
+                return false;
+
+            // Reserve the new conversation before touching the current transcript.
+            // A full or unavailable save area must not destroy the visible chat.
+            StoredConversation newConversation = null;
+            if (_conversationStore != null)
+            {
+                try
+                {
+                    newConversation = _conversationStore.Create("New conversation");
+                }
+                catch (Exception error)
+                {
+                    _storageError = "Could not create a new conversation: " + error.Message;
+                    _runtimeStatus.Text = _storageError;
+                    return false;
+                }
+            }
 
             PersistComposerDraft();
             CancelActiveOperation(true);
             ClearTranscript();
-            _currentConversation = _conversationStore != null
-                ? _conversationStore.Create("New conversation")
-                : null;
+            _currentConversation = newConversation;
             // Persist the empty conversation so its per-conversation draft can be
             // restored after a restart even before the first prompt is submitted.
             SaveCurrentConversation();
@@ -1909,6 +1924,7 @@ namespace OrbisAI.UI
                 "New conversation started. Load a local model in Model Center to begin.");
             ShowPage(UiPage.Chat);
             _promptBox.Focus();
+            return true;
         }
 
         private void ClearTranscript()
@@ -2290,14 +2306,14 @@ namespace OrbisAI.UI
                     _lastPersistedDraftConversationId = deletingId;
                 }
                 _currentConversation = null;
-                try { CreateNewConversation(); }
-                catch (Exception createError)
+                if (!CreateNewConversation())
                 {
-                    _storageError = "The conversation was deleted, but a replacement could not be created: " +
-                        createError.Message;
+                    _storageError = "The conversation was deleted. A new conversation could not be created. " +
+                        (_storageError ?? string.Empty);
                     ClearTranscript();
                     _chatTitle.Text = "No active conversation";
                     AddMessageBubble(MessageKind.System, _storageError);
+                    ShowPage(UiPage.Chat);
                 }
             }
             RefreshHistory();
