@@ -2,46 +2,42 @@
 
 ## Ownership
 
-This branch owns the catalog and safe installation lifecycle for local GGUF model assets. Its public assistant identities are Orbis Nano, Orbis Lite and Orbis Plus. The UI displays those names; technical details retain the original base-model names and artifact attribution.
+This branch owns the local GGUF catalog, source attribution, integrity rules and safe model-import lifecycle. The user-facing assistant identities are Orbis Nano, Orbis Lite and Orbis Plus.
 
-## Current 2.0.0 catalog
+The source of truth is models/manifest.json. The managed catalog in app/OrbisAI.UI/ModelCatalog.cs mirrors its model identity, architecture, quantization, pinned revision, checksum, filename and byte-size values. Update both together and keep the manifest validator and importer tests in sync.
 
-| Assistant | Base model | Quantization | Estimated size |
-|---|---|---|---:|
-| Orbis Nano | SmolLM2 360M Instruct | Q4_K_M | 271 MB |
-| Orbis Lite | Qwen3 0.6B | Q4_0 | 469 MB |
-| Orbis Plus | Qwen2.5 1.5B Instruct | Q4_K_M | 986 MB |
+## Integrated 2.0.0 catalog
 
-The current estimates total 1,726 MB for weights alone. This does not include the app, runtime, cache, temporary import space or backups, so a 2,000 MB whole-install ceiling is not demonstrated yet.
+| Assistant | Base model | GGUF architecture | Quantization | Exact file size |
+|---|---|---|---|---:|
+| Orbis Nano | SmolLM2 360M Instruct | llama | Q4_K_M | 270,590,560 bytes |
+| Orbis Lite | Qwen3 0.6B | qwen3 | Q4_K_M | 484,220,320 bytes |
+| Orbis Plus | Qwen2.5 1.5B Instruct | qwen2 | Q4_K_M | 986,048,512 bytes |
 
-## Existing baseline and changes
+All three entries use GGUF file type 15. Exact filenames, immutable source revisions, SHA-256 digests, upstream model cards and license sources are recorded in models/manifest.json. The model-weight total is 1,740,859,392 bytes (about 1,741 decimal MB). This is the weight total only; it does not prove the complete installed-size budget.
 
-- `models/manifest.json` now uses schema v2 and contains all three candidates.
-- `tools/validate-model-manifest.py` checks unique IDs/names/paths, path traversal, format, offline policy, size totals and optional source revision/checksum syntax.
-- `tests/test_model_manifest.py` covers valid and invalid catalog entries.
-- `models/README.md` documents attribution checks, model-specific templates and import constraints.
-- `models/import/README.md` specifies staged import and atomic promotion.
+## Implemented and CI-verified
 
-The model binaries are intentionally not stored in Git. The catalog currently has null immutable source revisions and null SHA-256 values because the exact artifact files have not been acquired and verified. Each status remains `candidate-unverified`.
+- Schema-v2 manifest validation checks unique IDs/names/paths, path traversal, format, offline policy, size totals and source-revision/checksum syntax.
+- The connected-computer downloader uses immutable source revisions, streams files to temporary paths, verifies exact byte size and SHA-256, then atomically promotes verified GGUF files.
+- The managed importer checks the expected model identity, file size, SHA-256, GGUF metadata, architecture, quantization/file type and embedded chat-template metadata before a model is marked available.
+- Imports are staged so an interrupted or invalid file cannot replace a known-good installed model.
+- The model-library root is configurable and persisted in versioned runtime settings. Import, removal and load resolve through that root and re-check the catalog-pinned integrity sidecar.
+- Model binaries remain external downloads. They are not committed to Git and are not bundled in OrbisAI_2.0.0.pkg.
+- Release validation downloaded all three exact model artifacts, re-verified their sizes and SHA-256 values, then loaded each real model with the host llama.cpp smoke test. The test formatted its embedded chat template, generated non-empty output, exercised cancellation/reset and unloaded each model successfully (validation run 46233525335).
 
-## Required engineering work
+## Current status
 
-1. Pin exact GGUF artifact commits or immutable releases.
-2. Review the license/attribution of each base model and each quantized conversion separately.
-3. Acquire exact files in a controlled test environment and calculate their actual byte sizes and SHA-256.
-4. Verify architecture, tokenizer, special tokens, embedded chat template, context metadata and supported quantization types.
-5. Implement local file selection/import into a supported model-library location; no automatic download.
-6. Stage, verify and atomically promote imported files without damaging an existing working model.
-7. Connect the catalog to the runtime selector and mark a model available only after file/runtime validation.
-8. Run separate PS4 load/inference/resource tests for all three model files.
+<badge>Source-pinned and host-tested</badge>
 
-## Acceptance criteria
+The catalog, importer, downloader and host inference paths are validated by CI. This is not proof that the models fit, load or perform acceptably on a physical PS4.
 
-- Catalog validator and unit tests pass.
-- All entries have reviewed source/license attribution before distribution.
-- Each installed file matches exact expected identity and SHA-256.
-- A truncated, wrong-model, unsupported or corrupt file is rejected.
-- Interrupted import cannot replace a known-good model.
-- Missing/free-space and storage-permission errors are recoverable.
-- No model requires network access after the user has installed the file.
-- Model Ready status is based on real validation rather than catalog presence.
+## Remaining target-console checks
+
+1. Import each verified model from storage actually mounted by the target console.
+2. Load and unload each model on the declared firmware, with only one model resident at a time.
+3. Measure peak memory, load time, generation speed, thermals and repeated-run stability.
+4. Verify cancellation, switching and clean shutdown on the target runtime.
+5. Measure app, model, cache, staging and backup space before approving a complete installed-size budget.
+
+Do not label a model PS4-ready until those hardware checks have passing evidence.
