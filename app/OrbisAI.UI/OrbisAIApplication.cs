@@ -28,13 +28,21 @@ namespace OrbisAI.UI
 
     // The UI depends on this boundary, not on a cloud provider. Replace this
     // implementation when the native C/C++ inference engine has an Orbis bridge.
+    internal sealed class InferenceMessage
+    {
+        public string Role;
+        public string Content;
+    }
+
     internal interface ILocalInferenceBackend
     {
         bool IsReady { get; }
         bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error);
         bool TryGenerate(string prompt, out string response, out string error);
+        bool TryGenerateChat(IList<InferenceMessage> messages, out string response, out string error);
         void ResetCancellation();
         void Cancel();
+        bool UnloadModel(out string error);
     }
 
     internal sealed class UnavailableInferenceBackend : ILocalInferenceBackend
@@ -52,6 +60,17 @@ namespace OrbisAI.UI
             response = null;
             error = "The native local inference engine is not connected to this UI build. " +
                     "Your prompt remains in this session and was not sent anywhere.";
+            return false;
+        }
+
+        public bool TryGenerateChat(IList<InferenceMessage> messages, out string response, out string error)
+        {
+            return TryGenerate(string.Empty, out response, out error);
+        }
+
+        public bool UnloadModel(out string error)
+        {
+            error = "The native local inference engine is unavailable.";
             return false;
         }
 
@@ -1226,8 +1245,8 @@ namespace OrbisAI.UI
             }
 
             string promptError;
-            string formattedPrompt = BuildConversationPrompt(prompt, out promptError);
-            if (formattedPrompt == null)
+            IList<InferenceMessage> chatMessages = BuildConversationMessages(prompt, out promptError);
+            if (chatMessages == null)
             {
                 AddMessageBubble(MessageKind.System, promptError);
                 _runtimeStatus.Text = "Prompt is too long for this chat";
@@ -1260,7 +1279,7 @@ namespace OrbisAI.UI
                 bool succeeded = false;
                 try
                 {
-                    succeeded = _inference.TryGenerate(formattedPrompt, out response, out error);
+                    succeeded = _inference.TryGenerateChat(chatMessages, out response, out error);
                 }
                 catch (Exception workerError)
                 {
@@ -1298,24 +1317,21 @@ namespace OrbisAI.UI
             _inferenceThread.Start();
         }
 
-        private string BuildConversationPrompt(string currentPrompt, out string error)
+        private IList<InferenceMessage> BuildConversationMessages(string currentPrompt, out string error)
         {
             const int approximateCharactersPerToken = 3;
             const int systemReserveCharacters = 192;
             error = null;
 
             int characterBudget = (int)_runtimeSettings.ContextTokens * approximateCharactersPerToken;
-            int availableForHistory = characterBudget - systemReserveCharacters -
-                (currentPrompt == null ? 0 : currentPrompt.Length);
-            if (availableForHistory < 0)
+            int usedCharacters = systemReserveCharacters + (currentPrompt == null ? 0 : currentPrompt.Length);
+            if (usedCharacters > characterBudget)
             {
                 error = "This prompt is too long for the configured context. Shorten it or increase Context Tokens in Settings.";
                 return null;
             }
 
-            List<string> history = new List<string>();
-            int usedCharacters = 0;
-
+            List<InferenceMessage> history = new List<InferenceMessage>();
             if (_currentConversation != null)
             {
                 for (int index = _currentConversation.Messages.Count - 1; index >= 0; index--)
@@ -1325,35 +1341,29 @@ namespace OrbisAI.UI
                         continue;
 
                     string text = message.Text ?? string.Empty;
-                    int remaining = availableForHistory - usedCharacters;
-                    if (remaining <= 0)
+                    if (usedCharacters + text.Length > characterBudget)
                         break;
 
-                    // Older context may be trimmed from its beginning to keep the
-                    // newest turns. The current prompt is never silently shortened.
-                    if (text.Length > remaining)
-                        text = text.Substring(text.Length - remaining);
-
-                    string role = message.Role == StoredMessageRole.User ? "user" : "assistant";
-                    history.Add("<|im_start|>" + role + "\n" + text + "\n<|im_end|>\n");
+                    history.Add(new InferenceMessage
+                    {
+                        Role = message.Role == StoredMessageRole.User ? "user" : "assistant",
+                        Content = text
+                    });
                     usedCharacters += text.Length;
                 }
             }
 
             history.Reverse();
-            StringBuilder result = new StringBuilder();
-            result.Append("<|im_start|>system\n");
-            result.Append("You are OrbisAI, a helpful offline assistant running locally on a PlayStation 4. ");
-            result.Append("Answer clearly and honestly. Do not claim to access the internet or remote services. ");
-            result.Append("If unsure, say so.\n<|im_end|>\n");
-
-            foreach (string turn in history)
-                result.Append(turn);
-
-            result.Append("<|im_start|>user\n");
-            result.Append(currentPrompt ?? string.Empty);
-            result.Append("\n<|im_end|>\n<|im_start|>assistant\n");
-            return result.ToString();
+            List<InferenceMessage> result = new List<InferenceMessage>();
+            result.Add(new InferenceMessage
+            {
+                Role = "system",
+                Content = "You are OrbisAI, a helpful offline assistant running locally on a PlayStation 4. " +
+                    "Answer clearly and honestly. Do not claim to access the internet or remote services. If unsure, say so."
+            });
+            result.AddRange(history);
+            result.Add(new InferenceMessage { Role = "user", Content = currentPrompt ?? string.Empty });
+            return result;
         }
 
         private void BeginModelLoad()
