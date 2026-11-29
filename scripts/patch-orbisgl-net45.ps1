@@ -2181,7 +2181,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
                     SpriteTex.SetDDS(Stream, EnableFiltering);
                     Stream.Dispose();
 '@ @'
-                    SpriteTex.SetDDS(Stream, EnableFiltering);
+                    SpriteTex.SetDDS(Stream, EnableFiltering); // Source stream is disposed by the outer finally.
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
@@ -2189,7 +2189,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
 
                         Stream.Dispose();
 '@ @'
-                        Stream.CopyTo(Buffer);
+                        Stream.CopyTo(Buffer); // Source stream is disposed by the outer finally.
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
