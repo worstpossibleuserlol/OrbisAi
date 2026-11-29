@@ -41,6 +41,56 @@ class ModelDownloaderTests(unittest.TestCase):
             path.write_bytes(self.payload + b"extra")
             self.assertFalse(DOWNLOADER.verify_model_file(self.model, path))
 
+    def test_rejects_model_id_path_traversal_before_creating_directories(self):
+        model = dict(self.model)
+        model["id"] = "../../outside"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaises(ValueError):
+                DOWNLOADER.download_model(model, root)
+            self.assertEqual([], list(root.iterdir()))
+
+    def test_rejects_filename_path_traversal_before_creating_directories(self):
+        model = dict(self.model)
+        model["filename"] = "../outside.gguf"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaises(ValueError):
+                DOWNLOADER.download_model(model, root)
+            self.assertEqual([], list(root.iterdir()))
+
+    def test_rejects_backslash_filename_traversal(self):
+        model = dict(self.model)
+        model["filename"] = "..\\\\outside.gguf"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaises(ValueError):
+                DOWNLOADER.download_model(model, root)
+            self.assertEqual([], list(root.iterdir()))
+
+    def test_rejects_unpinned_revision_and_invalid_artifact_metadata(self):
+        invalid_models = []
+        model = dict(self.model)
+        model["source_revision"] = "main"
+        invalid_models.append(model)
+        model = dict(self.model)
+        model["size_bytes"] = True
+        invalid_models.append(model)
+        model = dict(self.model)
+        model["sha256"] = "not-a-digest"
+        invalid_models.append(model)
+
+        for invalid in invalid_models:
+            with self.subTest(model=invalid):
+                with self.assertRaises(ValueError):
+                    DOWNLOADER.build_download_url(invalid)
+
+    def test_verification_returns_false_for_invalid_manifest_entry(self):
+        model = dict(self.model)
+        model["id"] = "../escape"
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertFalse(DOWNLOADER.verify_model_file(model, Path(folder) / "missing.gguf"))
+
     def test_download_promotes_only_verified_file(self):
         class FakeResponse:
             def __init__(self, payload):
