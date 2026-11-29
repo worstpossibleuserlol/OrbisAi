@@ -283,7 +283,7 @@ jobs:
           for project in ("PkgTool.Core/PkgTool.Core.csproj", "LibOrbisPkg.Core/LibOrbisPkg.Core.csproj"):
               path = root / project
               value = path.read_text(encoding="utf-8-sig")
-              old_target = "<TargetFramework>netcoreapp3.1</TargetFramework>"
+              old_target = "<TargetFramework>netcoreapp3.0</TargetFramework>"
               if value.count(old_target) != 1:
                   raise SystemExit(f"Unexpected target framework in {project}")
               path.write_text(value.replace(old_target, "<TargetFramework>net10.0</TargetFramework>"), encoding="utf-8")
