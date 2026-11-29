@@ -20,6 +20,7 @@ namespace OrbisAI.Storage.Tests
         {
             Directory.CreateDirectory(root);
             RunContextTests();
+            RunStreamingUtf8DecoderTests();
             RunMarkdownTests();
             RunMetadataTests(Path.Combine(root, "metadata"));
             RunPromptTests(Path.Combine(root, "prompts"));
@@ -55,6 +56,43 @@ namespace OrbisAI.Storage.Tests
             result = ConversationContextBuilder.Build(many, "latest", 4096, "system", out error);
             Assert(result.Count <= 128 && result[result.Count - 1].Content == "latest",
                 "context builder bounds message count while retaining latest prompt");
+
+            string cjkPrompt = new string('\u754C', 700);
+            Assert(ConversationContextBuilder.Build(null, cjkPrompt, 512, "system", out error) == null,
+                "UTF-8-aware context budgeting rejects oversized CJK prompts before native tokenization");
+
+            List<StoredMessage> unicodeHistory = new List<StoredMessage>
+            {
+                new StoredMessage { Role = StoredMessageRole.Assistant, Text = new string('x', 1800) + "😀" }
+            };
+            result = ConversationContextBuilder.Build(unicodeHistory, "next", 512, "system", out error);
+            string clipped = result[1].Content;
+            Assert(clipped.Length > 0 && !char.IsLowSurrogate(clipped[0]),
+                "context clipping never begins with a detached low surrogate");
+            Assert(clipped.Length >= 2 && char.IsHighSurrogate(clipped[clipped.Length - 2]) &&
+                char.IsLowSurrogate(clipped[clipped.Length - 1]),
+                "context clipping preserves the complete final emoji code point");
+        }
+
+        private static void RunStreamingUtf8DecoderTests()
+        {
+            string expected = new string('x', 8192) + " streamed 😀 text";
+            byte[] payload = Encoding.UTF8.GetBytes(expected);
+            StreamingUtf8Decoder decoder = new StreamingUtf8Decoder();
+            string actual = decoder.Decode(payload, false) + decoder.Decode(new byte[0], true);
+            Assert(actual == expected, "stream decoder accepts valid chunks larger than 1024 characters");
+
+            byte[] splitEmoji = Encoding.UTF8.GetBytes("A😀B");
+            decoder = new StreamingUtf8Decoder();
+            string split = decoder.Decode(new byte[] { splitEmoji[0], splitEmoji[1] }, false) +
+                decoder.Decode(new byte[] { splitEmoji[2] }, false) +
+                decoder.Decode(new byte[] { splitEmoji[3], splitEmoji[4], splitEmoji[5] }, true);
+            Assert(split == "A😀B", "stream decoder preserves UTF-8 characters split across native callbacks");
+
+            bool rejected = false;
+            try { new StreamingUtf8Decoder().Decode(new byte[] { 0xFF }, true); }
+            catch (DecoderFallbackException) { rejected = true; }
+            Assert(rejected, "stream decoder rejects malformed UTF-8 instead of silently corrupting output");
         }
 
         private static void RunMarkdownTests()
@@ -90,6 +128,17 @@ namespace OrbisAI.Storage.Tests
             try { store.SetFolder(12, new string('a', 41)); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "oversized folder names are rejected");
+
+            string failureDirectory = Path.Combine(directory, "write-failure");
+            WorkspaceMetadataStore failureStore = new WorkspaceMetadataStore(failureDirectory);
+            failureStore.SetPinned(99, true);
+            Directory.CreateDirectory(Path.Combine(failureDirectory, "conversation-meta.dat.tmp"));
+            bool writeFailed = false;
+            try { failureStore.SetPinned(99, false); }
+            catch (Exception) { writeFailed = true; }
+            Assert(writeFailed && failureStore.Get(99).Pinned,
+                "failed metadata writes roll back the in-memory pin state");
+
             store.Remove(12);
             Assert(store.Get(12).Folder == string.Empty && !store.Get(12).Pinned,
                 "removing metadata clears a conversation entry");
@@ -109,6 +158,38 @@ namespace OrbisAI.Storage.Tests
             Assert(presets[5].SystemPrompt == "You are a custom helper.", "custom assistant instructions persist");
             Assert(store.Delete(saved.Id), "custom preset can be deleted");
             Assert(!store.Delete("balanced"), "built-in presets cannot be deleted");
+
+            string failureDirectory = Path.Combine(directory, "write-failure");
+            PromptLibraryStore failureStore = new PromptLibraryStore(failureDirectory);
+            Directory.CreateDirectory(Path.Combine(failureDirectory, "prompt-library.dat.tmp"));
+            bool writeFailed = false;
+            try { failureStore.Save("Not persisted", "System prompt", string.Empty); }
+            catch (Exception) { writeFailed = true; }
+            Assert(writeFailed && failureStore.List().Count == 5,
+                "failed prompt saves roll back unsaved in-memory presets");
+
+            string sizeDirectory = Path.Combine(directory, "size-limit");
+            PromptLibraryStore sizeStore = new PromptLibraryStore(sizeDirectory);
+            int savedLargePresets = 0;
+            bool sizeRejected = false;
+            for (int i = 0; i < 40; i++)
+            {
+                try
+                {
+                    sizeStore.Save("Large " + i, new string('s', 2048), new string('p', 4096));
+                    savedLargePresets++;
+                }
+                catch (InvalidDataException)
+                {
+                    sizeRejected = true;
+                    break;
+                }
+            }
+            Assert(sizeRejected && savedLargePresets > 0,
+                "prompt library refuses records that would exceed its on-disk size limit");
+            PromptLibraryStore reopenedSizeStore = new PromptLibraryStore(sizeDirectory);
+            Assert(reopenedSizeStore.List().Count == 5 + savedLargePresets,
+                "prompt library remains readable after rejecting an oversized addition");
         }
 
         private static void RunDraftTests(string directory)
@@ -161,6 +242,22 @@ namespace OrbisAI.Storage.Tests
                 ResponseText = "Second model sample output"
             });
             Assert(store.List().Count == 2, "results from different bundled models can be compared");
+
+            string failureDirectory = Path.Combine(directory, "write-failure");
+            BenchmarkHistoryStore failureStore = new BenchmarkHistoryStore(failureDirectory);
+            Directory.CreateDirectory(Path.Combine(failureDirectory, "benchmark-history.dat.tmp"));
+            bool writeFailed = false;
+            try
+            {
+                failureStore.Add(new BenchmarkRunRecord
+                {
+                    ModelId = "orbis-nano", ElapsedMilliseconds = 1000,
+                    GeneratedTokens = 10, ResponseCharacters = 20, ResponseText = "unsaved"
+                });
+            }
+            catch (Exception) { writeFailed = true; }
+            Assert(writeFailed && failureStore.List().Count == 0,
+                "failed benchmark writes roll back the in-memory result");
 
             string legacyDirectory = Path.Combine(directory, "legacy-v1");
             Directory.CreateDirectory(legacyDirectory);
