@@ -1809,8 +1809,11 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
 
                     Cue.Data.Points = new CUEPOINT[Cue.Data.DwCuePoints];
 '@ @'
+                    if (Info.ChunkSize < 4)
+                        throw new InvalidDataException("WAV cue chunk is shorter than its point-count field.");
+
                     Cue.Data.DwCuePoints = Stream.ReadInt32();
-                    if (Info.ChunkSize < 4 || Cue.Data.DwCuePoints < 0 ||
+                    if (Cue.Data.DwCuePoints < 0 ||
                         Cue.Data.DwCuePoints > (Info.ChunkSize - 4) / 24)
                         throw new InvalidDataException("WAV cue-point count exceeds its chunk bounds.");
 
