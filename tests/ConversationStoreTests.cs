@@ -284,6 +284,19 @@ namespace OrbisAI.Storage.Tests
                 Assert(loaded != null, "store startup should recover a backup after interrupted replacement");
                 Assert(!File.Exists(backup), "recovered backup should be consumed");
 
+                StoredConversation misplaced = store.Create("Misplaced archive");
+                string misplacedPath = Path.Combine(root, misplaced.Id.ToString("D20") + ".orba");
+                File.Copy(file, misplacedPath);
+                rejected = false;
+                try { store.Load(misplaced.Id); }
+                catch (InvalidDataException) { rejected = true; }
+                Assert(rejected, "loading an ORBA file under the wrong ID is rejected");
+                rejected = false;
+                try { store.Export(misplaced.Id, Path.Combine(root, "misplaced-export.orba")); }
+                catch (InvalidDataException) { rejected = true; }
+                Assert(rejected, "exporting an ORBA file under the wrong ID is rejected");
+                File.Delete(misplacedPath);
+
                 RunArchiveTests(store, conversation, root);
 
                 Assert(store.Delete(conversation.Id), "delete should remove an existing conversation");
