@@ -155,7 +155,7 @@ namespace OrbisAI.Storage.Tests
             Directory.CreateDirectory(legacyDirectory);
             string legacyModelId = Convert.ToBase64String(Encoding.UTF8.GetBytes("orbis-nano"));
             File.WriteAllText(Path.Combine(legacyDirectory, "benchmark-history.dat"),
-                "ORBIBENCH1\\n" + legacyModelId + "\\t1000\\t50\\t200\\n",
+                "ORBIBENCH1\n" + legacyModelId + "\t1000\t50\t200\n",
                 new UTF8Encoding(false));
             BenchmarkHistoryStore migrated = new BenchmarkHistoryStore(legacyDirectory);
             Assert(migrated.List().Count == 1 && migrated.List()[0].ResponseText == string.Empty,
