@@ -2232,46 +2232,75 @@ namespace OrbisAI.UI
                 return;
 
             ulong deletingId = _selectedHistoryId;
+            bool deleted;
             try
             {
-                _conversationStore.Delete(deletingId);
-                if (_workspaceMetadataStore != null) _workspaceMetadataStore.Remove(deletingId);
-
-                bool draftCleared = false;
-                if (_draftStore != null)
-                {
-                    try
-                    {
-                        _draftStore.Clear(deletingId);
-                        draftCleared = true;
-                    }
-                    catch (Exception draftError)
-                    {
-                        RecordStorageWarning("A deleted conversation's draft could not be cleared: " + draftError.Message);
-                    }
-                }
-
-                _deleteOverlay.Visible = false;
-                if (_currentConversation != null && _currentConversation.Id == deletingId)
-                {
-                    // Do not let CreateNewConversation autosave text belonging to the
-                    // conversation the user just deleted.
-                    _promptBox.Text = string.Empty;
-                    if (draftCleared)
-                    {
-                        _lastPersistedDraft = string.Empty;
-                        _lastPersistedDraftConversationId = deletingId;
-                    }
-                    CreateNewConversation();
-                }
-                RefreshHistory();
+                deleted = _conversationStore.Delete(deletingId);
             }
             catch (Exception error)
             {
                 _storageError = "Delete failed: " + error.Message;
                 _deleteOverlay.Visible = false;
                 RefreshHistory();
+                return;
             }
+
+            _deleteOverlay.Visible = false;
+            if (!deleted)
+            {
+                _storageError = "The selected conversation was already deleted or is no longer available.";
+                RefreshHistory();
+                return;
+            }
+
+            // The ORBA archive deletion is the commit point. Metadata and drafts
+            // are separate optional stores; their cleanup must never leave the UI
+            // pointing at a conversation that has already been removed.
+            if (_workspaceMetadataStore != null)
+            {
+                try { _workspaceMetadataStore.Remove(deletingId); }
+                catch (Exception metadataError)
+                {
+                    RecordStorageWarning("Deleted conversation metadata could not be cleared: " + metadataError.Message);
+                }
+            }
+
+            bool draftCleared = false;
+            if (_draftStore != null)
+            {
+                try
+                {
+                    _draftStore.Clear(deletingId);
+                    draftCleared = true;
+                }
+                catch (Exception draftError)
+                {
+                    RecordStorageWarning("A deleted conversation's draft could not be cleared: " + draftError.Message);
+                }
+            }
+
+            if (_currentConversation != null && _currentConversation.Id == deletingId)
+            {
+                // Do not let CreateNewConversation autosave text belonging to the
+                // conversation the user just deleted.
+                _promptBox.Text = string.Empty;
+                if (draftCleared)
+                {
+                    _lastPersistedDraft = string.Empty;
+                    _lastPersistedDraftConversationId = deletingId;
+                }
+                _currentConversation = null;
+                try { CreateNewConversation(); }
+                catch (Exception createError)
+                {
+                    _storageError = "The conversation was deleted, but a replacement could not be created: " +
+                        createError.Message;
+                    ClearTranscript();
+                    _chatTitle.Text = "No active conversation";
+                    AddMessageBubble(MessageKind.System, _storageError);
+                }
+            }
+            RefreshHistory();
         }
 
         private void HideDeleteConfirmation()
