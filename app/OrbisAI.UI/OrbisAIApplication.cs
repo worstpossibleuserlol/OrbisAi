@@ -2693,6 +2693,7 @@ namespace OrbisAI.UI
                 FinishAssistantStream("The local inference worker could not start.", false);
                 AddMessageBubble(MessageKind.System,
                     "Could not start local generation: " + startError.Message);
+                _runtimeStatus.Text = "Could not start generation";
                 UpdateDiagnostics();
             }
         }
@@ -2847,8 +2848,11 @@ namespace OrbisAI.UI
                 _inferenceThread = null;
                 _modelLoadButton.Enabled = true;
                 _modelLoadButton.Text = "Load Selected Model";
-                _modelRuntimeStatus.Text = "Could not start model loading: " + startError.Message;
-                _runtimeStatus.Text = "Model unavailable";
+                _modelRuntimeStatus.Text = "Could not start model loading: " + startError.Message +
+                    (_inference.IsReady ? " The previously loaded model is still available." : string.Empty);
+                ModelDefinition stillLoaded = ModelCatalog.Find(_loadedModelId);
+                _runtimeStatus.Text = _inference.IsReady && stillLoaded != null
+                    ? "Ready · " + stillLoaded.DisplayName : "Model unavailable";
                 UpdateDiagnostics();
             }
         }
