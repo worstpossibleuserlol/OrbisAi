@@ -68,6 +68,7 @@ def validate_manifest(data: Any) -> list[str]:
             path_segments = path_value.split("/")
             if (model_path.is_absolute() or
                     any(segment in ("", ".", "..") for segment in path_segments) or
+                    model_path.parts[:1] != ("models",) or
                     "\\" in path_value or ":" in path_value or
                     any(ord(character) < 32 for character in path_value) or path_value.startswith("//")):
                 errors.append(f"{where}.install_path must be a safe relative path")
