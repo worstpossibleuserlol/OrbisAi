@@ -7,6 +7,61 @@ using System.Text;
 
 namespace OrbisAI.UI
 {
+    internal sealed class InferenceMessage { public string Role; public string Content; }
+
+    internal static class MarkdownDisplayFormatter
+    {
+        public static string Format(string text)
+        {
+            string[] lines = (text ?? string.Empty).Replace("\r", string.Empty).Split('\n');
+            List<string> result = new List<string>();
+            bool inCode = false;
+            foreach (string line in lines)
+            {
+                string trimmed = line.TrimStart();
+                if (trimmed.StartsWith("```", StringComparison.Ordinal))
+                {
+                    inCode = !inCode;
+                    result.Add(inCode ? "┌── CODE ─────────────────────" : "└────────────────────────────");
+                    continue;
+                }
+                if (inCode)
+                {
+                    result.Add("  │ " + line);
+                    continue;
+                }
+                if (trimmed.StartsWith("### ", StringComparison.Ordinal) ||
+                    trimmed.StartsWith("## ", StringComparison.Ordinal) ||
+                    trimmed.StartsWith("# ", StringComparison.Ordinal))
+                {
+                    int firstSpace = trimmed.IndexOf(' ');
+                    result.Add("◆ " + trimmed.Substring(firstSpace + 1).Trim());
+                    continue;
+                }
+                if (trimmed.StartsWith("- ", StringComparison.Ordinal) ||
+                    trimmed.StartsWith("* ", StringComparison.Ordinal))
+                {
+                    result.Add("• " + trimmed.Substring(2));
+                    continue;
+                }
+                if (trimmed.StartsWith("> ", StringComparison.Ordinal))
+                {
+                    result.Add("│ " + trimmed.Substring(2));
+                    continue;
+                }
+                if (trimmed == "---" || trimmed == "***" || trimmed == "___")
+                {
+                    result.Add("────────────────────────────");
+                    continue;
+                }
+                result.Add(line.Replace("**", string.Empty).Replace("__", string.Empty)
+                    .Replace("`", string.Empty));
+            }
+            if (inCode) result.Add("└────────────────────────────");
+            return string.Join("\n", result.ToArray());
+        }
+    }
+
     internal static class ConversationContextBuilder
     {
         private const int ApproximateCharactersPerToken = 3;
