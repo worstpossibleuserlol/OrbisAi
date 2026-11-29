@@ -2103,6 +2103,13 @@ namespace OrbisAI.UI
 
         private void ShowPage(UiPage page)
         {
+            // Page navigation can also come from mouse input while a modal is
+            // open. Dismiss transient overlays before changing the page so an
+            // old dialog cannot remain on top of a different screen.
+            if (_renameOverlay != null) _renameOverlay.Visible = false;
+            if (_deleteOverlay != null) _deleteOverlay.Visible = false;
+            if (_exitOverlay != null) _exitOverlay.Visible = false;
+            if (_profileOverlay != null) _profileOverlay.Visible = false;
             if (_promptLibraryOverlay != null && page != UiPage.Chat)
                 _promptLibraryOverlay.Visible = false;
 
