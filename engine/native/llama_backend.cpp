@@ -297,8 +297,9 @@ int32_t orbisai_engine_unload_model(OrbisAiEngine * engine) {
         return ORBISAI_ENGINE_INVALID_ARGUMENT;
 
     std::lock_guard<std::mutex> lock(engine->mutex);
+    // Unload is not a new operation. Preserve a pending stop request so a model
+    // switch cannot accidentally erase cancellation and continue loading.
     release_model(engine);
-    engine->cancelled.store(false, std::memory_order_relaxed);
     return ORBISAI_ENGINE_OK;
 }
 
