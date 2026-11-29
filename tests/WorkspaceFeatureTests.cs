@@ -135,6 +135,10 @@ namespace OrbisAI.Storage.Tests
             try { store.SetFolder(12, "\uD800"); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "invalid UTF-16 folder names are rejected before UTF-8 persistence");
+            rejected = false;
+            try { store.SetFolder(12, "bad" + '\0' + "folder"); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "embedded NUL in folder names is rejected");
 
             string malformedDirectory = Path.Combine(directory, "malformed");
             Directory.CreateDirectory(malformedDirectory);
@@ -316,6 +320,18 @@ namespace OrbisAI.Storage.Tests
             }
             catch (InvalidDataException) { invalidUnicodeRejected = true; }
             Assert(invalidUnicodeRejected, "invalid UTF-16 benchmark samples are rejected");
+            invalidUnicodeRejected = false;
+            try
+            {
+                store.Add(new BenchmarkRunRecord
+                {
+                    ModelId = "orbis-nano", ElapsedMilliseconds = 100,
+                    GeneratedTokens = 1, ResponseCharacters = 12,
+                    ResponseText = "before" + '\0' + "after"
+                });
+            }
+            catch (InvalidDataException) { invalidUnicodeRejected = true; }
+            Assert(invalidUnicodeRejected, "embedded NUL in benchmark samples is rejected");
 
             string failureDirectory = Path.Combine(directory, "write-failure");
             BenchmarkHistoryStore failureStore = new BenchmarkHistoryStore(failureDirectory);
