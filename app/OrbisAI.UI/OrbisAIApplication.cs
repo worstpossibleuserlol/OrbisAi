@@ -2085,6 +2085,7 @@ namespace OrbisAI.UI
                 List<StoredConversation> conversations = new List<StoredConversation>();
                 string query = (_historySearchBox == null ? string.Empty : _historySearchBox.Text ?? string.Empty).Trim();
 
+                int unreadableSearchTranscripts = 0;
                 foreach (StoredConversation candidate in allConversations)
                 {
                     ConversationWorkspaceMetadata metadata = _workspaceMetadataStore == null
@@ -2095,17 +2096,27 @@ namespace OrbisAI.UI
 
                     if (!matches && query.Length > 0)
                     {
-                        StoredConversation fullConversation = _conversationStore.Load(candidate.Id);
-                        if (fullConversation != null)
+                        try
                         {
-                            foreach (StoredMessage message in fullConversation.Messages)
+                            StoredConversation fullConversation = _conversationStore.Load(candidate.Id);
+                            if (fullConversation != null)
                             {
-                                if ((message.Text ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                                foreach (StoredMessage message in fullConversation.Messages)
                                 {
-                                    matches = true;
-                                    break;
+                                    if ((message.Text ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                                    {
+                                        matches = true;
+                                        break;
+                                    }
                                 }
                             }
+                        }
+                        catch (Exception searchError)
+                        {
+                            // One damaged transcript must not abort search across
+                            // all other valid history entries.
+                            unreadableSearchTranscripts++;
+                            RecordStorageWarning("A conversation could not be searched: " + searchError.Message);
                         }
                     }
 
@@ -2123,6 +2134,8 @@ namespace OrbisAI.UI
                 _historySummary.Text = query.Length == 0
                     ? allConversations.Count + " saved conversation(s)  •  PS4 SAVEDATA"
                     : conversations.Count + " match(es) from " + allConversations.Count + " saved conversation(s)";
+                if (unreadableSearchTranscripts > 0)
+                    _historySummary.Text += "  •  " + unreadableSearchTranscripts + " transcript(s) could not be searched";
 
                 if (conversations.Count == 0)
                     AddText(_historyEntries,
