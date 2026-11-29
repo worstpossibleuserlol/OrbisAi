@@ -370,8 +370,17 @@ namespace OrbisAI.UI
         {
             if (File.Exists(_backup))
             {
-                if (File.Exists(_path)) File.Delete(_backup);
-                else File.Move(_backup, _path);
+                if (File.Exists(_path))
+                {
+                    // The live file is the committed version; stale backup
+                    // cleanup is best-effort and must not disable this store.
+                    try { File.Delete(_backup); }
+                    catch { }
+                }
+                else
+                {
+                    File.Move(_backup, _path);
+                }
             }
             if (File.Exists(_temporary)) File.Delete(_temporary);
         }
@@ -389,13 +398,17 @@ namespace OrbisAI.UI
             try
             {
                 File.Move(_temporary, _path);
-                if (File.Exists(_backup)) File.Delete(_backup);
             }
             catch
             {
                 if (!File.Exists(_path) && File.Exists(_backup)) File.Move(_backup, _path);
                 throw;
             }
+
+            // The new file is committed. Failure to remove an obsolete backup
+            // must not report a failed save or roll back in-memory state.
+            try { if (File.Exists(_backup)) File.Delete(_backup); }
+            catch { }
         }
     }
 
@@ -580,13 +593,17 @@ namespace OrbisAI.UI
             try
             {
                 File.Move(_temporary, _path);
-                if (File.Exists(_backup)) File.Delete(_backup);
             }
             catch
             {
                 if (!File.Exists(_path) && File.Exists(_backup)) File.Move(_backup, _path);
                 throw;
             }
+
+            // The new file is committed. Failure to remove an obsolete backup
+            // must not report a failed save or roll back in-memory state.
+            try { if (File.Exists(_backup)) File.Delete(_backup); }
+            catch { }
         }
 
         private static string Encode(string value)
@@ -598,8 +615,17 @@ namespace OrbisAI.UI
         {
             if (File.Exists(_backup))
             {
-                if (File.Exists(_path)) File.Delete(_backup);
-                else File.Move(_backup, _path);
+                if (File.Exists(_path))
+                {
+                    // The live file is the committed version; stale backup
+                    // cleanup is best-effort and must not disable this store.
+                    try { File.Delete(_backup); }
+                    catch { }
+                }
+                else
+                {
+                    File.Move(_backup, _path);
+                }
             }
             if (File.Exists(_temporary)) File.Delete(_temporary);
         }
@@ -678,13 +704,16 @@ namespace OrbisAI.UI
             try
             {
                 File.Move(temporary, path);
-                if (File.Exists(backup)) File.Delete(backup);
             }
             catch
             {
                 if (!File.Exists(path) && File.Exists(backup)) File.Move(backup, path);
                 throw;
             }
+
+            // A committed draft is valid even when stale-backup cleanup fails.
+            try { if (File.Exists(backup)) File.Delete(backup); }
+            catch { }
         }
 
         public void Clear(ulong conversationId)
@@ -703,8 +732,15 @@ namespace OrbisAI.UI
         {
             if (File.Exists(backup))
             {
-                if (File.Exists(path)) File.Delete(backup);
-                else File.Move(backup, path);
+                if (File.Exists(path))
+                {
+                    try { File.Delete(backup); }
+                    catch { }
+                }
+                else
+                {
+                    File.Move(backup, path);
+                }
             }
             if (File.Exists(temporary)) File.Delete(temporary);
         }
@@ -839,21 +875,34 @@ namespace OrbisAI.UI
             try
             {
                 File.Move(_temporary, _path);
-                if (File.Exists(_backup)) File.Delete(_backup);
             }
             catch
             {
                 if (!File.Exists(_path) && File.Exists(_backup)) File.Move(_backup, _path);
                 throw;
             }
+
+            // The new file is committed. Failure to remove an obsolete backup
+            // must not report a failed save or roll back in-memory state.
+            try { if (File.Exists(_backup)) File.Delete(_backup); }
+            catch { }
         }
 
         private void Recover()
         {
             if (File.Exists(_backup))
             {
-                if (File.Exists(_path)) File.Delete(_backup);
-                else File.Move(_backup, _path);
+                if (File.Exists(_path))
+                {
+                    // The live file is the committed version; stale backup
+                    // cleanup is best-effort and must not disable this store.
+                    try { File.Delete(_backup); }
+                    catch { }
+                }
+                else
+                {
+                    File.Move(_backup, _path);
+                }
             }
             if (File.Exists(_temporary)) File.Delete(_temporary);
         }
