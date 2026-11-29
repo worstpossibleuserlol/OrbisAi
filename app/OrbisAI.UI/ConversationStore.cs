@@ -297,12 +297,24 @@ namespace OrbisAI.UI
             // per-message limits and the complete file before the new record is saved.
             StoredConversation imported = ReadConversation(source);
             StoredConversation copy = Create(BuildImportedTitle(imported.Title));
-            foreach (StoredMessage message in imported.Messages)
+            try
             {
-                copy.Messages.Add(new StoredMessage { Role = message.Role, Text = message.Text });
+                foreach (StoredMessage message in imported.Messages)
+                {
+                    copy.Messages.Add(new StoredMessage { Role = message.Role, Text = message.Text });
+                }
+                Save(copy);
+                return copy;
             }
-            Save(copy);
-            return copy;
+            catch
+            {
+                // Imports are one-shot operations. If persistence fails, release
+                // the ID reserved by Create() so repeated failed imports do not
+                // grow the in-memory reservation set indefinitely.
+                if (!File.Exists(GetPath(copy.Id)))
+                    _reservedIds.Remove(copy.Id);
+                throw;
+            }
         }
 
         private static string BuildImportedTitle(string originalTitle)
