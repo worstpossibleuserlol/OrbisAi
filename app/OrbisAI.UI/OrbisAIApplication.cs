@@ -1070,9 +1070,12 @@ namespace OrbisAI.UI
                         tokens += record.GeneratedTokens;
                         milliseconds += record.ElapsedMilliseconds;
                     }
+                    string sample = (recent[0].ResponseText ?? string.Empty).Replace("\\r", " ").Replace("\\n", " ").Trim();
+                    if (sample.Length > 64) sample = sample.Substring(0, 64) + "…";
                     lines.Add(name + ": " +
                         (tokens * 1000.0 / Math.Max(1L, milliseconds)).ToString("0.0", CultureInfo.InvariantCulture) +
-                        " tokens/s average across " + recent.Count + " test(s)");
+                        " tokens/s avg (" + recent.Count + " tests) · sample: " +
+                        (sample.Length == 0 ? "no saved output" : sample));
                 }
             }
             _benchmarkSummaryLabel.Text = string.Join("\n", lines);
@@ -1149,7 +1152,9 @@ namespace OrbisAI.UI
                             ModelId = modelId,
                             ElapsedMilliseconds = Math.Max(1L, timer.ElapsedMilliseconds),
                             GeneratedTokens = generatedTokens,
-                            ResponseCharacters = response == null ? 0 : response.Length
+                            ResponseCharacters = response == null ? 0 : response.Length,
+                            ResponseText = response == null ? string.Empty : response.Length > 4096
+                                ? response.Substring(0, 4096) : response
                         };
                         _benchmarkHistoryStore.Add(record);
                         successful++;
