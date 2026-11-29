@@ -118,6 +118,15 @@ for model in models:
     shutil.copyfile(source, destination)
     if destination.stat().st_size != expected_size:
         raise SystemExit(f"{model_id}: staged copy size mismatch.")
+    staged_digest = hashlib.sha256()
+    with destination.open("rb") as stream:
+        while True:
+            block = stream.read(8 * 1024 * 1024)
+            if not block:
+                break
+            staged_digest.update(block)
+    if staged_digest.hexdigest() != expected_hash:
+        raise SystemExit(f"{model_id}: staged copy SHA-256 mismatch.")
     total += expected_size
     print(f"Bundled {model_id}: {expected_size:,} bytes; SHA-256 verified.")
 
