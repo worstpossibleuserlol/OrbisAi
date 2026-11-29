@@ -272,8 +272,10 @@ namespace OrbisAI.UI
             }
             finally
             {
-                if (File.Exists(temporary))
-                    File.Delete(temporary);
+                // Temp cleanup must not mask an export/write failure. Leftovers
+                // are disposable and are ignored by committed-file readers.
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch { }
             }
         }
 
@@ -668,8 +670,10 @@ namespace OrbisAI.UI
             }
             finally
             {
-                if (File.Exists(temporary))
-                    File.Delete(temporary);
+                // Temp cleanup must not mask an export/write failure. Leftovers
+                // are disposable and are ignored by committed-file readers.
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch { }
             }
         }
 
