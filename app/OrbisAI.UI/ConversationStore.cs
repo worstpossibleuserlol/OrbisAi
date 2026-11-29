@@ -64,6 +64,11 @@ namespace OrbisAI.UI
             RecoverIndex();
         }
 
+        internal static bool CanAppendTurn(int currentMessageCount)
+        {
+            return currentMessageCount >= 0 && currentMessageCount <= MaxMessages - 2;
+        }
+
         public StoredConversation Create(string title)
         {
             // Validate/normalize user text before reserving an identifier. Invalid
