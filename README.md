@@ -21,7 +21,7 @@ The project is designed around local execution. The intended runtime does not re
 
 OrbisAI is being developed with the constraints of console hardware in mind. The initial direction favors a compact model, conservative CPU settings, bounded memory use, and a controller-friendly interface rather than assuming that desktop-class resources are available.
 
-> **Development status:** the integrated OrbisAI 2.0.0 source passed managed app/storage tests and host/model/native validation on commit `e09bb62c31e97b9efff846ae6a222129da8f5222` ([validation run](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46229841741)). The OpenOrbis native PRX build, managed app/test build, and final unsigned PKG assembly/publication all passed ([package run](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231851972)). The [OrbisAI_2.0.0.pkg](https://raw.githubusercontent.com/worstpossibleuserlol/OrbisAi/orbisai-pkg-artifacts/.ci-artifacts/package/OrbisAI_2.0.0.pkg) is published (85,131,264 bytes; SHA-256 `5cfdeb71aebdc02c340da82e40e8c01de92737f0b78936e48e82c11293728959`). It is an unsigned package. CI does not prove real-weight inference or physical PS4 installation, launch, firmware compatibility, or performance; the GGUF weights are not bundled.
+> **Development status:** the pinned OrbisAI 2.0.0 source passed managed app/storage tests, model manifest/import tests and native host validation ([validation run](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231852014)). The release-branch real-weight smoke tests also passed: all three downloaded GGUFs were hash-verified and loaded by llama.cpp on an Ubuntu host, formatted chat prompts, generated non-empty output and unloaded successfully ([real-model validation run](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231989643)). The OpenOrbis native PRX build, managed app/test build, and final unsigned PKG assembly/publication passed ([package run](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231851972)). The [OrbisAI_2.0.0.pkg](https://raw.githubusercontent.com/worstpossibleuserlol/OrbisAi/orbisai-pkg-artifacts/.ci-artifacts/package/OrbisAI_2.0.0.pkg) is published (85,131,264 bytes; SHA-256 `5cfdeb71aebdc02c340da82e40e8c01de92737f0b78936e48e82c11293728959`). It is unsigned. These host and build checks do not prove PS4 installation, launch, firmware compatibility, on-console inference or performance; model weights are not bundled.
 
 ## Project goals
 
@@ -40,14 +40,14 @@ The project is guided by a few practical goals:
 
 OrbisAI is intended to be a self-contained local assistant for a compatible PS4 environment. It is not a cloud-chat client, a remote API wrapper, or a front end that silently forwards prompts to another service.
 
-The repository integrates the OrbisGL application, model-aware llama.cpp backend, three-model catalog/import path, native PRX cross-build, host/managed validation, offline tools, storage and diagnostics screens, and an unsigned 2.0.0 PKG pipeline. The three external GGUF artifacts now have immutable repository revisions, exact file sizes and SHA-256 pins, with a downloader that verifies each file before use. These results validate source and build paths, not real-console boot or inference.
+The repository integrates the OrbisGL application, model-aware llama.cpp backend, three-model catalog/import path, native PRX cross-build, host/managed validation, offline tools, storage and diagnostics screens, and an unsigned 2.0.0 PKG pipeline. The three external GGUF artifacts have immutable repository revisions, exact file sizes and SHA-256 pins. CI downloads, verifies and smoke-tests all three real models on a host; physical PS4 boot, PRX loading and on-console inference remain unverified.
 
 OrbisAI does not currently claim to provide:
 - A signed or physically tested retail-installable PKG. CI has produced an unsigned 2.0.0 package and validated its header/size, but installation and launch on physical hardware remain unverified.
 - A real-console-verified llama.cpp runtime or local model inference.
 - Bundled Orbis Nano, Orbis Lite or Orbis Plus GGUF weights.
 - Confirmed inference speed, memory consumption or thermal behavior on a PS4.
-- A physical-console-verified model runtime or completed real-weight inference test.
+- A physical-console-verified model runtime, firmware validation or performance result.
 
 These items are future engineering work, not features that should be assumed to exist.
 
@@ -85,7 +85,7 @@ The OrbisAI 2.0.0 model catalog defines three local assistant identities: **Orbi
 
 The weights remain separate binary assets and are not included in the source repository or PKG. Their combined exact size is 1,740,859,392 bytes (about 1,741 MB decimal), before application/runtime overhead. The 1.6–2.0 GB total-install target remains provisional and must be measured on a physical console.
 
-Before a model can be considered ready for local inference, the exact pinned GGUF still must be downloaded, verified by the provided script, imported on the target filesystem, loaded by llama.cpp and tested on a physical PS4. The manifest’s source and digest pins establish artifact identity, not runtime compatibility.
+Each exact pinned GGUF has now been downloaded, SHA-256 verified and smoke-tested with llama.cpp on a host. For use on a PS4, the file still must be copied to a supported target filesystem, imported, loaded by the target PRX and tested on the physical console. Host artifact identity and host inference do not establish PS4 runtime compatibility.
 3. Record a checksum so the file can be verified.
 4. Confirm that the selected engine build can load that file.
 5. Measure memory use and generation speed on the target console.
@@ -119,7 +119,7 @@ The branch also references [Ps4-UI](https://github.com/d4v1-sudo/Ps4-UI) as visu
 
 The supplied logo source is stored at `assets/orbisai-logo.jpg.base64` and embedded into the C# application. CI also generates and validates the package-ready 512×512 `sce_sys/icon0.png` asset from that exact logo.
 
-The managed application includes a local conversation store, a PS4 Savedata adapter, history management, model import/load controls, the native llama.cpp P/Invoke backend, offline tools, archive import/export, diagnostics and settings. The native PRX cross-build, managed application and regression suite pass CI. The three model artifacts are externally downloadable and pinned; the app does not fetch them at runtime. These results do not prove that the PRX loads under Mono on the intended firmware or that real-weight GGUF inference works on a physical console.
+The managed application includes a local conversation store, a PS4 Savedata adapter, history management, model import/load controls, the native llama.cpp P/Invoke backend, offline tools, archive import/export, diagnostics and settings. The native PRX cross-build, managed application and regression suite pass CI. All three externally pinned GGUFs also passed host load/template/generation/unload smoke tests; the app does not fetch them at runtime. PRX loading under Mono and real-weight inference on physical PS4 hardware remain unverified.
 
 OrbisGL's PS4 route depends on a Mono runtime integration. The related PS4-OpenOrbis-Mono README reports tests on firmware 6.72 and 9.00 only; this does not establish compatibility with firmware 14.00. An unsigned 2.0.0 PKG is available from CI; physical-console installation and testing are still required. See docs/orbisgl-integration.md and docs/ui-attributions.md.
 
@@ -188,7 +188,7 @@ The recorded host-side test results include:
 - `conversation codec tests passed`
 - `controller state tests passed`
 
-These tests validate portable C++ paths. On the integrated 2.0.0 source branch, GitHub Actions has also passed the model catalog/import tests, managed OrbisGL application build, managed storage/settings tests, native llama.cpp host build, OpenOrbis PRX cross-build, and unsigned PKG assembly. The release branch reruns those checks after source updates. CI still does not validate PS4 system calls, actual PRX loading, Orbis graphics, controller hardware, real-weight model load, or inference on a console.
+These tests validate portable C++ paths. On the integrated 2.0.0 source branch, GitHub Actions also passed the model catalog/import tests, managed OrbisGL application build, managed storage/settings tests, native llama.cpp host build, OpenOrbis PRX cross-build and unsigned PKG assembly. A dedicated release-branch job downloaded and verified all three real GGUF files and passed host-side model load, chat formatting, generation and unload. CI still does not validate PS4 system calls, actual PRX loading, Orbis graphics, controller hardware or inference on a physical console.
 
 ### Validation scripts
 
@@ -376,7 +376,7 @@ No. Mandatory account registration or login is not part of the intended applicat
 Normal inference is intended to work offline once the application and model files are installed. Development and initial file acquisition may require a separate internet-connected computer.
 
 ### Is the PS4 version finished?
-No. The 2.0.0 model-aware app/backend, native PRX cross-build and unsigned PKG pipeline are integrated and CI-validated. The GGUF files, firmware/runtime validation, physical-console launch and actual inference remain unverified.
+No. The 2.0.0 model-aware app/backend, native PRX cross-build, unsigned PKG pipeline and host-side inference smoke tests are CI-validated. Physical-console installation, firmware/runtime compatibility, launch and on-console inference remain unverified.
 
 ### Are the model weights included?
 No. The three GGUF files are external downloads, but their exact repository revisions, byte sizes and SHA-256 hashes are pinned in the manifest. Run `python3 tools/download-models.py` on a connected computer to fetch and verify them.

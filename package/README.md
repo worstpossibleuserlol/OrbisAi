@@ -50,11 +50,13 @@ The production importer rejects any source whose exact byte size or SHA-256 diff
 
 CI checks cover the manifest validator, downloader unit tests, model import regressions, portable storage/controller tests, native host tests, the PS4-configured managed application, the OpenOrbis PRX cross-build and unsigned PKG assembly. The package is not retail-signed.
 
+CI **does** establish that the exact pinned Nano, Lite and Plus GGUF files were downloaded and passed file-size/SHA-256 verification. The native smoke job then loaded each real model with llama.cpp on an Ubuntu host, formatted its embedded chat template, generated non-empty output and unloaded it successfully ([run #46231989643](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231989643)). This is a host-side smoke test, not a PS4-target test or a model-quality/performance benchmark.
+
 CI does **not** establish that:
 
-- The three real GGUF files have been downloaded and loaded by llama.cpp.
-- Native model-smoke tests pass with the real pinned weights.
 - Mono or the PRX loads on a physical PS4 or on the user's firmware.
+- The unsigned PKG installs and launches on hardware, or accepts controller input.
+- The three models fit within PS4 memory limits or deliver acceptable speed, thermals or stability.
 - The PKG installs, launches, accepts controller input or generates model output on hardware.
 - Memory use, generation speed, thermals, stability or the 1.6–2.0 GB installed-size target are acceptable on a console.
 

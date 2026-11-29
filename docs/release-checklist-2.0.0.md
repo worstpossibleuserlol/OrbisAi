@@ -22,8 +22,8 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] Record each exact GGUF LFS SHA-256 and byte size in the manifest and managed catalog.
 - [x] Verify the upstream quantized repository metadata and base-model cards report Apache-2.0; retain notices before any redistribution.
 - [x] Add a connected-computer downloader that fetches immutable revisions and verifies exact size and SHA-256 before promoting files.
-- [ ] Download the model files and run the native smoke test with all three real GGUF files.
-- [ ] Run the native model smoke test with all three real GGUF files.
+- [x] Download all three pinned model files in release CI and verify their exact size and SHA-256 before the native smoke test.
+- [x] Run the native model smoke test with all three real GGUF files on the Ubuntu host; llama, qwen3 and qwen2 all passed load, chat formatting, generation and unload ([run #46231989643](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231989643)).
 - [ ] Measure the installed-size budget including app, runtime, models, caches and temporary import space.
 
 ## Engine and managed runtime
@@ -35,7 +35,7 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] One model is intended to be loaded at a time; selected model identity is persisted in versioned runtime settings.
 - [x] Streaming and cancellation code paths are integrated.
 - [ ] Add and pass native/managed cancellation-reset-unload-destroy race tests on the actual target runtime.
-- [ ] Prove selected GGUF template and tokenizer behavior for every exact model binary.
+- [x] Exercise embedded chat-template formatting and tokenization/generation for all three exact GGUF binaries in the host smoke test; PS4-specific behavior remains open.
 - [ ] Capture target-console peak memory, model load time, tokens/second and repeated-run stability.
 
 ## Storage and privacy

@@ -64,7 +64,7 @@ The three pinned files total 1,740,859,392 bytes (about 1,741 MB decimal) before
 
 ## Prompt templates and runtime acceptance
 
-The runtime uses the chat template embedded in each GGUF, rather than applying one hard-coded ChatML prompt to every model. The native model-smoke test must be run with each exact pinned file to verify architecture, template formatting, tokenization, generation and unload behavior. That real-weight smoke test and physical PS4 performance test remain release gates; source pinning alone does not prove device compatibility.
+The runtime uses the chat template embedded in each GGUF, rather than applying one hard-coded ChatML prompt to every model. The native model-smoke test passed with each exact pinned file on an Ubuntu host: architecture query, embedded-template formatting, tokenization/generation and unload all completed. Physical PS4 loading, performance, memory and stability remain release gates; host success does not prove target-device compatibility.
 
 ## Useful commands
 
