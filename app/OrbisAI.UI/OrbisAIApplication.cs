@@ -363,17 +363,26 @@ namespace OrbisAI.UI
                     _storageError = "Saved settings were invalid; defaults are active: " + settingsError.Message;
                 }
 
-                try
+                string workspaceDirectory = _ps4Storage.WorkspaceDirectory;
+                try { _workspaceMetadataStore = new WorkspaceMetadataStore(workspaceDirectory); }
+                catch (Exception metadataError)
                 {
-                    string workspaceDirectory = _ps4Storage.WorkspaceDirectory;
-                    _workspaceMetadataStore = new WorkspaceMetadataStore(workspaceDirectory);
-                    _promptLibraryStore = new PromptLibraryStore(workspaceDirectory);
-                    _draftStore = new DraftStore(workspaceDirectory);
-                    _benchmarkHistoryStore = new BenchmarkHistoryStore(workspaceDirectory);
+                    RecordStorageWarning("Conversation metadata is unavailable: " + metadataError.Message);
                 }
-                catch (Exception workspaceError)
+                try { _promptLibraryStore = new PromptLibraryStore(workspaceDirectory); }
+                catch (Exception promptError)
                 {
-                    _storageError = "Workspace features could not be initialized: " + workspaceError.Message;
+                    RecordStorageWarning("Prompt Library is unavailable: " + promptError.Message);
+                }
+                try { _draftStore = new DraftStore(workspaceDirectory); }
+                catch (Exception draftError)
+                {
+                    RecordStorageWarning("Composer draft recovery is unavailable: " + draftError.Message);
+                }
+                try { _benchmarkHistoryStore = new BenchmarkHistoryStore(workspaceDirectory); }
+                catch (Exception benchmarkError)
+                {
+                    RecordStorageWarning("Benchmark history is unavailable: " + benchmarkError.Message);
                 }
             }
             catch (Exception error)
@@ -384,6 +393,14 @@ namespace OrbisAI.UI
 #else
             _storageError = "Persistent PS4 storage requires an ORBIS build.";
 #endif
+        }
+
+        private void RecordStorageWarning(string message)
+        {
+            if (string.IsNullOrEmpty(_storageError))
+                _storageError = message;
+            else
+                _storageError += " | " + message;
         }
 
         private string GetApplicationRoot()
