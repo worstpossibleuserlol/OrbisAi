@@ -144,15 +144,45 @@ import sys
 gp4 = Path(sys.argv[1])
 content = gp4.read_text(encoding="utf-8")
 sce_sys = '<dir targ_name="sce_sys">'
-mono_dirs = '<dir targ_name="mono">\n\t\t\t<dir targ_name="4.5" />\n\t\t</dir>\n\t\t'
+mono_root = '<dir targ_name="mono">'
+mono_dirs = (
+    '<dir targ_name="mono">\\n'
+    '\\t\\t\\t<dir targ_name="4.5" />\\n'
+    '\\t\\t</dir>\\n\\t\\t'
+)
+model_root = '<dir targ_name="models">'
+model_dirs = (
+    '<dir targ_name="models">\\n'
+    '\\t\\t\\t<dir targ_name="nano" />\\n'
+    '\\t\\t\\t<dir targ_name="lite" />\\n'
+    '\\t\\t\\t<dir targ_name="plus" />\\n'
+    '\\t\\t</dir>\\n\\t\\t'
+)
 
 if sce_sys not in content:
     raise SystemExit("Generated GP4 has no sce_sys directory node.")
-if '<dir targ_name="mono">' not in content:
+
+# LibOrbisPkg resolves every file's parent directory from explicit GP4
+# directory nodes. create-gp4 omits nested nodes for Mono and our model tree.
+if mono_root not in content:
     content = content.replace(sce_sys, mono_dirs + sce_sys, 1)
+if model_root not in content:
+    content = content.replace(sce_sys, model_dirs + sce_sys, 1)
+
+for required in (
+    '<dir targ_name="mono">',
+    '<dir targ_name="4.5" />',
+    '<dir targ_name="models">',
+    '<dir targ_name="nano" />',
+    '<dir targ_name="lite" />',
+    '<dir targ_name="plus" />',
+    '<dir targ_name="sce_sys">'
+):
+    if required not in content:
+        raise SystemExit("Generated GP4 is missing a required directory node: " + required)
 
 gp4.write_text(content, encoding="utf-8")
-print("Verified GP4 includes the required mono/4.5 directory tree.")
+print("Verified GP4 contains Mono and all three bundled-model directory trees.")
 PY
 
     "${PKG_TOOL}" pkg_build OrbisAI.gp4 .
