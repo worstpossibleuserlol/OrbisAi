@@ -66,11 +66,7 @@ namespace OrbisAI.UI
         private bool _inferenceBusy;
         private int _operationId;
         private string _inferenceInitializationError;
-        private TextBox _modelPathBox;
-        private TextBox _modelSourcePathBox;
         private Button _modelLoadButton;
-        private Button _modelImportButton;
-        private Button _modelRemoveButton;
         private Label _selectedModelLabel;
         private string _selectedModelId = "orbis-nano";
         private string _loadedModelId;
@@ -195,6 +191,7 @@ namespace OrbisAI.UI
             InitializeInferenceBackend();
             BuildInterface();
             OpenMostRecentOrStart();
+            BeginModelLoad();
         }
 
         public void RunApplication()
@@ -284,6 +281,7 @@ namespace OrbisAI.UI
                 {
                     _runtimeSettings = _settingsStore.Load();
                     _selectedModelId = _runtimeSettings.ModelId;
+                    _runtimeSettings.ModelLibraryRoot = GetApplicationRoot();
                 }
                 catch (Exception settingsError)
                 {
@@ -298,6 +296,15 @@ namespace OrbisAI.UI
             }
 #else
             _storageError = "Persistent PS4 storage requires an ORBIS build.";
+#endif
+        }
+
+        private string GetApplicationRoot()
+        {
+#if ORBIS
+            return IO.GetAppBaseDirectory();
+#else
+            return AppDomain.CurrentDomain.BaseDirectory;
 #endif
         }
 
@@ -397,7 +404,7 @@ namespace OrbisAI.UI
         {
             _navChat.Links = new ControlLink { Up = _navAbout, Down = _navHistory, Right = _modelSelectorButton };
             _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels, Right = _historySearchBox };
-            _navModels.Links = new ControlLink { Up = _navHistory, Down = _navStorage, Right = _modelPathBox };
+            _navModels.Links = new ControlLink { Up = _navHistory, Down = _navStorage, Right = _modelChoiceButtons[0] };
             _navStorage.Links = new ControlLink { Up = _navModels, Down = _navTools, Right = _storagePathBox };
             _navTools.Links = new ControlLink { Up = _navStorage, Down = _navDiagnostics, Right = _toolButtons[0] };
             _navDiagnostics.Links = new ControlLink { Up = _navTools, Down = _navSettings, Right = _diagnosticsRefreshButton };
@@ -524,80 +531,57 @@ namespace OrbisAI.UI
         {
             _modelsPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
             AddText(_modelsPage, "Model Center", 34, 28, 36, TextPrimary);
-            AddText(_modelsPage, "Choose an assistant, then import its GGUF from local storage", 36, 80, 19, TextMuted);
-            ModelDefinition initiallySelected = ModelCatalog.Find(_selectedModelId);
-            if (initiallySelected == null)
+            AddText(_modelsPage, "Three offline AI models. All GGUF weights are included in this single app package.",
+                36, 80, 19, TextMuted);
+
+            ModelDefinition selected = ModelCatalog.Find(_selectedModelId);
+            if (selected == null)
             {
-                initiallySelected = ModelCatalog.Find("orbis-nano");
-                _selectedModelId = initiallySelected.Id;
+                selected = ModelCatalog.Find("orbis-nano");
+                _selectedModelId = selected.Id;
+                _runtimeSettings.ModelId = selected.Id;
             }
 
             Panel model = AddPanel(_modelsPage, 28, 140, 1436, 420, SurfaceRaised, 1.7f);
-            AddText(model, "LOCAL MODEL LIBRARY", 28, 18, 16, Accent);
-            Button nano = AddButton(model, "Orbis Nano  ·  360M", 28, 54, 435, 58, true,
+            AddText(model, "BUILT-IN MODEL LIBRARY", 28, 18, 16, Accent);
+            Button nano = AddButton(model, "Orbis Nano  ·  360M", 28, 54, 435, 62, true,
                 delegate { SelectModel("orbis-nano"); });
             nano.Primary = _selectedModelId == "orbis-nano";
             _modelChoiceButtons.Add(nano);
-            Button lite = AddButton(model, "Orbis Lite  ·  0.6B", 500, 54, 435, 58, false,
+
+            Button lite = AddButton(model, "Orbis Lite  ·  0.6B", 500, 54, 435, 62, false,
                 delegate { SelectModel("orbis-lite"); });
             lite.Primary = _selectedModelId == "orbis-lite";
             _modelChoiceButtons.Add(lite);
-            Button plus = AddButton(model, "Orbis Plus  ·  1.5B", 972, 54, 435, 58, false,
+
+            Button plus = AddButton(model, "Orbis Plus  ·  1.5B", 972, 54, 435, 62, false,
                 delegate { SelectModel("orbis-plus"); });
             plus.Primary = _selectedModelId == "orbis-plus";
             _modelChoiceButtons.Add(plus);
 
-            _selectedModelLabel = AddText(model, initiallySelected.DisplayName + "  •  " + initiallySelected.BaseModel +
-                "  •  " + initiallySelected.Quantization + "  •  about " +
-                (initiallySelected.FileSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB",
-                30, 126, 18, TextPrimary);
-            AddText(model, "Model library path (full path; use an already-mounted writable folder)", 30, 164, 15, TextMuted);
+            _selectedModelLabel = AddText(model, selected.DisplayName + "  •  " + selected.BaseModel +
+                "  •  " + selected.Quantization + "  •  " +
+                (selected.FileSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MiB",
+                30, 146, 20, TextPrimary);
 
-            _modelPathBox = new TextBox(1050, 23);
-            _modelPathBox.Position = new Vector2(30, 188);
-            _modelPathBox.BackgroundColor = Canvas;
-            _modelPathBox.ForegroundColor = TextPrimary;
-            _modelPathBox.PrimaryBackgroundColor = AccentBlue;
-            _modelPathBox.PrimaryForegroundColor = TextPrimary;
-            string initialInstalledPath;
-            _modelPathBox.Text = ModelImportService.IsInstalled(initiallySelected.Id,
-                _runtimeSettings.ModelLibraryRoot, out initialInstalledPath)
-                ? initialInstalledPath : Path.Combine(_runtimeSettings.ModelLibraryRoot, initiallySelected.RelativeInstallPath);
-            model.AddChild(_modelPathBox);
-
-            _modelLoadButton = AddButton(model, "Load Installed", 1110, 180, 280, 62, false,
+            AddText(model, "Bundled location: /app0/models  •  no import, file picker, separate model installer, or network download.",
+                30, 198, 17, TextMuted);
+            _modelLoadButton = AddButton(model, "Load Selected Model", 30, 250, 410, 72, true,
                 delegate { BeginModelLoad(); });
+            AddText(model, "Only one model is loaded into memory at a time. Switching models unloads the current model first.",
+                30, 344, 18, TextMuted);
 
-            AddText(model, "Import source path  (full path to a local .gguf file)", 30, 254, 15, TextMuted);
-            _modelSourcePathBox = new TextBox(1050, 23);
-            _modelSourcePathBox.Position = new Vector2(30, 278);
-            _modelSourcePathBox.BackgroundColor = Canvas;
-            _modelSourcePathBox.ForegroundColor = TextPrimary;
-            _modelSourcePathBox.PrimaryBackgroundColor = AccentBlue;
-            _modelSourcePathBox.PrimaryForegroundColor = TextPrimary;
-            _modelSourcePathBox.Text = string.Empty;
-            model.AddChild(_modelSourcePathBox);
-
-            _modelImportButton = AddButton(model, "Import & Load", 1110, 270, 280, 62, true,
-                delegate { BeginModelImport(); });
-            _modelRemoveButton = AddButton(model, "Remove Installed", 1110, 344, 280, 56, false,
-                delegate { BeginModelRemove(); });
-
-            nano.Links = new ControlLink { Right = lite, Down = _modelPathBox, Left = _navModels };
-            lite.Links = new ControlLink { Left = nano, Right = plus, Down = _modelPathBox };
-            plus.Links = new ControlLink { Left = lite, Down = _modelPathBox };
-            _modelPathBox.Links = new ControlLink { Up = nano, Right = _modelLoadButton, Down = _modelSourcePathBox };
-            _modelLoadButton.Links = new ControlLink { Left = _modelPathBox, Down = _modelImportButton };
-            _modelSourcePathBox.Links = new ControlLink { Up = _modelPathBox, Right = _modelImportButton };
-            _modelImportButton.Links = new ControlLink { Left = _modelSourcePathBox, Up = _modelLoadButton, Down = _modelRemoveButton };
-            _modelRemoveButton.Links = new ControlLink { Left = _modelSourcePathBox, Up = _modelImportButton, Down = _navSettings };
+            _modelLoadButton.Links = new ControlLink { Up = nano, Left = _navModels, Down = _navSettings };
+            nano.Links = new ControlLink { Left = _navModels, Right = lite, Down = _modelLoadButton };
+            lite.Links = new ControlLink { Left = nano, Right = plus, Down = _modelLoadButton };
+            plus.Links = new ControlLink { Left = lite, Down = _modelLoadButton };
 
             Panel runtime = AddPanel(_modelsPage, 28, 590, 1436, 160, Canvas, 1.5f);
             AddText(runtime, "RUNTIME STATUS", 26, 18, 16, Accent);
             _modelRuntimeStatus = AddText(runtime, _inferenceInitializationError ??
-                (_inference != null && _inference.IsReady ? "MODEL READY" : "NATIVE ENGINE READY  •  NO MODEL LOADED"),
+                (_inference != null && _inference.IsReady ? "MODEL READY" : "STARTING LOCAL ENGINE"),
                 26, 58, 22, TextPrimary);
-            AddText(runtime, "Imports are local-only. GGUF header and SHA-256 are checked before promotion; llama.cpp validates the model at load time.",
+            AddText(runtime, "Bundled GGUF files are checked against pinned SHA-256 hashes before native loading. Inference runs locally.",
                 26, 104, 17, TextMuted);
             UpdateRuntimeStatus();
         }
@@ -608,45 +592,31 @@ namespace OrbisAI.UI
             if (model == null)
                 return;
 
-            string libraryRoot = _runtimeSettings.ModelLibraryRoot;
-            ModelDefinition previousModel = ModelCatalog.Find(_selectedModelId);
-            if (previousModel != null && _modelPathBox != null)
-            {
-                try
-                {
-                    libraryRoot = ModelImportService.ResolveDataRoot(previousModel.Id, _modelPathBox.Text);
-                }
-                catch
-                {
-                    // Keep the last saved root when the edited full path is incomplete.
-                }
-            }
-            _runtimeSettings.ModelLibraryRoot = libraryRoot;
             _selectedModelId = model.Id;
             _runtimeSettings.ModelId = model.Id;
+            _runtimeSettings.ModelLibraryRoot = GetApplicationRoot();
+
             IList<ModelDefinition> definitions = ModelCatalog.All;
             for (int i = 0; i < _modelChoiceButtons.Count && i < definitions.Count; i++)
                 _modelChoiceButtons[i].Primary = definitions[i].Id == model.Id;
+
             if (_settingsStore != null)
             {
                 try { _settingsStore.Save(_runtimeSettings); }
                 catch (Exception saveError)
                 {
-                    _modelRuntimeStatus.Text = "Model selected, but its preference could not be saved: " + saveError.Message;
+                    _modelRuntimeStatus.Text = "Model selected; preference could not be saved: " + saveError.Message;
                 }
             }
+
             _selectedModelLabel.Text = model.DisplayName + "  •  " + model.BaseModel +
-                "  •  " + model.Quantization + "  •  about " +
-                (model.FileSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB";
-
-            string installedPath;
-            if (ModelImportService.IsInstalled(model.Id, _runtimeSettings.ModelLibraryRoot, out installedPath))
-                _modelPathBox.Text = installedPath;
-            else
-                _modelPathBox.Text = Path.Combine(_runtimeSettings.ModelLibraryRoot, model.RelativeInstallPath);
-
-            _modelRuntimeStatus.Text = "Selected " + model.DisplayName + ". Import its local GGUF or load an installed file.";
-            _modelPathBox.Focus();
+                "  •  " + model.Quantization + "  •  " +
+                (model.FileSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MiB";
+            _modelRuntimeStatus.Text = string.Equals(_loadedModelId, model.Id, StringComparison.Ordinal)
+                ? model.DisplayName + " is loaded and ready."
+                : "Selected " + model.DisplayName + ". Choose Load Selected Model to switch locally.";
+            _modelLoadButton.Text = "Load " + model.DisplayName;
+            _modelLoadButton.Focus();
         }
 
         private void BuildStoragePage()
@@ -1037,7 +1007,8 @@ namespace OrbisAI.UI
                 MaxNewTokens = maxNewTokens,
                 Temperature = temperature,
                 TopP = topP,
-                ModelId = _selectedModelId
+                ModelId = _selectedModelId,
+                ModelLibraryRoot = _runtimeSettings.ModelLibraryRoot ?? GetApplicationRoot()
             };
 
             string validationError;
@@ -1303,7 +1274,7 @@ namespace OrbisAI.UI
 
             if (page == UiPage.Chat) _navChat.Focus();
             else if (page == UiPage.History) _historySearchBox.Focus();
-            else if (page == UiPage.Models) _modelPathBox.Focus();
+            else if (page == UiPage.Models) _modelChoiceButtons[0].Focus();
             else if (page == UiPage.Storage) _storagePathBox.Focus();
             else if (page == UiPage.Tools) _toolButtons[0].Focus();
             else if (page == UiPage.Diagnostics) _diagnosticsRefreshButton.Focus();
@@ -1818,227 +1789,114 @@ namespace OrbisAI.UI
             return result;
         }
 
-        private void BeginModelRemove()
-        {
-            if (_inferenceBusy) { _modelRuntimeStatus.Text = "Another local operation is still running."; return; }
-            ModelDefinition selected = ModelCatalog.Find(_selectedModelId);
-            if (selected == null) { _modelRuntimeStatus.Text = "Choose a valid model first."; return; }
+        
 
-            string dataRoot;
-            try { dataRoot = ModelImportService.ResolveDataRoot(selected.Id, _modelPathBox.Text); }
-            catch (Exception pathError)
-            {
-                _modelRuntimeStatus.Text = "Invalid model library path: " + pathError.Message;
-                return;
-            }
-
-            if (string.Equals(_loadedModelId, selected.Id, StringComparison.Ordinal) && _inference != null && _inference.IsReady)
-            {
-                string unloadError;
-                if (!_inference.UnloadModel(out unloadError)) { _modelRuntimeStatus.Text = "Could not unload the active model: " + (unloadError ?? "Unknown error"); return; }
-                _loadedModelId = null;
-            }
-
-            _runtimeSettings.ModelLibraryRoot = dataRoot;
-            try { if (_settingsStore != null) _settingsStore.Save(_runtimeSettings); }
-            catch (Exception saveError)
-            {
-                _modelRuntimeStatus.Text = "Could not save the model library path: " + saveError.Message;
-                return;
-            }
-
-            bool removed = ModelImportService.RemoveInstalledModel(selected.Id, dataRoot);
-            _modelRuntimeStatus.Text = removed ? selected.DisplayName + " removed from local storage." : "No installed model file was found for this assistant.";
-            _modelPathBox.Text = Path.Combine(dataRoot, selected.RelativeInstallPath);
-        }
-
-        private void BeginModelImport()
-        {
-            if (_inferenceBusy)
-            {
-                _modelRuntimeStatus.Text = "Another local operation is still running.";
-                return;
-            }
-
-            if (_inference == null)
-            {
-                _modelRuntimeStatus.Text = _inferenceInitializationError ?? "Native engine is unavailable.";
-                return;
-            }
-
-            ModelDefinition selectedModel = ModelCatalog.Find(_selectedModelId);
-            string sourcePath = (_modelSourcePathBox.Text ?? string.Empty).Trim();
-            if (selectedModel == null || sourcePath.Length == 0)
-            {
-                _modelRuntimeStatus.Text = "Choose a model and enter a local GGUF source path.";
-                return;
-            }
-
-            string dataRoot;
-            try
-            {
-                dataRoot = ModelImportService.ResolveDataRoot(selectedModel.Id, _modelPathBox.Text);
-                if (!Directory.Exists(dataRoot))
-                {
-                    if (string.Equals(dataRoot, RuntimeInferenceSettings.DefaultModelLibraryRoot, StringComparison.Ordinal))
-                        Directory.CreateDirectory(dataRoot);
-                    else
-                        throw new DirectoryNotFoundException("The selected model library folder is not mounted or accessible.");
-                }
-                _runtimeSettings.ModelLibraryRoot = dataRoot;
-                if (_settingsStore != null) _settingsStore.Save(_runtimeSettings);
-            }
-            catch (Exception pathError)
-            {
-                _modelRuntimeStatus.Text = "Model library path error: " + pathError.Message;
-                return;
-            }
-
-            try
-            {
-                _inference.ResetCancellation();
-            }
-            catch (Exception resetError)
-            {
-                _modelRuntimeStatus.Text = "Could not prepare import: " + resetError.Message;
-                return;
-            }
-
-            _modelImportButton.Text = "Importing...";
-            _modelLoadButton.Enabled = false;
-            _modelImportButton.Enabled = false;
-            _modelRuntimeStatus.Text = "CHECKING STORAGE AND IMPORTING LOCAL GGUF...";
-            _inferenceBusy = true;
-            int operation = Interlocked.Increment(ref _operationId);
-
-            _inferenceThread = new Thread(delegate()
-            {
-                string error = null;
-                string installedPath = null;
-                bool loaded = false;
-                bool loadAttempted = false;
-                try
-                {
-                    ModelImportResult result = new ModelImportService().Import(
-                        selectedModel.Id, sourcePath, dataRoot);
-                    installedPath = result.InstalledPath;
-                    loadAttempted = true;
-                    loaded = _inference.LoadModel(installedPath, _runtimeSettings.Copy(), selectedModel.Architecture, out error);
-                    if (!loaded)
-                    {
-                        // The import passed GGUF metadata checks, but llama.cpp is
-                        // authoritative for tensor/model compatibility. Do not leave
-                        // an unusable file presented as an installed model.
-                        ModelImportService.RemoveInstalledModel(selectedModel.Id, dataRoot);
-                        installedPath = null;
-                    }
-                }
-                catch (Exception workerError)
-                {
-                    error = "Model import/load failed: " + workerError.Message;
-                }
-
-                _uiActions.Enqueue(delegate
-                {
-                    _inferenceBusy = false;
-                    _inferenceThread = null;
-                    _modelImportButton.Text = "Import & Load";
-                    _modelImportButton.Enabled = true;
-                    _modelLoadButton.Enabled = true;
-
-                    if (operation != _operationId)
-                    {
-                        UpdateRuntimeStatus();
-                        return;
-                    }
-
-                    if (installedPath != null)
-                        _modelPathBox.Text = installedPath;
-                    if (loaded) _loadedModelId = selectedModel.Id;
-                    else if (loadAttempted) _loadedModelId = null;
-
-                    _modelRuntimeStatus.Text = loaded
-                        ? selectedModel.DisplayName + " READY  •  LOCAL CPU INFERENCE"
-                        : "IMPORT FINISHED, BUT MODEL LOAD FAILED  •  " + (error ?? "Unknown error");
-                    _runtimeStatus.Text = loaded ? "Ready" : "Model couldn't be loaded";
-                    _sendButton.Text = "Send";
-                    _promptBox.Focus();
-                });
-            });
-            _inferenceThread.IsBackground = true;
-            _inferenceThread.Name = "OrbisAI local model importer";
-            _inferenceThread.Start();
-        }
+        
 
         private void BeginModelLoad()
         {
             if (_inferenceBusy)
             {
-                _modelRuntimeStatus.Text = "Another local operation is still running.";
+                _modelRuntimeStatus.Text = "The local engine is finishing its current operation.";
                 return;
             }
-
             if (_inference == null)
             {
-                _modelRuntimeStatus.Text = _inferenceInitializationError ?? "Native engine is unavailable.";
+                _modelRuntimeStatus.Text = _inferenceInitializationError ?? "The local engine is unavailable.";
                 return;
             }
 
             ModelDefinition selectedModel = ModelCatalog.Find(_selectedModelId);
-            if (selectedModel == null) { _modelRuntimeStatus.Text = "Choose a valid model first."; return; }
-            string modelPath = (_modelPathBox.Text ?? string.Empty).Trim();
-            string dataRoot;
-            string verifiedPath;
-            try
+            if (selectedModel == null)
             {
-                dataRoot = ModelImportService.ResolveDataRoot(selectedModel.Id, modelPath);
-                if (!ModelImportService.IsInstalled(selectedModel.Id, dataRoot, out verifiedPath) ||
-                    !string.Equals(Path.GetFullPath(modelPath), Path.GetFullPath(verifiedPath), StringComparison.Ordinal))
-                    throw new InvalidDataException("The selected file is not the checksum-verified model artifact in the catalog.");
-                _runtimeSettings.ModelLibraryRoot = dataRoot;
-                if (_settingsStore != null) _settingsStore.Save(_runtimeSettings);
-                modelPath = verifiedPath;
+                _modelRuntimeStatus.Text = "Select a model from the built-in library.";
+                return;
             }
-            catch (Exception pathError)
+            if (_inference.IsReady && string.Equals(_loadedModelId, selectedModel.Id, StringComparison.Ordinal))
             {
-                _modelRuntimeStatus.Text = "Model verification failed: " + pathError.Message;
+                _modelRuntimeStatus.Text = selectedModel.DisplayName + " is already loaded and ready.";
                 return;
             }
 
+            string applicationRoot;
             try
             {
-                _inference.ResetCancellation();
+                applicationRoot = GetApplicationRoot();
+                if (string.IsNullOrWhiteSpace(applicationRoot))
+                    throw new IOException("The installed application directory is unavailable.");
             }
+            catch (Exception rootError)
+            {
+                _modelRuntimeStatus.Text = "Could not locate bundled model files: " + rootError.Message;
+                return;
+            }
+
+            _runtimeSettings.ModelId = selectedModel.Id;
+            _runtimeSettings.ModelLibraryRoot = applicationRoot;
+            if (_settingsStore != null)
+            {
+                try { _settingsStore.Save(_runtimeSettings); }
+                catch (Exception saveError)
+                {
+                    _modelRuntimeStatus.Text = "Model preference could not be saved: " + saveError.Message;
+                    return;
+                }
+            }
+
+            try { _inference.ResetCancellation(); }
             catch (Exception resetError)
             {
-                _modelRuntimeStatus.Text = "Could not prepare model loading: " + resetError.Message;
+                _modelRuntimeStatus.Text = "Could not prepare the local engine: " + resetError.Message;
                 return;
             }
 
             _modelLoadButton.Text = "Loading...";
-            _modelRuntimeStatus.Text = "LOADING GGUF FROM LOCAL STORAGE...";
+            _modelLoadButton.Enabled = false;
+            _modelRuntimeStatus.Text = "Verifying and loading " + selectedModel.DisplayName + " from this app...";
+            _runtimeStatus.Text = "Loading " + selectedModel.DisplayName;
             _inferenceBusy = true;
             int operation = Interlocked.Increment(ref _operationId);
+            string previouslyLoadedModelId = _loadedModelId;
 
             _inferenceThread = new Thread(delegate()
             {
                 string error = null;
+                string modelPath = null;
                 bool loaded = false;
+                bool previousUnloaded = false;
                 try
                 {
-                    loaded = _inference.LoadModel(modelPath, _runtimeSettings.Copy(), selectedModel.Architecture, out error);
+                    if (!ModelImportService.VerifyBundledModel(applicationRoot, selectedModel,
+                        out modelPath, out error))
+                        throw new InvalidDataException(error ?? "Bundled model verification failed.");
+
+                    if (_inference.IsReady &&
+                        !string.Equals(previouslyLoadedModelId, selectedModel.Id, StringComparison.Ordinal))
+                    {
+                        string unloadError;
+                        if (!_inference.UnloadModel(out unloadError))
+                            throw new InvalidOperationException("Could not switch models safely: " + (unloadError ?? "unload failed."));
+                        previousUnloaded = true;
+                    }
+
+                    loaded = _inference.LoadModel(modelPath, _runtimeSettings.Copy(),
+                        selectedModel.Architecture, out error);
                 }
                 catch (Exception workerError)
                 {
-                    error = "Model loading failed unexpectedly: " + workerError.Message;
+                    error = "Model startup failed: " + workerError.Message;
                 }
 
                 _uiActions.Enqueue(delegate
                 {
                     _inferenceBusy = false;
                     _inferenceThread = null;
-                    _modelLoadButton.Text = "Load Model";
-                    if (loaded) _loadedModelId = selectedModel.Id; else _loadedModelId = null;
+                    _modelLoadButton.Enabled = true;
+                    _modelLoadButton.Text = "Load Selected Model";
+                    if (loaded)
+                        _loadedModelId = selectedModel.Id;
+                    else if (previousUnloaded || !_inference.IsReady)
+                        _loadedModelId = null;
 
                     if (operation != _operationId)
                     {
@@ -2047,15 +1905,15 @@ namespace OrbisAI.UI
                     }
 
                     _modelRuntimeStatus.Text = loaded
-                        ? "MODEL READY  •  CPU INFERENCE"
-                        : "MODEL LOAD FAILED  •  " + (error ?? "Unknown error");
-                    _runtimeStatus.Text = loaded ? "Ready" : "Model couldn't be loaded";
+                        ? selectedModel.DisplayName + " READY  •  RUNNING LOCALLY"
+                        : "Could not load " + selectedModel.DisplayName + ": " + (error ?? "Unknown model error.");
+                    _runtimeStatus.Text = loaded ? "Ready · " + selectedModel.DisplayName : "Model unavailable";
                     _sendButton.Text = "Send";
-                    _promptBox.Focus();
+                    UpdateDiagnostics();
                 });
             });
             _inferenceThread.IsBackground = true;
-            _inferenceThread.Name = "OrbisAI model loader";
+            _inferenceThread.Name = "OrbisAI bundled model loader";
             _inferenceThread.Start();
         }
 
@@ -2070,15 +1928,17 @@ namespace OrbisAI.UI
 
         private void UpdateRuntimeStatus()
         {
-            if (_modelRuntimeStatus == null)
-                return;
-
-            if (_inferenceBusy)
+            if (_modelRuntimeStatus == null || _inferenceBusy)
                 return;
 
             if (_inference != null && _inference.IsReady)
             {
-                _modelRuntimeStatus.Text = "MODEL READY  •  CPU INFERENCE";
+                ModelDefinition loaded = ModelCatalog.Find(_loadedModelId);
+                ModelDefinition selected = ModelCatalog.Find(_selectedModelId);
+                if (loaded != null && selected != null && loaded.Id != selected.Id)
+                    _modelRuntimeStatus.Text = loaded.DisplayName + " is loaded. " + selected.DisplayName + " is selected; load it to switch.";
+                else
+                    _modelRuntimeStatus.Text = (loaded == null ? "MODEL READY" : loaded.DisplayName + " READY") + "  •  CPU INFERENCE";
             }
             else if (!string.IsNullOrEmpty(_inferenceInitializationError))
             {
@@ -2086,7 +1946,7 @@ namespace OrbisAI.UI
             }
             else
             {
-                _modelRuntimeStatus.Text = "NATIVE ENGINE READY  •  NO MODEL LOADED";
+                _modelRuntimeStatus.Text = "LOCAL ENGINE READY  •  NO MODEL LOADED";
             }
         }
 
