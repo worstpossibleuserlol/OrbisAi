@@ -315,7 +315,8 @@ namespace OrbisAI.UI
         private static string NormalizeFolder(string value)
         {
             string folder = (value ?? string.Empty).Trim();
-            if (folder.Length > 40 || folder.IndexOf('\n') >= 0 || folder.IndexOf('\r') >= 0 ||
+            if (folder.Length > 40 || folder.IndexOf('\0') >= 0 ||
+                folder.IndexOf('\n') >= 0 || folder.IndexOf('\r') >= 0 ||
                 folder.IndexOf('\t') >= 0)
                 throw new InvalidDataException("Folder names must be 40 characters or fewer and cannot contain line breaks.");
             try { new UTF8Encoding(false, true).GetByteCount(folder); }
@@ -858,6 +859,8 @@ namespace OrbisAI.UI
                 UTF8Encoding strictUtf8 = new UTF8Encoding(false, true);
                 strictUtf8.GetByteCount(value.ModelId);
                 strictUtf8.GetByteCount(value.ResponseText ?? string.Empty);
+                if ((value.ResponseText ?? string.Empty).IndexOf('\0') >= 0)
+                    throw new EncoderFallbackException("Benchmark response sample contains an embedded NUL.");
             }
             catch (EncoderFallbackException)
             {
@@ -910,8 +913,8 @@ namespace OrbisAI.UI
                     catch (FormatException) { throw new InvalidDataException("Benchmark response sample is malformed."); }
                     try { response = new UTF8Encoding(false, true).GetString(responseBytes); }
                     catch (DecoderFallbackException) { throw new InvalidDataException("Benchmark response sample is not valid UTF-8."); }
-                    if (response.Length > 4096)
-                        throw new InvalidDataException("Benchmark response sample exceeds its size limit.");
+                    if (response.Length > 4096 || response.IndexOf('\0') >= 0)
+                        throw new InvalidDataException("Benchmark response sample exceeds its size limit or contains NUL.");
                 }
                 if (ModelCatalog.Find(modelId) == null || elapsed < 0 || tokens < 0 || characters < 0)
                     throw new InvalidDataException("Benchmark history contains unsupported values.");
