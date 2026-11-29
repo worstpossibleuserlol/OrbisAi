@@ -55,6 +55,32 @@ int main() {
     std::stringstream corruptedInput(corrupted, std::ios::in | std::ios::binary);
     assert(!ConversationCodec::read(corruptedInput, untouched, &error));
 
+    Conversation zeroId = original;
+    zeroId.id = 0;
+    std::stringstream zeroIdOutput(std::ios::in | std::ios::out | std::ios::binary);
+    assert(!ConversationCodec::write(zeroIdOutput, zeroId, &error));
+
+    Conversation invalidUtf8 = original;
+    invalidUtf8.title = std::string("bad ") + static_cast<char>(0xff);
+    std::stringstream invalidTitleOutput(std::ios::in | std::ios::out | std::ios::binary);
+    assert(!ConversationCodec::write(invalidTitleOutput, invalidUtf8, &error));
+
+    invalidUtf8 = original;
+    invalidUtf8.messages[0].text = std::string("bad ") + static_cast<char>(0xc0);
+    std::stringstream invalidMessageOutput(std::ios::in | std::ios::out | std::ios::binary);
+    assert(!ConversationCodec::write(invalidMessageOutput, invalidUtf8, &error));
+
+    std::string invalidTitleArchive = encoded.str();
+    // ORBA title bytes begin after magic, version, IDs, timestamp and lengths.
+    invalidTitleArchive[26] = static_cast<char>(0xff);
+    std::stringstream invalidTitleInput(invalidTitleArchive, std::ios::in | std::ios::binary);
+    assert(!ConversationCodec::read(invalidTitleInput, untouched, &error));
+
+    std::string zeroIdArchive = encoded.str();
+    for (std::size_t i = 6; i < 14; ++i) zeroIdArchive[i] = 0;
+    std::stringstream zeroIdInput(zeroIdArchive, std::ios::in | std::ios::binary);
+    assert(!ConversationCodec::read(zeroIdInput, untouched, &error));
+
     std::cout << "conversation codec tests passed\n";
     return 0;
 }
