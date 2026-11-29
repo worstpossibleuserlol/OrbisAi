@@ -811,16 +811,12 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
             Marshal.FreeHGlobal(pStructBuff);
-
-            if (rst == Constants.ORBIS_OK)
 '@ @'
             }
             finally
             {
                 Marshal.FreeHGlobal(pStructBuff);
             }
-
-            if (rst == Constants.ORBIS_OK)
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
