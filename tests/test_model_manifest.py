@@ -43,6 +43,17 @@ class ModelManifestTests(unittest.TestCase):
         data["models"][0]["install_path"] = r"models\\..\\..\\private.gguf"
         self.assertTrue(any("safe relative path" in e for e in VALIDATOR.validate_manifest(data)))
 
+    def test_rejects_dot_and_empty_install_path_segments(self):
+        for install_path in (
+            "models/./nano/SmolLM2-360M-Instruct-Q4_K_M.gguf",
+            "models//nano/SmolLM2-360M-Instruct-Q4_K_M.gguf",
+            "models/nano//SmolLM2-360M-Instruct-Q4_K_M.gguf",
+        ):
+            data = copy.deepcopy(self.manifest)
+            data["models"][0]["install_path"] = install_path
+            with self.subTest(install_path=install_path):
+                self.assertTrue(any("safe relative path" in e for e in VALIDATOR.validate_manifest(data)))
+
     def test_rejects_windows_filename_traversal(self):
         data = copy.deepcopy(self.manifest)
         data["models"][0]["filename"] = r"..\\private.gguf"
