@@ -486,31 +486,37 @@ namespace OrbisAI.UI
     {
         private const string Header = "ORBIDRAFT1";
         private const int MaximumDraftBytes = 16 * 1024;
-        private readonly string _path;
-        private readonly string _temporary;
-        private readonly string _backup;
+        private readonly string _directory;
 
         public DraftStore(string directory)
         {
             if (string.IsNullOrWhiteSpace(directory))
                 throw new ArgumentException("A draft directory is required.", "directory");
-            Directory.CreateDirectory(directory);
-            _path = Path.Combine(directory, "composer-draft.dat");
-            _temporary = _path + ".tmp";
-            _backup = _path + ".bak";
-            Recover();
+            _directory = directory;
+            Directory.CreateDirectory(_directory);
         }
 
-        public DraftSnapshot Load()
+        private string GetPath(ulong conversationId)
         {
-            if (!File.Exists(_path)) return null;
-            if (new FileInfo(_path).Length > MaximumDraftBytes * 2)
+            return Path.Combine(_directory, "composer-draft-" +
+                conversationId.ToString(CultureInfo.InvariantCulture) + ".dat");
+        }
+
+        public DraftSnapshot Load(ulong conversationId)
+        {
+            string path = GetPath(conversationId);
+            string temporary = path + ".tmp";
+            string backup = path + ".bak";
+            Recover(path, temporary, backup);
+            if (!File.Exists(path)) return null;
+            if (new FileInfo(path).Length > MaximumDraftBytes * 2)
                 throw new InvalidDataException("Saved draft exceeds its maximum size.");
-            string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
+            string[] lines = File.ReadAllLines(path, new UTF8Encoding(false, true));
             ulong id;
             if (lines.Length != 3 || lines[0] != Header ||
-                !ulong.TryParse(lines[1], NumberStyles.None, CultureInfo.InvariantCulture, out id))
-                throw new InvalidDataException("Saved draft is malformed.");
+                !ulong.TryParse(lines[1], NumberStyles.None, CultureInfo.InvariantCulture, out id) ||
+                id != conversationId)
+                throw new InvalidDataException("Saved draft is malformed or belongs to another conversation.");
             byte[] bytes;
             try { bytes = Convert.FromBase64String(lines[2]); }
             catch (FormatException) { throw new InvalidDataException("Saved draft text is malformed."); }
@@ -521,48 +527,55 @@ namespace OrbisAI.UI
 
         public void Save(ulong conversationId, string text)
         {
+            string path = GetPath(conversationId);
+            string temporary = path + ".tmp";
+            string backup = path + ".bak";
+            Recover(path, temporary, backup);
             string value = text ?? string.Empty;
             byte[] raw = new UTF8Encoding(false, true).GetBytes(value);
             if (raw.Length > MaximumDraftBytes)
                 throw new InvalidDataException("Drafts are limited to 16 KiB of UTF-8 text.");
-            if (raw.Length == 0) { Clear(); return; }
+            if (raw.Length == 0) { Clear(conversationId); return; }
             string content = Header + "\n" + conversationId.ToString(CultureInfo.InvariantCulture) +
                 "\n" + Convert.ToBase64String(raw) + "\n";
             byte[] bytes = Encoding.UTF8.GetBytes(content);
-            using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (FileStream stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes, 0, bytes.Length);
                 stream.Flush(true);
             }
-            if (File.Exists(_backup)) File.Delete(_backup);
-            if (File.Exists(_path)) File.Move(_path, _backup);
+            if (File.Exists(backup)) File.Delete(backup);
+            if (File.Exists(path)) File.Move(path, backup);
             try
             {
-                File.Move(_temporary, _path);
-                if (File.Exists(_backup)) File.Delete(_backup);
+                File.Move(temporary, path);
+                if (File.Exists(backup)) File.Delete(backup);
             }
             catch
             {
-                if (!File.Exists(_path) && File.Exists(_backup)) File.Move(_backup, _path);
+                if (!File.Exists(path) && File.Exists(backup)) File.Move(backup, path);
                 throw;
             }
         }
 
-        public void Clear()
+        public void Clear(ulong conversationId)
         {
-            if (File.Exists(_temporary)) File.Delete(_temporary);
-            if (File.Exists(_path)) File.Delete(_path);
-            if (File.Exists(_backup)) File.Delete(_backup);
+            string path = GetPath(conversationId);
+            string temporary = path + ".tmp";
+            string backup = path + ".bak";
+            if (File.Exists(temporary)) File.Delete(temporary);
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(backup)) File.Delete(backup);
         }
 
-        private void Recover()
+        private static void Recover(string path, string temporary, string backup)
         {
-            if (File.Exists(_backup))
+            if (File.Exists(backup))
             {
-                if (File.Exists(_path)) File.Delete(_backup);
-                else File.Move(_backup, _path);
+                if (File.Exists(path)) File.Delete(backup);
+                else File.Move(backup, path);
             }
-            if (File.Exists(_temporary)) File.Delete(_temporary);
+            if (File.Exists(temporary)) File.Delete(temporary);
         }
     }
 
