@@ -523,7 +523,10 @@ namespace OrbisAI.UI
 
         private static IntPtr AllocateUtf8(string value, IList<IntPtr> allocated)
         {
-            byte[] bytes = Utf8.GetBytes(value ?? string.Empty);
+            string text = value ?? string.Empty;
+            if (text.IndexOf('\0') >= 0)
+                throw new InvalidDataException("Chat messages cannot contain embedded NUL characters.");
+            byte[] bytes = Utf8.GetBytes(text);
             IntPtr pointer = Marshal.AllocHGlobal(bytes.Length + 1);
             byte[] terminated = new byte[bytes.Length + 1];
             Buffer.BlockCopy(bytes, 0, terminated, 0, bytes.Length);
@@ -567,7 +570,10 @@ namespace OrbisAI.UI
 
         private static byte[] NullTerminatedUtf8(string value)
         {
-            byte[] bytes = Utf8.GetBytes(value ?? string.Empty);
+            string text = value ?? string.Empty;
+            if (text.IndexOf('\0') >= 0)
+                throw new InvalidDataException("Native prompt strings cannot contain embedded NUL characters.");
+            byte[] bytes = Utf8.GetBytes(text);
             byte[] result = new byte[bytes.Length + 1];
             Buffer.BlockCopy(bytes, 0, result, 0, bytes.Length);
             result[result.Length - 1] = 0;
