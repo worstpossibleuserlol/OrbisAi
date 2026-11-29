@@ -393,10 +393,12 @@ namespace OrbisAI.UI
         {
             string temporary = _indexPath + ".tmp";
             string backup = _indexPath + ".bak";
-            if (File.Exists(temporary))
-                File.Delete(temporary);
-            if (File.Exists(backup))
-                File.Delete(backup);
+            // The index is derived data and can be rebuilt from ORBA files.
+            // Stale temp/backup cleanup must not block history startup.
+            try { if (File.Exists(temporary)) File.Delete(temporary); }
+            catch { }
+            try { if (File.Exists(backup)) File.Delete(backup); }
+            catch { }
 
             string error;
             List<StoredConversation> ignored;
@@ -710,7 +712,12 @@ namespace OrbisAI.UI
             }
 
             foreach (string temporary in Directory.GetFiles(_directory, "*.orba.tmp"))
-                File.Delete(temporary);
+            {
+                // A stale temp file is never authoritative; the committed ORBA
+                // file remains usable even if the filesystem refuses cleanup.
+                try { File.Delete(temporary); }
+                catch { }
+            }
         }
 
         private string GetPath(ulong id)
