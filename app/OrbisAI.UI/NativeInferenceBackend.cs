@@ -219,6 +219,11 @@ namespace OrbisAI.UI
                     return false;
                 }
 
+                // NativeLoadModel releases the prior model before beginning the
+                // replacement. Do not expose stale architecture metadata if the
+                // new model fails during load or template validation.
+                _modelArchitecture = null;
+                _loadError = null;
                 byte[] errorBuffer = new byte[ErrorCapacity];
                 NativeEngineOptions options = NativeEngineOptions.From(settings);
                 int result = NativeLoadModel(_engine, NullTerminatedUtf8(modelPath), ref options,
