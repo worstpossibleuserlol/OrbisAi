@@ -272,6 +272,22 @@ namespace OrbisAI.Storage.Tests
             Assert(writeFailed && failureStore.Get(99).Pinned,
                 "failed metadata writes roll back the in-memory pin state");
 
+            string retryDirectory = Path.Combine(directory, "retry-write");
+            WorkspaceMetadataStore retryStore = new WorkspaceMetadataStore(retryDirectory);
+            retryStore.SetPinned(101, true);
+            string retryPath = Path.Combine(retryDirectory, "conversation-meta.dat");
+            string retryBackup = retryPath + ".bak";
+            File.Move(retryPath, retryBackup);
+            Directory.CreateDirectory(retryPath);
+            bool retryFailed = false;
+            try { retryStore.SetPinned(101, false); }
+            catch (Exception) { retryFailed = true; }
+            Assert(retryFailed && File.Exists(retryBackup) && retryStore.Get(101).Pinned,
+                "a failed metadata retry preserves the committed backup and in-memory value");
+            Directory.Delete(retryPath);
+            Assert(new WorkspaceMetadataStore(retryDirectory).Get(101).Pinned,
+                "workspace metadata retry recovery restores the previous committed value");
+
             store.Remove(12);
             Assert(store.Get(12).Folder == string.Empty && !store.Get(12).Pinned,
                 "removing metadata clears a conversation entry");
@@ -313,6 +329,23 @@ namespace OrbisAI.Storage.Tests
             catch (Exception) { writeFailed = true; }
             Assert(writeFailed && failureStore.List().Count == 5,
                 "failed prompt saves roll back unsaved in-memory presets");
+
+            string retryDirectory = Path.Combine(directory, "retry-write");
+            PromptLibraryStore retryStore = new PromptLibraryStore(retryDirectory);
+            retryStore.Save("Committed preset", "Original instructions.", string.Empty);
+            string retryPath = Path.Combine(retryDirectory, "prompt-library.dat");
+            string retryBackup = retryPath + ".bak";
+            File.Move(retryPath, retryBackup);
+            Directory.CreateDirectory(retryPath);
+            bool retryFailed = false;
+            try { retryStore.Save("Uncommitted preset", "New instructions.", string.Empty); }
+            catch (Exception) { retryFailed = true; }
+            Assert(retryFailed && File.Exists(retryBackup) && retryStore.List().Count == 6,
+                "a failed prompt-library retry preserves the committed backup and rolls back its new preset");
+            Directory.Delete(retryPath);
+            IList<PromptPreset> recoveredPrompts = new PromptLibraryStore(retryDirectory).List();
+            Assert(recoveredPrompts.Count == 6 && recoveredPrompts[5].Name == "Committed preset",
+                "prompt-library retry recovery restores the previous committed preset");
 
             string sizeDirectory = Path.Combine(directory, "size-limit");
             PromptLibraryStore sizeStore = new PromptLibraryStore(sizeDirectory);
@@ -370,6 +403,22 @@ namespace OrbisAI.Storage.Tests
             store = new ActiveAssistantStore(directory);
             Assert(store.Load() == "0123456789abcdef0123456789abcdef",
                 "active assistant preference restores the most recent committed backup");
+
+            string retryDirectory = Path.Combine(directory, "retry-write");
+            ActiveAssistantStore retryStore = new ActiveAssistantStore(retryDirectory);
+            retryStore.Save("code-reviewer");
+            string retryPath = Path.Combine(retryDirectory, "active-assistant.dat");
+            string retryBackup = retryPath + ".bak";
+            File.Move(retryPath, retryBackup);
+            Directory.CreateDirectory(retryPath);
+            bool retryFailed = false;
+            try { retryStore.Save("balanced"); }
+            catch (Exception) { retryFailed = true; }
+            Assert(retryFailed && File.Exists(retryBackup),
+                "a failed active-assistant retry preserves the only committed preference backup");
+            Directory.Delete(retryPath);
+            Assert(new ActiveAssistantStore(retryDirectory).Load() == "code-reviewer",
+                "active-assistant retry recovery restores the previously committed preset");
 
             bool rejected = false;
             try { store.Save("../invalid"); }
@@ -524,6 +573,33 @@ namespace OrbisAI.Storage.Tests
             catch (Exception) { writeFailed = true; }
             Assert(writeFailed && failureStore.List().Count == 0,
                 "failed benchmark writes roll back the in-memory result");
+
+            string retryDirectory = Path.Combine(directory, "retry-write");
+            BenchmarkHistoryStore retryStore = new BenchmarkHistoryStore(retryDirectory);
+            retryStore.Add(new BenchmarkRunRecord
+            {
+                ModelId = "orbis-nano", ElapsedMilliseconds = 1000,
+                GeneratedTokens = 20, ResponseCharacters = 10, ResponseText = "committed"
+            });
+            string retryPath = Path.Combine(retryDirectory, "benchmark-history.dat");
+            string retryBackup = retryPath + ".bak";
+            File.Move(retryPath, retryBackup);
+            Directory.CreateDirectory(retryPath);
+            bool retryFailed = false;
+            try
+            {
+                retryStore.Add(new BenchmarkRunRecord
+                {
+                    ModelId = "orbis-lite", ElapsedMilliseconds = 1200,
+                    GeneratedTokens = 30, ResponseCharacters = 12, ResponseText = "uncommitted"
+                });
+            }
+            catch (Exception) { retryFailed = true; }
+            Assert(retryFailed && File.Exists(retryBackup) && retryStore.List().Count == 1,
+                "a failed benchmark retry preserves the backup and rolls back its new result");
+            Directory.Delete(retryPath);
+            Assert(new BenchmarkHistoryStore(retryDirectory).List().Count == 1,
+                "benchmark-history retry recovery restores previous committed results");
 
             string sizeDirectory = Path.Combine(directory, "size-limit");
             BenchmarkHistoryStore sizeStore = new BenchmarkHistoryStore(sizeDirectory);
