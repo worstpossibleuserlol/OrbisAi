@@ -1672,4 +1672,96 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
         }
 '@
 
+
+# Clear the full-stop latch on restart, wait for the prior worker to exit, and
+# stop waiting forever if the replacement worker fails before audio startup.
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/BasePlayer.cs" @'
+        public void Resume()
+        {
+            if (Driver == null)
+                throw new Exception("Audio Output Driver Not Set");
+
+            if (!Ready)
+                return;
+
+            if (FullStop)
+            {
+                FullStop = true;
+                PlayerThread = null;
+            }
+            
+            if (PlayerThread == null)
+            {
+                WaitFullStop();
+                
+                _ThreadStarted = false;
+                PlayerThread = new Thread(PlayerEntrypoint);
+                PlayerThread.Name = ThreadName;
+                PlayerThread.Start();
+            } 
+
+            while (!_ThreadStarted && PlayerThread != null)
+            {
+                Kernel.sceKernelUsleep(1000);
+            }
+            
+            Driver.Resume();
+            Paused = false;
+        }
+'@ @'
+        public void Resume()
+        {
+            if (Driver == null)
+                throw new Exception("Audio Output Driver Not Set");
+
+            if (!Ready)
+                return;
+
+            Thread previousThread = null;
+            if (FullStop)
+            {
+                FullStop = false;
+                previousThread = PlayerThread;
+                PlayerThread = null;
+            }
+
+            if (PlayerThread == null)
+            {
+                WaitFullStop();
+                if (previousThread != null && previousThread != Thread.CurrentThread)
+                    previousThread.Join();
+
+                _ThreadStarted = false;
+                Thread newPlayerThread = new Thread(PlayerEntrypoint);
+                newPlayerThread.Name = ThreadName;
+                PlayerThread = newPlayerThread;
+                try
+                {
+                    newPlayerThread.Start();
+                }
+                catch
+                {
+                    if (PlayerThread == newPlayerThread)
+                        PlayerThread = null;
+                    throw;
+                }
+            }
+
+            Thread startingThread = PlayerThread;
+            while (!_ThreadStarted && startingThread != null && startingThread.IsAlive)
+                Kernel.sceKernelUsleep(1000);
+
+            if (!_ThreadStarted)
+            {
+                if (startingThread != null && PlayerThread == startingThread)
+                    PlayerThread = null;
+                throw new InvalidOperationException(
+                    "The audio player thread exited before the output driver became ready.");
+            }
+
+            Driver.Resume();
+            Paused = false;
+        }
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
