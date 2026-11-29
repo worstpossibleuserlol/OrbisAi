@@ -1643,8 +1643,8 @@ namespace OrbisAI.UI
                 _runtimeStatus.Text = "Prompt Library requires PS4 Savedata workspace storage.";
                 return;
             }
-            string prompt = (_promptBox.Text ?? string.Empty).Trim();
-            if (prompt.Length == 0)
+            string prompt = _promptBox.Text ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(prompt))
             {
                 _runtimeStatus.Text = "Type a prompt before saving it to your library.";
                 _promptBox.Focus();
