@@ -476,20 +476,13 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/VerticalScrollBar.cs" @'
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/IKeyboard.cs" @'
-using OrbisGL.Controls.Events;
-using OrbisGL.Input.Layouts;
-
-namespace OrbisGL.Input
-{
     public interface IKeyboard
+    {
+        event KeyboardEventDelegate OnKeyDown;
 '@ @'
-using System;
-using OrbisGL.Controls.Events;
-using OrbisGL.Input.Layouts;
-
-namespace OrbisGL.Input
-{
-    public interface IKeyboard : IDisposable
+    public interface IKeyboard : System.IDisposable
+    {
+        event KeyboardEventDelegate OnKeyDown;
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisKeyboard.cs" @'
@@ -810,10 +803,20 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
 
 # Release all input devices and render objects when the OrbisGL application is disposed.
 Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
+        private Control[] ControllersSnaptshot => Controllers.ToArray();
+
         private bool Initialized;
+
+
+        #if ORBIS
 '@ @'
-        private bool _Disposed;
+        private Control[] ControllersSnaptshot => Controllers.ToArray();
+
         private bool Initialized;
+        private bool _Disposed;
+
+
+        #if ORBIS
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
