@@ -185,6 +185,8 @@ namespace OrbisAI.UI
 
                 WriteMetadata(metadataStaging, model, sourceInfo.Length, digest);
 
+                bool destinationPromoted = false;
+                bool metadataPromoted = false;
                 try
                 {
                     if (File.Exists(destination))
@@ -193,17 +195,22 @@ namespace OrbisAI.UI
                         File.Move(metadata, metadataBackup);
 
                     File.Move(staging, destination);
+                    destinationPromoted = true;
                     File.Move(metadataStaging, metadata);
+                    metadataPromoted = true;
                 }
                 catch
                 {
-                    if (File.Exists(destination))
+                    // Only remove files installed by this transaction. A backup
+                    // move can fail before promotion, in which case the original
+                    // destination/sidecar must remain untouched.
+                    if (destinationPromoted && File.Exists(destination))
                         File.Delete(destination);
-                    if (File.Exists(metadata))
+                    if (metadataPromoted && File.Exists(metadata))
                         File.Delete(metadata);
-                    if (File.Exists(backup))
+                    if (File.Exists(backup) && !File.Exists(destination))
                         File.Move(backup, destination);
-                    if (File.Exists(metadataBackup))
+                    if (File.Exists(metadataBackup) && !File.Exists(metadata))
                         File.Move(metadataBackup, metadata);
                     throw;
                 }
