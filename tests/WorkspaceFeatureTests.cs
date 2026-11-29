@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using OrbisAI.UI;
 
 namespace OrbisAI.Storage.Tests
@@ -149,6 +150,24 @@ namespace OrbisAI.Storage.Tests
                 ResponseText = "Second model sample output"
             });
             Assert(store.List().Count == 2, "results from different bundled models can be compared");
+
+            string legacyDirectory = Path.Combine(directory, "legacy-v1");
+            Directory.CreateDirectory(legacyDirectory);
+            string legacyModelId = Convert.ToBase64String(Encoding.UTF8.GetBytes("orbis-nano"));
+            File.WriteAllText(Path.Combine(legacyDirectory, "benchmark-history.dat"),
+                "ORBIBENCH1\\n" + legacyModelId + "\\t1000\\t50\\t200\\n",
+                new UTF8Encoding(false));
+            BenchmarkHistoryStore migrated = new BenchmarkHistoryStore(legacyDirectory);
+            Assert(migrated.List().Count == 1 && migrated.List()[0].ResponseText == string.Empty,
+                "legacy benchmark records migrate without response sample data");
+            migrated.Add(new BenchmarkRunRecord
+            {
+                ModelId = "orbis-nano", ElapsedMilliseconds = 1000,
+                GeneratedTokens = 50, ResponseCharacters = 200, ResponseText = "migrated output"
+            });
+            Assert(File.ReadAllText(Path.Combine(legacyDirectory, "benchmark-history.dat"))
+                .StartsWith("ORBIBENCH2", StringComparison.Ordinal),
+                "adding a record rewrites legacy benchmark history in the current format");
         }
     }
 }
