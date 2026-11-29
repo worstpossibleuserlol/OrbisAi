@@ -252,6 +252,8 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Panel.cs" @'
 
             var Child = (Control)sender;
             PositionMap[Child] = Child.Position;
+            if (!Disposed)
+                Invalidate();
         }
 
         private void Child_OnControlResized(object sender, EventArgs e)
@@ -274,6 +276,8 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Panel.cs" @'
                 PositionMap.Remove(Child);
             }
             base.RemoveChild(Child);
+            if (!Disposed)
+                Invalidate();
         }
 
         public override void RemoveChildren(bool Dispose)
