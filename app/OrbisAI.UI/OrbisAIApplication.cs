@@ -153,6 +153,9 @@ namespace OrbisAI.UI
         private Button _promptsButton;
         private Button _savePromptButton;
         private Button _promptLibraryCloseButton;
+        private Button _saveCustomPresetButton;
+        private TextBox _customPresetNameBox;
+        private TextBox _customSystemPromptBox;
         private Button _benchmarkButton;
         private Button _exitConfirmButton;
         private Button _exitCancelButton;
@@ -464,7 +467,9 @@ namespace OrbisAI.UI
             _promptBox.Links = new ControlLink { Left = _modelSelectorButton, Right = _sendButton, Up = _modelSelectorButton, Down = _sendButton };
             _sendButton.Links = new ControlLink { Left = _promptBox, Right = _editLastPromptButton, Up = _promptBox, Down = _promptBox };
             _editLastPromptButton.Links = new ControlLink { Left = _sendButton, Right = _regenerateButton, Up = _promptBox, Down = _promptBox };
-            _regenerateButton.Links = new ControlLink { Left = _editLastPromptButton, Right = _navHistory, Up = _promptBox, Down = _promptBox };
+            _regenerateButton.Links = new ControlLink { Left = _editLastPromptButton, Right = _promptsButton, Up = _promptBox, Down = _promptBox };
+            _promptsButton.Links = new ControlLink { Left = _regenerateButton, Right = _savePromptButton, Up = _promptBox, Down = _promptBox };
+            _savePromptButton.Links = new ControlLink { Left = _promptsButton, Up = _promptBox, Down = _promptBox };
             _historySearchBox.Links = new ControlLink { Left = _navHistory, Right = _historySearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
             _historySearchButton.Links = new ControlLink { Left = _historySearchBox, Right = _historyClearSearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
             _historyClearSearchButton.Links = new ControlLink { Left = _historySearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
@@ -1290,15 +1295,43 @@ namespace OrbisAI.UI
 
         private void BuildPromptLibraryOverlay()
         {
-            _promptLibraryOverlay = AddPanel(_chatPage, 560, 145, 860, 570, SurfaceRaised, 2.0f);
+            _promptLibraryOverlay = AddPanel(_chatPage, 520, 80, 900, 720, SurfaceRaised, 2.0f);
             _promptLibraryOverlay.Visible = false;
             AddText(_promptLibraryOverlay, "Prompt Library & Assistant Presets", 28, 22, 27, TextPrimary);
-            AddText(_promptLibraryOverlay, "Choose a response style or one of your saved prompts.", 30, 68, 17, TextMuted);
-            _promptLibraryEntries = AddPanel(_promptLibraryOverlay, 20, 112, 820, 360, Canvas, 1.5f);
+            AddText(_promptLibraryOverlay, "Choose a ready-made assistant, a saved prompt, or create your own personality.", 30, 68, 17, TextMuted);
+            _promptLibraryEntries = AddPanel(_promptLibraryOverlay, 20, 112, 860, 300, Canvas, 1.5f);
             _promptLibraryEntries.AllowScroll = true;
             _promptLibraryEntries.ScrollBarWidth = 8;
-            _promptLibraryCloseButton = AddButton(_promptLibraryOverlay, "Close", 20, 492, 300, 58, false,
+
+            AddText(_promptLibraryOverlay, "CREATE A CUSTOM ASSISTANT", 22, 430, 15, Accent);
+            AddText(_promptLibraryOverlay, "Name", 22, 462, 14, TextMuted);
+            _customPresetNameBox = new TextBox(350, 22);
+            _customPresetNameBox.Position = new Vector2(22, 485);
+            _customPresetNameBox.Text = "My Assistant";
+            _customPresetNameBox.BackgroundColor = Canvas;
+            _customPresetNameBox.ForegroundColor = TextPrimary;
+            _customPresetNameBox.PrimaryBackgroundColor = AccentBlue;
+            _customPresetNameBox.PrimaryForegroundColor = TextPrimary;
+            _promptLibraryOverlay.AddChild(_customPresetNameBox);
+
+            AddText(_promptLibraryOverlay, "Personality / system instructions", 396, 462, 14, TextMuted);
+            _customSystemPromptBox = new TextBox(480, 22);
+            _customSystemPromptBox.Position = new Vector2(396, 485);
+            _customSystemPromptBox.Text = PromptLibraryStoreDefaultSystemPrompt();
+            _customSystemPromptBox.BackgroundColor = Canvas;
+            _customSystemPromptBox.ForegroundColor = TextPrimary;
+            _customSystemPromptBox.PrimaryBackgroundColor = AccentBlue;
+            _customSystemPromptBox.PrimaryForegroundColor = TextPrimary;
+            _promptLibraryOverlay.AddChild(_customSystemPromptBox);
+
+            _saveCustomPresetButton = AddButton(_promptLibraryOverlay, "Save Custom Assistant", 22, 555, 410, 62, true,
+                delegate { SaveCustomAssistantPreset(); });
+            _promptLibraryCloseButton = AddButton(_promptLibraryOverlay, "Close", 456, 555, 420, 62, false,
                 delegate { _promptLibraryOverlay.Visible = false; _promptsButton.Focus(); });
+            _customPresetNameBox.Links = new ControlLink { Up = _promptPresetButtons.Count > 0 ? _promptPresetButtons[0] : _promptLibraryCloseButton, Right = _customSystemPromptBox, Down = _saveCustomPresetButton };
+            _customSystemPromptBox.Links = new ControlLink { Left = _customPresetNameBox, Down = _saveCustomPresetButton };
+            _saveCustomPresetButton.Links = new ControlLink { Up = _customPresetNameBox, Right = _promptLibraryCloseButton };
+            _promptLibraryCloseButton.Links = new ControlLink { Left = _saveCustomPresetButton, Up = _customSystemPromptBox };
             RefreshPromptLibrary();
         }
 
@@ -1342,7 +1375,7 @@ namespace OrbisAI.UI
                 _promptPresetButtons[i].Links = new ControlLink
                 {
                     Up = i == 0 ? (Control)_promptLibraryCloseButton : _promptPresetButtons[i - 1],
-                    Down = i + 1 < _promptPresetButtons.Count ? (Control)_promptPresetButtons[i + 1] : (Control)_promptLibraryCloseButton
+                    Down = i + 1 < _promptPresetButtons.Count ? (Control)_promptPresetButtons[i + 1] : (Control)_customPresetNameBox
                 };
         }
 
@@ -1373,6 +1406,31 @@ namespace OrbisAI.UI
             catch (Exception error)
             {
                 _runtimeStatus.Text = "Could not save prompt: " + error.Message;
+            }
+        }
+
+        private void SaveCustomAssistantPreset()
+        {
+            if (_promptLibraryStore == null)
+            {
+                _runtimeStatus.Text = "Custom assistants require PS4 workspace storage.";
+                return;
+            }
+            try
+            {
+                PromptPreset preset = _promptLibraryStore.Save(
+                    _customPresetNameBox.Text, _customSystemPromptBox.Text, string.Empty);
+                _activeSystemPrompt = preset.SystemPrompt;
+                _runtimeStatus.Text = "Custom assistant saved and activated: " + preset.Name;
+                RefreshPromptLibrary();
+                _customPresetNameBox.Text = string.Empty;
+                _customSystemPromptBox.Text = string.Empty;
+                _promptLibraryOverlay.Visible = false;
+                _promptBox.Focus();
+            }
+            catch (Exception error)
+            {
+                _runtimeStatus.Text = "Custom assistant was not saved: " + error.Message;
             }
         }
 
