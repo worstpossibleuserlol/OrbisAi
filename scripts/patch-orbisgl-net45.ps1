@@ -2338,4 +2338,50 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/BasePlayer.cs" @'
                         Buffer.Write(DataBuffer, 0, Readed);
 '@
 
+
+# Respect the RIFF container's declared size. Appended bytes after the RIFF
+# form must never be interpreted as WAVE chunks.
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+        WAVRIFFHEADER Header;
+'@ @'
+        WAVRIFFHEADER Header;
+        long RiffEndPosition;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+            if (Header.ChunkID != "RIFF" || Header.Data.RiffType != "WAVE")
+                throw new NotSupportedException("Invalid or Unsupported WAV file");
+'@ @'
+            if (Header.ChunkID != "RIFF" || Header.Data.RiffType != "WAVE" || Header.ChunkSize < 4)
+                throw new NotSupportedException("Invalid or Unsupported WAV file");
+
+            RiffEndPosition = checked(8L + Header.ChunkSize);
+            if (RiffEndPosition < Stream.BaseStream.Position ||
+                RiffEndPosition > Stream.BaseStream.Length)
+                throw new InvalidDataException("RIFF container size exceeds the stream bounds.");
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+            while (Stream.PeekChar() != -1)
+            {
+                ReadChunk();
+            }
+'@ @'
+            while (Stream.BaseStream.Position + 8 <= RiffEndPosition)
+            {
+                ReadChunk();
+            }
+
+            if (Stream.BaseStream.Position != RiffEndPosition)
+                throw new InvalidDataException("RIFF container ends with an incomplete chunk header.");
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+            if (NextChunkPos > Stream.BaseStream.Length)
+                throw new InvalidDataException("WAV chunk extends beyond the end of the file.");
+'@ @'
+            if (NextChunkPos > RiffEndPosition || NextChunkPos > Stream.BaseStream.Length)
+                throw new InvalidDataException("WAV chunk extends beyond its RIFF container or stream.");
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
