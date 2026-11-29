@@ -471,11 +471,13 @@ namespace OrbisAI.UI
             string cleanSystem = (systemPrompt ?? string.Empty).Trim();
             string cleanTemplate = promptTemplate ?? string.Empty;
             if (cleanName.Length == 0 || cleanName.Length > 40 ||
+                cleanName.IndexOf('\0') >= 0 ||
                 cleanName.IndexOf('\n') >= 0 || cleanName.IndexOf('\r') >= 0)
                 throw new InvalidDataException("Preset names must be 1–40 characters without line breaks.");
-            if (cleanSystem.Length == 0 || cleanSystem.Length > 2048)
-                throw new InvalidDataException("Assistant instructions must be 1–2048 characters.");
-            if (cleanTemplate.Length > 4096)
+            if (cleanSystem.Length == 0 || cleanSystem.Length > 2048 ||
+                cleanSystem.IndexOf('\0') >= 0)
+                throw new InvalidDataException("Assistant instructions must be 1–2048 characters without NUL characters.");
+            if (cleanTemplate.Length > 4096 || cleanTemplate.IndexOf('\0') >= 0)
                 throw new InvalidDataException("Prompt templates are limited to 4096 characters.");
             try
             {
@@ -591,7 +593,8 @@ namespace OrbisAI.UI
                         validId = Uri.IsHexDigit(value.Id[character]);
 
                     if (!validId || value.Name.Length == 0 || value.Name.Length > 40 ||
-                        value.Name != value.Name.Trim() ||
+                        value.Name.IndexOf('\0') >= 0 || value.SystemPrompt.IndexOf('\0') >= 0 ||
+                        value.PromptTemplate.IndexOf('\0') >= 0 || value.Name != value.Name.Trim() ||
                         value.Name.IndexOf('\n') >= 0 || value.Name.IndexOf('\r') >= 0 ||
                         value.SystemPrompt.Length == 0 || value.SystemPrompt.Length > 2048 ||
                         value.SystemPrompt != value.SystemPrompt.Trim() ||
@@ -717,7 +720,10 @@ namespace OrbisAI.UI
             catch (FormatException) { throw new InvalidDataException("Saved draft text is malformed."); }
             if (bytes.Length > MaximumDraftBytes)
                 throw new InvalidDataException("Saved draft exceeds its maximum size.");
-            return new DraftSnapshot { ConversationId = id, Text = new UTF8Encoding(false, true).GetString(bytes) };
+            string draftText = new UTF8Encoding(false, true).GetString(bytes);
+            if (draftText.IndexOf('\0') >= 0)
+                throw new InvalidDataException("Saved draft contains an embedded NUL character.");
+            return new DraftSnapshot { ConversationId = id, Text = draftText };
         }
 
         public void Save(ulong conversationId, string text)
@@ -728,6 +734,8 @@ namespace OrbisAI.UI
             Recover(path, temporary, backup);
             string value = text ?? string.Empty;
             byte[] raw = new UTF8Encoding(false, true).GetBytes(value);
+            if (value.IndexOf('\0') >= 0)
+                throw new InvalidDataException("Drafts cannot contain embedded NUL characters.");
             if (raw.Length > MaximumDraftBytes)
                 throw new InvalidDataException("Drafts are limited to 16 KiB of UTF-8 text.");
             if (raw.Length == 0) { Clear(conversationId); return; }
