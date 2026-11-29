@@ -1477,4 +1477,199 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
                 Marshal.Copy(Data, 0, Buffer, Data.Length);
 '@
 
+
+# Keep audio output formats and buffer sizes in sync. This backend exposes
+# stereo (2ch) and 8-channel PS4 formats; other channel counts were previously
+# advertised as 8ch while reading a differently-sized block.
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
+            if (SamplingRate != 48000)
+                throw new ArgumentException("Playstation 4 accept only sampling rates at 48000hz");
+'@ @'
+            if (SamplingRate != 48000)
+                throw new ArgumentException("Playstation 4 accept only sampling rates at 48000hz");
+
+            if (Channels != 2 && Channels != (int)OrbisAudioOutChannel.MAX)
+                throw new ArgumentOutOfRangeException(nameof(Channels),
+                    "PS4 audio output supports stereo (2ch) or 8-channel PCM.");
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
+        private int handle;
+'@ @'
+        private int handle = int.MinValue;
+        private readonly object VolumeSync = new object();
+        private int LastAppliedVolume = -1;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
+                handle = sceAudioOutOpen(ORBIS_USER_SERVICE_USER_ID_SYSTEM, ORBIS_AUDIO_OUT_PORT_TYPE_MAIN, 0, Grain, Sampling, Param);
+'@ @'
+                int openedHandle = sceAudioOutOpen(ORBIS_USER_SERVICE_USER_ID_SYSTEM, ORBIS_AUDIO_OUT_PORT_TYPE_MAIN, 0, Grain, Sampling, Param);
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
+                if (handle == Constants.ORBIS_AUDIO_OUT_ERROR_PORT_FULL)
+'@ @'
+                if (openedHandle == Constants.ORBIS_AUDIO_OUT_ERROR_PORT_FULL)
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
+                if (handle < 0)
+                {
+                    throw new Exception("Failed to Initialize the Audio Driver Instance");
+                }
+
+                SetVolume(LastVolume);
+
+                int BlockSize = (int)(Grain * Channels * sizeof(short));
+'@ @'
+                if (openedHandle < 0)
+                    throw new Exception("Failed to Initialize the Audio Driver Instance");
+
+                lock (VolumeSync)
+                {
+                    handle = openedHandle;
+                    LastAppliedVolume = -1;
+                    ApplyVolumeLocked();
+                }
+
+                int bytesPerSample = FloatSample ? sizeof(float) : sizeof(short);
+                int BlockSize = checked((int)(Grain * (uint)Channels * (uint)bytesPerSample));
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
+                var WavBufferA = new byte[Grain * (int)OrbisAudioOutChannel.MAX];
+                var WavBufferB = new byte[Grain * (int)OrbisAudioOutChannel.MAX];
+
+                var fWavBufferA = new byte[Grain * (int)OrbisAudioOutChannel.MAX];
+                var fWavBufferB = new byte[Grain * (int)OrbisAudioOutChannel.MAX];
+'@ @'
+                int shortBufferBytes = checked((int)(Grain * (uint)OrbisAudioOutChannel.MAX * (uint)sizeof(short)));
+                int floatBufferBytes = checked((int)(Grain * (uint)OrbisAudioOutChannel.MAX * (uint)sizeof(float)));
+                var WavBufferA = new byte[shortBufferBytes];
+                var WavBufferB = new byte[shortBufferBytes];
+
+                var fWavBufferA = new byte[floatBufferBytes];
+                var fWavBufferB = new byte[floatBufferBytes];
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
+            finally
+            {
+                sceAudioOutOutput(handle, null);
+                sceAudioOutClose(handle);
+                
+                StopPlayer = false;
+                SoundThread = null;
+                ResetBuffer = false;
+                handle = 0;
+
+                IsRunnning = false;
+            }
+'@ @'
+            finally
+            {
+                try
+                {
+                    lock (VolumeSync)
+                    {
+                        int closingHandle = handle;
+                        handle = int.MinValue;
+                        LastAppliedVolume = -1;
+                        if (closingHandle >= 0)
+                        {
+                            try { sceAudioOutOutput(closingHandle, null); }
+                            finally { sceAudioOutClose(closingHandle); }
+                        }
+                    }
+                }
+                finally
+                {
+                    StopPlayer = false;
+                    SoundThread = null;
+                    ResetBuffer = false;
+                    IsRunnning = false;
+                }
+            }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
+        private byte LastVolume = 80;
+        public void SetVolume(byte Value)
+        {
+            Value = Math.Min(Value, (byte)100);
+
+            if (LastVolume == Value)
+                return;
+
+            LastVolume = Value;
+
+            int[] Volume = new int[(int)OrbisAudioOutChannel.MAX];
+
+            for (int i = 0; i < Volume.Length; i++)
+            {
+                Volume[i] = (int)(ORBIS_AUDIO_VOLUME_0DB * (Value/100f));
+            }
+
+            sceAudioOutSetVolume(handle, ORBIS_AUDIO_VOLUME_FLAG_ALL, Volume);
+        }
+'@ @'
+        private byte LastVolume = 80;
+
+        private void ApplyVolumeLocked()
+        {
+            if (handle < 0 || LastAppliedVolume == LastVolume)
+                return;
+
+            int[] Volume = new int[(int)OrbisAudioOutChannel.MAX];
+            for (int i = 0; i < Volume.Length; i++)
+                Volume[i] = (int)(ORBIS_AUDIO_VOLUME_0DB * (LastVolume / 100f));
+
+            if (sceAudioOutSetVolume(handle, ORBIS_AUDIO_VOLUME_FLAG_ALL, Volume) >= 0)
+                LastAppliedVolume = LastVolume;
+        }
+
+        public void SetVolume(byte Value)
+        {
+            lock (VolumeSync)
+            {
+                LastVolume = Math.Min(Value, (byte)100);
+                ApplyVolumeLocked();
+            }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
+            SoundThread.Start(PCMBuffer);
+'@ @'
+            try
+            {
+                SoundThread.Start(PCMBuffer);
+            }
+            catch
+            {
+                SoundThread = null;
+                StopPlayer = false;
+                throw;
+            }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/OrbisAudioOut.cs" @'
+        public void Dispose()
+        {
+            StopPlayer = true;
+            SetVolume(0);
+        }
+'@ @'
+        public void Dispose()
+        {
+            StopPlayer = true;
+            SetVolume(0);
+
+            Thread worker = SoundThread;
+            if (worker != null && worker != Thread.CurrentThread)
+                worker.Join();
+        }
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
