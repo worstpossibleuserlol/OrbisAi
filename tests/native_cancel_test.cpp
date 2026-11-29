@@ -10,6 +10,13 @@ int main() {
     }
 
     const OrbisAiEngineOptions options = orbisai_engine_default_options();
+    if (orbisai_engine_abi_version() != 3U ||
+        (orbisai_engine_capabilities() & ORBISAI_CAP_REPEAT_PENALTY) == 0U ||
+        options.repeat_last_n != 64 || options.repeat_penalty < 1.0f || options.repeat_penalty > 1.5f) {
+        std::cerr << "native ABI or repeat-penalty defaults are invalid\\n";
+        orbisai_engine_destroy(engine);
+        return 1;
+    }
     char error[256] = {};
 
     // A pending cancellation must not be cleared when the next call enters.
