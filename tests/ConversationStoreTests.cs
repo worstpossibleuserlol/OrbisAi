@@ -224,6 +224,33 @@ namespace OrbisAI.Storage.Tests
                 "settings retry recovery restores the last committed values after the failed retry");
         }
 
+        private static void RunConversationDeleteBackupTests(string directory)
+        {
+            ConversationStore store = new ConversationStore(directory);
+            StoredConversation first = store.Create("Delete with stale backup");
+            store.Save(first);
+
+            string firstPath = Path.Combine(directory, first.Id.ToString("D20") + ".orba");
+            string firstBackup = firstPath + ".bak";
+            File.Copy(firstPath, firstBackup, true);
+            Assert(store.Delete(first.Id),
+                "deleting a conversation with a stale backup succeeds");
+            Assert(!File.Exists(firstPath) && !File.Exists(firstBackup) &&
+                new ConversationStore(directory).Load(first.Id) == null,
+                "deleting a conversation removes its backup so startup cannot resurrect it");
+
+            StoredConversation second = store.Create("Delete recovered-only backup");
+            store.Save(second);
+            string secondPath = Path.Combine(directory, second.Id.ToString("D20") + ".orba");
+            string secondBackup = secondPath + ".bak";
+            File.Move(secondPath, secondBackup);
+            Assert(store.Delete(second.Id),
+                "a conversation with only a recoverable backup can still be deleted");
+            Assert(!File.Exists(secondBackup) &&
+                new ConversationStore(directory).Load(second.Id) == null,
+                "deleting a backup-only conversation prevents recovery from restoring it");
+        }
+
         private static void RunConversationSaveRetryRecoveryTests(string directory)
         {
             ConversationStore store = new ConversationStore(directory);
@@ -416,6 +443,7 @@ namespace OrbisAI.Storage.Tests
 
                 RunArchiveTests(store, conversation, root);
                 RunConversationSaveRetryRecoveryTests(Path.Combine(root, "retry-conversation"));
+                RunConversationDeleteBackupTests(Path.Combine(root, "delete-backup"));
 
                 Assert(store.Delete(conversation.Id), "delete should remove an existing conversation");
                 Assert(store.Load(conversation.Id) == null, "deleted conversation should no longer load");

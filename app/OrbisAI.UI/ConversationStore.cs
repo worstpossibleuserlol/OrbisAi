@@ -216,10 +216,23 @@ namespace OrbisAI.UI
         public bool Delete(ulong id)
         {
             string path = GetPath(id);
-            if (!File.Exists(path))
+            string backup = path + ".bak";
+            string temporary = path + ".tmp";
+            if (!File.Exists(path) && !File.Exists(backup))
                 return false;
 
-            File.Delete(path);
+            // Delete the backup first. RecoverInterruptedWrites treats a backup
+            // without a live archive as the last committed copy and would otherwise
+            // resurrect a conversation deleted after a best-effort backup cleanup.
+            if (File.Exists(backup))
+                File.Delete(backup);
+            if (File.Exists(path))
+                File.Delete(path);
+
+            // A temp archive is never committed data and can be discarded best-effort.
+            try { if (File.Exists(temporary)) File.Delete(temporary); }
+            catch { }
+
             _reservedIds.Remove(id);
             RemoveIndexEntry(id);
             return true;
