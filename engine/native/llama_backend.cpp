@@ -413,6 +413,12 @@ int32_t orbisai_engine_format_chat(
         set_error(error_buffer, error_capacity, "The model chat template could not be formatted into the output buffer.");
         return ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE;
     }
+    if (std::memchr(output_buffer, '\0', static_cast<size_t>(written)) != nullptr) {
+        output_buffer[0] = '\0';
+        *output_bytes = 0;
+        set_error(error_buffer, error_capacity, "The model chat template produced an embedded NUL character.");
+        return ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE;
+    }
 
     output_buffer[written] = '\0';
     if (error_buffer != nullptr && error_capacity > 0)
