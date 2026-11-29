@@ -1,49 +1,34 @@
-# Model setup and first-run behavior
+# Bundled models and first launch
 
-## Current local model candidate
+OrbisAI 2.0.0 is one PS4 application package containing the OrbisGL app, native llama.cpp PRX, runtime assets and all three GGUF model files. The weights are installed with the app under /app0/models.
 
-OrbisAI's initial model candidate is SmolLM2 135M Instruct in GGUF Q4_K_M format. The repository includes model metadata only; it does not include the model weights.
+**No model import is required.** There is no GGUF file picker, model-copy step, separate model installer, or on-console model download.
 
-- Candidate file: SmolLM2-135M-Instruct-Q4_K_M.gguf
-- Manifest path: data/models/SmolLM2-135M-Instruct-Q4_K_M.gguf, relative to the OrbisAI data root.
-- Model Center default absolute path: /data/OrbisAI/models/SmolLM2-135M-Instruct-Q4_K_M.gguf.
-- Format: GGUF
-- Prompt template: ChatML
-- Reported license: Apache-2.0; verify the exact artifact and model card before redistribution.
-- Estimated size: approximately 105 MB; check the downloaded file's actual size and checksum.
+## Included models
 
-The application does not download the file. Copy a valid GGUF to the PS4 through a trusted local transfer method before using Model Center.
+| Model | Base model | Quantization | Exact file size |
+|---|---|---|---:|
+| Orbis Nano | SmolLM2 360M Instruct | Q4_K_M | 270,590,560 bytes |
+| Orbis Lite | Qwen3 0.6B | Q4_K_M | 484,220,320 bytes |
+| Orbis Plus | Qwen2.5 1.5B Instruct | Q4_K_M | 986,048,512 bytes |
 
-## Loading a model
+All files are pinned by immutable source revisions and SHA-256 values in models/manifest.json. The combined weights are 1,740,859,392 bytes before app/runtime overhead.
 
-1. Open Model Center from the OrbisAI sidebar.
-2. Select the model path field and use the PS4 on-screen keyboard to enter the full path to the local GGUF file.
-3. Select Load Model.
-4. Wait for the local loader to report success or a specific error.
-5. Return to Chat and send a message.
+## First launch
 
-The model loader checks that the path is rooted and the file exists before calling the native engine. llama.cpp then validates and loads the GGUF. If loading fails, the application shows the returned error and does not fall back to a cloud service.
+1. Launch OrbisAI from the PS4 home screen.
+2. OrbisAI initializes its local engine and automatically starts loading the saved assistant (Orbis Nano on a fresh settings profile).
+3. When the status reads **READY**, enter a prompt in Chat and press Send.
+4. Open Model Center to select Lite or Plus and choose **Load Selected Model** to switch.
 
-## Runtime settings
+Only one model is kept loaded at a time. Switching models waits for the current operation, unloads the previous model, verifies the next bundled file and then loads it. The app does not use a cloud fallback.
 
-The Settings page exposes these saved local values:
+## Settings and performance
 
-- CPU threads: 1–16; default 4.
-- Context length: 128–4096 tokens; default 512.
-- Maximum generated tokens: 1–1024, and less than the context length; default 192.
-- Temperature: 0–2; default 0.7.
-- Top-p: greater than 0 and up to 1; default 0.9.
+The settings screen controls CPU threads, context length, output-token limit, temperature and top-p. Changes apply on the next model load. All three model files occupy package/install storage, but only one is resident in inference memory at a time.
 
-Settings are stored in the OrbisAI PS4 Savedata slot when that mount is available. Save Settings validates the values. The native engine receives them on the next model load; changing them does not silently restart a loaded model.
+The model files have passed real host-side llama.cpp smoke tests. Their fit, speed, memory usage, temperature and stability on a physical PS4 are not yet established. Treat any model that fails on a target console as unavailable rather than assuming its host result guarantees device compatibility.
 
-These are configuration bounds, not guaranteed performance recommendations. A higher context, thread count, or output limit can increase memory use and CPU load. Measure actual peak memory, load time, temperature, and generation speed on the target hardware before choosing final defaults.
+## Offline and privacy behavior
 
-## Context and conversation history
-
-The UI formats recent saved user/assistant turns as ChatML before generation. Older history is trimmed first to keep the context within an approximate character budget. The current user prompt is never silently truncated. The native tokenizer performs the final token-count check; if the actual token count exceeds the configured context, it returns a local error.
-
-The character budget is an estimate only. Multilingual text and unusual tokenization can use more tokens than expected.
-
-## Offline guarantees and release state
-
-The runtime does not require sign-in, an API key, model download, or remote inference. The model must be present locally. The native inference PRX has been cross-compiled with the pinned OpenOrbis SDK and committed to the branch. The managed OrbisGL application and its conversation/settings tests pass Windows CI. The model candidate has not yet been loaded or benchmarked on a PS4, and PRX loading/PInvoke/runtime behavior remain unverified on the intended firmware.
+After the PKG is installed, normal inference uses the bundled local model and native engine. Model loading and prompt generation do not need a provider API key, account login, network service or separate model download. Conversation and settings data are stored locally through the app's PS4 Savedata adapter.
