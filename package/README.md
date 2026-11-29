@@ -12,9 +12,9 @@ The script creates and validates the 512×512 `package/sce_sys/icon0.png` asset.
 
 ## OrbisAI 2.0.0 package
 
-The final package workflow is `.github/workflows/orbisai-final-package.yml`. On release commit `e09bb62c31e97b9efff846ae6a222129da8f5222`, all three jobs completed successfully:
+The final package workflow is `.github/workflows/orbisai-final-package.yml`. On release commit `f08143c5204029c401c1dda4a047bf5ec5e7564f`, all three jobs completed successfully:
 
-- [Managed OrbisGL application and storage/tool regression tests](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231851972).
+- [Managed OrbisGL application and storage/tool regression tests](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525375).
 - Native llama.cpp PRX cross-compilation using the pinned OpenOrbis SDK.
 - Assembly of the PS4 PKG using the PS4-OpenOrbis-Mono 2.0 template and pinned LibOrbisPkg build.
 
@@ -24,12 +24,12 @@ The final package workflow is `.github/workflows/orbisai-final-package.yml`. On 
 | --- | --- |
 | File name | `OrbisAI_2.0.0.pkg` |
 | Size | 85,131,264 bytes (81.19 MiB) |
-| SHA-256 | `5cfdeb71aebdc02c340da82e40e8c01de92737f0b78936e48e82c11293728959` |
+| SHA-256 | `f9cfc46a8561bb5ba190247b213ce0bac732cf988ea3b4e34ec88e08556fb392` |
 | Title ID | `ORBI26001` |
 | Content ID | `IV0000-ORBI26001_00-ORBISAI000000000` |
 | Package type | Unsigned PS4 PKG |
 
-The package was built and published from the source commit above. CI passed the managed application and regression tests, host/model/native tests, OpenOrbis PRX cross-build and final PKG assembly. The model-pinned source commit was rebuilt and published by the package run above.
+The package was built from source commit `f08143c5204029c401c1dda4a047bf5ec5e7564f`. CI passed the managed application and regression tests, host/model/native tests, OpenOrbis PRX cross-build and final PKG assembly.
 
 ## Model files and first-run setup
 
@@ -50,7 +50,7 @@ The production importer rejects any source whose exact byte size or SHA-256 diff
 
 CI checks cover the manifest validator, downloader unit tests, model import regressions, portable storage/controller tests, native host tests, the PS4-configured managed application, the OpenOrbis PRX cross-build and unsigned PKG assembly. The package is not retail-signed.
 
-CI **does** establish that the exact pinned Nano, Lite and Plus GGUF files were downloaded and passed file-size/SHA-256 verification. The native smoke job then loaded each real model with llama.cpp on an Ubuntu host, formatted its embedded chat template, generated non-empty output and unloaded it successfully ([run #46231989643](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231989643)). This is a host-side smoke test, not a PS4-target test or a model-quality/performance benchmark.
+CI **does** establish that the exact pinned Nano, Lite and Plus GGUF files were downloaded and passed file-size/SHA-256 verification. The native smoke job loaded each real model with llama.cpp on an Ubuntu host, formatted its embedded chat template, generated non-empty output, exercised cancellation/reset and unloaded it successfully ([run #46233525335](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525335)). This is a host-side smoke test, not a PS4-target test or a model-quality/performance benchmark.
 
 CI does **not** establish that:
 

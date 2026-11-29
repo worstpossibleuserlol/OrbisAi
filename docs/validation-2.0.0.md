@@ -32,11 +32,11 @@ No physical PS4 launch, Mono/PRX runtime load, controller session or Savedata re
 
 ## Current release-branch validation (2026-11-29)
 
-- Integrated source commit: `e09bb62c31e97b9efff846ae6a222129da8f5222`.
-- Release branch real-model validation commit: `d3a7fd2016e7ceb9fb320efc63c1974d6d4a2a60`.
-- [Validation workflow #46231989643](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231989643): all three jobs passed (managed app/tests, host/catalog/native tests, and real GGUF host inference).
+- Integrated source commit: `f08143c5204029c401c1dda4a047bf5ec5e7564f`.
+- [Validation workflow #46233525335](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525335): all three jobs passed (managed app/tests, host/catalog/native tests, and real GGUF host inference).
 - The job downloaded all three immutable model artifacts and verified each pinned size and SHA-256.
-- Native llama.cpp host smoke results: `PASS: llama` (47 response bytes), `PASS: qwen3` (60 response bytes), and `PASS: qwen2` (2 response bytes). Each invocation loaded the real model, formatted a prompt from its embedded chat template, generated non-empty output, and unloaded the model.
-- [Unsigned PS4 package workflow #46231851972](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231851972) passed all three jobs and published `OrbisAI_2.0.0.pkg` (85,131,264 bytes; SHA-256 `5cfdeb71aebdc02c340da82e40e8c01de92737f0b78936e48e82c11293728959`).
+- Native llama.cpp host smoke results: `PASS: llama` (runtime 1.1.0-dev; 47 response bytes; cancel/reset passed), `PASS: qwen3` (runtime 1.1.0-dev; 60 response bytes; cancel/reset passed), and `PASS: qwen2` (runtime 1.1.0-dev; 2 response bytes; cancel/reset passed). Each invocation loaded the real model, formatted its embedded chat template, generated non-empty output, cancelled a streaming generation, reset cancellation, generated again and unloaded the model.
+- Managed regression output: built-in tools (14 assertions), model import and catalog/path checks (37 assertions), and conversation store/runtime settings (66 assertions) all passed.
+- [Unsigned PS4 package workflow #46233525375](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525375) passed all three jobs and published `OrbisAI_2.0.0.pkg` (85,131,264 bytes; SHA-256 `f9cfc46a8561bb5ba190247b213ce0bac732cf988ea3b4e34ec88e08556fb392`).
 
-These checks validate the exact host-side model artifacts and build pipeline. They do not prove PRX loading, inference speed, memory use, thermals, stability, controller navigation or package installation/launch on any physical PS4.
+These checks validate the exact host-side model artifacts, managed path verification and build pipeline. They do not prove PRX loading, inference speed, memory use, thermals, stability, controller navigation or package installation/launch on any physical PS4.

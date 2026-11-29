@@ -10,7 +10,7 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] Local conversation archive import/export and storage usage reporting are implemented.
 - [x] Offline calculator and model-assisted prompt tools are implemented.
 - [x] Release branch integration completed by PR #1; follow-up UI/storage/tool work is being integrated directly.
-- [x] Release-branch CI passed on final source commit `ea3a3a09e76e3ad169684b873bf6e4fb8f394fca` ([validation](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46229841741), [final package](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46229841750)).
+- [x] Release-branch CI passed on source commit `f08143c5204029c401c1dda4a047bf5ec5e7564f` ([validation](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525335), [final package](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525375)).
 - [x] No real GGUF weight files are committed; the PRX is a required native runtime binary packaged separately.
 
 ## Model catalog and files
@@ -23,7 +23,7 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] Verify the upstream quantized repository metadata and base-model cards report Apache-2.0; retain notices before any redistribution.
 - [x] Add a connected-computer downloader that fetches immutable revisions and verifies exact size and SHA-256 before promoting files.
 - [x] Download all three pinned model files in release CI and verify their exact size and SHA-256 before the native smoke test.
-- [x] Run the native model smoke test with all three real GGUF files on the Ubuntu host; llama, qwen3 and qwen2 all passed load, chat formatting, generation and unload ([run #46231989643](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46231989643)).
+- [x] Run the native model smoke test with all three real GGUF files on the Ubuntu host; llama, qwen3 and qwen2 all passed load, chat formatting, generation, cancellation/reset and unload ([run #46233525335](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525335)).
 - [ ] Measure the installed-size budget including app, runtime, models, caches and temporary import space.
 
 ## Engine and managed runtime
@@ -33,7 +33,7 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] Managed interop checks ABI version and required capability flags.
 - [x] Native RAII cleanup is applied to batch and sampler resources.
 - [x] One model is intended to be loaded at a time; selected model identity is persisted in versioned runtime settings.
-- [x] Streaming and cancellation code paths are integrated.
+- [x] Streaming and cancellation code paths are integrated; release smoke tests exercise cancellation/reset with each real GGUF model on a host.
 - [ ] Add and pass native/managed cancellation-reset-unload-destroy race tests on the actual target runtime.
 - [x] Exercise embedded chat-template formatting and tokenization/generation for all three exact GGUF binaries in the host smoke test; PS4-specific behavior remains open.
 - [ ] Capture target-console peak memory, model load time, tokens/second and repeated-run stability.
@@ -73,8 +73,8 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] Native llama.cpp host bridge and cancellation regression tests passed on final release validation.
 - [x] Managed OrbisGL build and managed storage/tool regression tests passed on final release validation.
 - [x] OpenOrbis native PRX cross-build passed on final package workflow.
-- [x] Unsigned `OrbisAI_2.0.0.pkg` assembled, header/size validated and published on final package workflow (85,131,264 bytes; SHA-256 `58baaf6a3857f7f6c8acb9a5a988352777b8d8c3fe708aa5e7a087217161fb3e`).
-- [x] Re-ran the complete CI validation and package workflows against source commit `ea3a3a09e76e3ad169684b873bf6e4fb8f394fca`.
+- [x] Unsigned `OrbisAI_2.0.0.pkg` assembled, header/size validated and published on final package workflow (85,131,264 bytes; SHA-256 `f9cfc46a8561bb5ba190247b213ce0bac732cf988ea3b4e34ec88e08556fb392`).
+- [x] Re-ran the complete CI validation and package workflows against source commit `f08143c5204029c401c1dda4a047bf5ec5e7564f`.
 - [x] Record final PKG SHA-256, size, Title ID and Content ID in `package/README.md`.
 - [ ] Install and launch the PKG on a physical PS4.
 - [ ] Verify Mono bootstrap and native PRX loading on the declared firmware.
