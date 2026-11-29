@@ -11,7 +11,8 @@ Status: implementation and CI validation in progress. Do not describe this branc
 
 ## Tests
 - [ ] Managed application builds with the PS4 ORBIS configuration.
-- [ ] Managed tests pass, including ORBSCFG1–ORBSCFG4 migration.
+- [ ] Managed tests pass, including ORBSCFG1–ORBSCFG4 migration and repeat-penalty validation.
+- [ ] Native ABI v3 layout/capability and repeat sampler behavior are validated.
 - [ ] Workspace context, Markdown, prompt library, metadata, draft and benchmark tests pass.
 - [ ] Native host build and cancellation/ABI tests pass.
 - [ ] Real Nano, Lite and Plus GGUF host inference smoke tests pass.
