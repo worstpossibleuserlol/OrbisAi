@@ -214,10 +214,11 @@ namespace OrbisAI.UI
                 if (!string.IsNullOrWhiteSpace(expectedArchitecture) &&
                     !string.Equals(_modelArchitecture, expectedArchitecture, StringComparison.OrdinalIgnoreCase))
                 {
+                    string actualArchitecture = _modelArchitecture;
                     NativeUnloadModel(_engine);
                     _modelArchitecture = null;
                     _loadError = "Model architecture mismatch. Expected " + expectedArchitecture +
-                        " but the GGUF declares " + _modelArchitecture + ".";
+                        " but the GGUF declares " + actualArchitecture + ".";
                     error = _loadError;
                     return false;
                 }
