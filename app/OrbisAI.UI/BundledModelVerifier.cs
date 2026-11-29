@@ -8,6 +8,27 @@ namespace OrbisAI.UI
     // The application does not expose model import, copying, deletion or downloads.
     internal static class BundledModelVerifier
     {
+        internal static string ComputeSha256(Stream stream, Func<bool> isCancellationRequested)
+        {
+            if (stream == null)
+                throw new ArgumentNullException("stream");
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] buffer = new byte[1024 * 1024];
+                int read;
+                while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (isCancellationRequested != null && isCancellationRequested())
+                        throw new OperationCanceledException("Model verification was cancelled.");
+                    sha.TransformBlock(buffer, 0, read, buffer, 0);
+                }
+                if (isCancellationRequested != null && isCancellationRequested())
+                    throw new OperationCanceledException("Model verification was cancelled.");
+                sha.TransformFinalBlock(new byte[0], 0, 0);
+                return BitConverter.ToString(sha.Hash).Replace("-", string.Empty).ToLowerInvariant();
+            }
+        }
+
         public static bool Verify(string applicationRoot, ModelDefinition model,
             out string modelPath, out string error)
         {
@@ -50,22 +71,8 @@ namespace OrbisAI.UI
                 }
 
                 string actualHash;
-                using (SHA256 sha = SHA256.Create())
                 using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                {
-                    byte[] buffer = new byte[1024 * 1024];
-                    int read;
-                    while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
-                    {
-                        if (isCancellationRequested != null && isCancellationRequested())
-                            throw new OperationCanceledException("Model verification was cancelled.");
-                        sha.TransformBlock(buffer, 0, read, buffer, 0);
-                    }
-                    if (isCancellationRequested != null && isCancellationRequested())
-                        throw new OperationCanceledException("Model verification was cancelled.");
-                    sha.TransformFinalBlock(new byte[0], 0, 0);
-                    actualHash = BitConverter.ToString(sha.Hash).Replace("-", string.Empty).ToLowerInvariant();
-                }
+                    actualHash = ComputeSha256(stream, isCancellationRequested);
 
                 if (string.IsNullOrEmpty(model.ExpectedSha256) ||
                     !string.Equals(actualHash, model.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
