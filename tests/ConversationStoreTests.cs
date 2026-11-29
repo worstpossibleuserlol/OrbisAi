@@ -143,6 +143,7 @@ namespace OrbisAI.Storage.Tests
                 Assert(!store.Delete(conversation.Id), "deleting a missing conversation should return false");
 
                 RunSettingsTests(Path.Combine(root, "settings"));
+                ModelImportTests.Run(Path.Combine(root, "model-import"));
 
                 Console.WriteLine("ConversationStore and runtime settings tests passed (" + _assertions + " assertions).");
                 return 0;

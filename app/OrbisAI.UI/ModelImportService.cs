@@ -1,0 +1,303 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace OrbisAI.UI
+{
+    internal sealed class ModelImportResult
+    {
+        public string ModelId { get; internal set; }
+        public string InstalledPath { get; internal set; }
+        public long FileSizeBytes { get; internal set; }
+        public string Sha256 { get; internal set; }
+    }
+
+    // Imports local GGUF files only. This class never downloads model data.
+    // The native llama.cpp loader remains the authoritative tensor/architecture check.
+    internal sealed class ModelImportService
+    {
+        private const long MinimumGgufBytes = 16L * 1024L * 1024L;
+        private const long FreeSpaceReserveBytes = 8L * 1024L * 1024L;
+        private readonly Func<string, long> _availableBytes;
+
+        public ModelImportService() : this(GetAvailableBytes) { }
+
+        internal ModelImportService(Func<string, long> availableBytes)
+        {
+            if (availableBytes == null)
+                throw new ArgumentNullException("availableBytes");
+            _availableBytes = availableBytes;
+        }
+
+        public ModelImportResult Import(string modelId, string sourcePath, string dataRoot,
+            string expectedSha256)
+        {
+            ModelDefinition model = ModelCatalog.Find(modelId);
+            if (model == null)
+                throw new InvalidDataException("Unknown OrbisAI model identifier.");
+
+            if (string.IsNullOrWhiteSpace(sourcePath) || string.IsNullOrWhiteSpace(dataRoot))
+                throw new ArgumentException("A source file and model data directory are required.");
+
+            string source = Path.GetFullPath(sourcePath);
+            string root = Path.GetFullPath(dataRoot);
+            if (!File.Exists(source))
+                throw new FileNotFoundException("The selected local model file does not exist.", source);
+            if (!string.Equals(Path.GetExtension(source), ".gguf", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Only GGUF model files can be imported.");
+            ValidateExpectedChecksum(expectedSha256);
+
+            FileInfo sourceInfo = new FileInfo(source);
+            if (sourceInfo.Length < MinimumGgufBytes)
+                throw new InvalidDataException("The selected file is too small to be a supported model GGUF.");
+            ValidateGgufHeader(source);
+
+            string relative = model.RelativeInstallPath;
+            string destination = Path.GetFullPath(Path.Combine(root, relative));
+            string rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (!destination.StartsWith(rootPrefix, StringComparison.Ordinal))
+                throw new InvalidDataException("The model install path escapes the configured data directory.");
+
+            string directory = Path.GetDirectoryName(destination);
+            Directory.CreateDirectory(directory);
+
+            long requiredBytes = checked(sourceInfo.Length + FreeSpaceReserveBytes);
+            long availableBytes = _availableBytes(directory);
+            if (availableBytes < requiredBytes)
+                throw new IOException("Not enough free storage for this import. Required: " +
+                    requiredBytes.ToString(CultureInfo.InvariantCulture) + " bytes; available: " +
+                    availableBytes.ToString(CultureInfo.InvariantCulture) + " bytes.");
+
+            string staging = destination + ".importing";
+            string backup = destination + ".bak";
+            string metadata = destination + ".orbisai";
+            string metadataStaging = metadata + ".tmp";
+            string metadataBackup = metadata + ".bak";
+
+            Recover(destination, backup, metadata, metadataBackup, staging, metadataStaging);
+
+            try
+            {
+                CopyAndVerify(source, staging, sourceInfo.Length);
+                string digest = ComputeSha256(staging);
+                if (!string.IsNullOrEmpty(expectedSha256) &&
+                    !string.Equals(digest, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The model SHA-256 does not match the expected checksum.");
+
+                WriteMetadata(metadataStaging, model, sourceInfo.Length, digest);
+
+                if (File.Exists(destination))
+                    File.Move(destination, backup);
+                if (File.Exists(metadata))
+                    File.Move(metadata, metadataBackup);
+
+                try
+                {
+                    File.Move(staging, destination);
+                    File.Move(metadataStaging, metadata);
+                    if (File.Exists(backup))
+                        File.Delete(backup);
+                    if (File.Exists(metadataBackup))
+                        File.Delete(metadataBackup);
+                }
+                catch
+                {
+                    if (File.Exists(destination))
+                        File.Delete(destination);
+                    if (File.Exists(metadata))
+                        File.Delete(metadata);
+                    if (File.Exists(backup))
+                        File.Move(backup, destination);
+                    if (File.Exists(metadataBackup))
+                        File.Move(metadataBackup, metadata);
+                    throw;
+                }
+
+                return new ModelImportResult
+                {
+                    ModelId = model.Id,
+                    InstalledPath = destination,
+                    FileSizeBytes = sourceInfo.Length,
+                    Sha256 = digest
+                };
+            }
+            finally
+            {
+                if (File.Exists(staging))
+                    File.Delete(staging);
+                if (File.Exists(metadataStaging))
+                    File.Delete(metadataStaging);
+            }
+        }
+
+        public static bool IsInstalled(string modelId, string dataRoot, out string installedPath)
+        {
+            installedPath = null;
+            ModelDefinition model = ModelCatalog.Find(modelId);
+            if (model == null || string.IsNullOrWhiteSpace(dataRoot))
+                return false;
+
+            string root = Path.GetFullPath(dataRoot);
+            string path = Path.GetFullPath(Path.Combine(root, model.RelativeInstallPath));
+            string prefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(prefix, StringComparison.Ordinal) || !File.Exists(path) ||
+                !File.Exists(path + ".orbisai"))
+                return false;
+
+            try
+            {
+                string[] lines = File.ReadAllLines(path + ".orbisai", new UTF8Encoding(false, true));
+                if (lines.Length != 4 || lines[0] != "ORBISAI-MODEL-1" ||
+                    lines[1] != "id=" + model.Id)
+                    return false;
+
+                long expectedLength;
+                if (!long.TryParse(lines[2].Substring(lines[2].IndexOf('=') + 1),
+                    NumberStyles.Integer, CultureInfo.InvariantCulture, out expectedLength))
+                    return false;
+                string expectedHash = lines[3].Substring(lines[3].IndexOf('=') + 1);
+                FileInfo info = new FileInfo(path);
+                if (info.Length != expectedLength || !IsSha256(expectedHash))
+                    return false;
+                if (!string.Equals(ComputeSha256(path), expectedHash, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                installedPath = path;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void Recover(string destination, string backup, string metadata,
+            string metadataBackup, string staging, string metadataStaging)
+        {
+            bool targetHasMetadata = File.Exists(destination) && File.Exists(metadata);
+            if (!targetHasMetadata && File.Exists(backup))
+            {
+                if (File.Exists(destination))
+                    File.Delete(destination);
+                File.Move(backup, destination);
+            }
+            else if (File.Exists(backup))
+            {
+                File.Delete(backup);
+            }
+
+            if (!File.Exists(metadata) && File.Exists(metadataBackup))
+                File.Move(metadataBackup, metadata);
+            else if (File.Exists(metadataBackup))
+                File.Delete(metadataBackup);
+
+            if (File.Exists(staging))
+                File.Delete(staging);
+            if (File.Exists(metadataStaging))
+                File.Delete(metadataStaging);
+        }
+
+        private static void ValidateGgufHeader(string path)
+        {
+            using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (BinaryReader reader = new BinaryReader(stream))
+            {
+                byte[] magic = reader.ReadBytes(4);
+                if (magic.Length != 4 || magic[0] != (byte)'G' || magic[1] != (byte)'G' ||
+                    magic[2] != (byte)'U' || magic[3] != (byte)'F')
+                    throw new InvalidDataException("The selected file does not have a GGUF header.");
+
+                uint version = reader.ReadUInt32();
+                ulong tensors = reader.ReadUInt64();
+                ulong metadata = reader.ReadUInt64();
+                if (version < 2 || version > 3 || tensors == 0 || tensors > 1000000 ||
+                    metadata == 0 || metadata > 100000)
+                    throw new InvalidDataException("The GGUF header has an unsupported version or invalid counts.");
+            }
+        }
+
+        private static void CopyAndVerify(string source, string staging, long expectedLength)
+        {
+            byte[] buffer = new byte[1024 * 1024];
+            long copied = 0;
+            using (FileStream input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (FileStream output = new FileStream(staging, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                int read;
+                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    output.Write(buffer, 0, read);
+                    copied += read;
+                }
+                output.Flush(true);
+            }
+
+            if (copied != expectedLength || new FileInfo(source).Length != expectedLength)
+                throw new IOException("The source model changed or was truncated during import.");
+        }
+
+        private static void WriteMetadata(string path, ModelDefinition model, long size, string sha256)
+        {
+            string content = "ORBISAI-MODEL-1\n" +
+                "id=" + model.Id + "\n" +
+                "size=" + size.ToString(CultureInfo.InvariantCulture) + "\n" +
+                "sha256=" + sha256 + "\n";
+            byte[] bytes = new UTF8Encoding(false).GetBytes(content);
+            using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(true);
+            }
+        }
+
+        private static string ComputeSha256(string path)
+        {
+            using (SHA256 sha = SHA256.Create())
+            using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                byte[] digest = sha.ComputeHash(stream);
+                StringBuilder result = new StringBuilder(digest.Length * 2);
+                foreach (byte value in digest)
+                    result.Append(value.ToString("x2", CultureInfo.InvariantCulture));
+                return result.ToString();
+            }
+        }
+
+        private static void ValidateExpectedChecksum(string checksum)
+        {
+            if (!string.IsNullOrEmpty(checksum) && !IsSha256(checksum))
+                throw new InvalidDataException("The expected SHA-256 must contain 64 hexadecimal characters.");
+        }
+
+        private static bool IsSha256(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length != 64)
+                return false;
+            foreach (char character in value)
+                if (!((character >= '0' && character <= '9') ||
+                      (character >= 'a' && character <= 'f') ||
+                      (character >= 'A' && character <= 'F')))
+                    return false;
+            return true;
+        }
+
+        private static long GetAvailableBytes(string directory)
+        {
+            string root = Path.GetPathRoot(Path.GetFullPath(directory));
+            if (string.IsNullOrEmpty(root))
+                throw new IOException("Could not determine the model storage volume.");
+            try
+            {
+                return new DriveInfo(root).AvailableFreeSpace;
+            }
+            catch (Exception error)
+            {
+                throw new IOException("The platform did not expose available space for the model storage volume.", error);
+            }
+        }
+    }
+}
