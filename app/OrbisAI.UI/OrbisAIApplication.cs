@@ -63,6 +63,7 @@ namespace OrbisAI.UI
         private ILocalInferenceBackend _inference;
         private Thread _inferenceThread;
         private bool _inferenceBusy;
+        private int _operationCancellationRequested;
         private int _operationId;
         private string _inferenceInitializationError;
         private Button _modelLoadButton;
@@ -1016,6 +1017,7 @@ namespace OrbisAI.UI
                 return;
             }
 
+            Interlocked.Exchange(ref _operationCancellationRequested, 0);
             _inferenceBusy = true;
             _toolRunButton.Enabled = false;
             _toolStatusLabel.Text = "Running with the active local model...";
@@ -1216,6 +1218,7 @@ namespace OrbisAI.UI
             _benchmarkButton.Enabled = false;
             _benchmarkSummaryLabel.Text = "Running three fixed prompts against " + modelId +
                 ". Keep the app open; cancel is available through the normal stop control.";
+            Interlocked.Exchange(ref _operationCancellationRequested, 0);
             _inferenceBusy = true;
             int operation = Interlocked.Increment(ref _operationId);
 
@@ -2602,6 +2605,7 @@ namespace OrbisAI.UI
                 return;
             }
 
+            Interlocked.Exchange(ref _operationCancellationRequested, 0);
             _lastSubmittedPrompt = prompt;
             _editingLastPrompt = false;
             AddMessageBubble(MessageKind.User, prompt);
@@ -2777,6 +2781,7 @@ namespace OrbisAI.UI
             _modelLoadButton.Enabled = false;
             _modelRuntimeStatus.Text = "Verifying and loading " + selectedModel.DisplayName + " from this app...";
             _runtimeStatus.Text = "Loading " + selectedModel.DisplayName;
+            Interlocked.Exchange(ref _operationCancellationRequested, 0);
             _inferenceBusy = true;
             int operation = Interlocked.Increment(ref _operationId);
             string previouslyLoadedModelId = _loadedModelId;
@@ -2790,7 +2795,11 @@ namespace OrbisAI.UI
                 try
                 {
                     if (!BundledModelVerifier.Verify(applicationRoot, selectedModel,
-                        out modelPath, out error))
+                        delegate
+                        {
+                            return Interlocked.CompareExchange(
+                                ref _operationCancellationRequested, 0, 0) != 0;
+                        }, out modelPath, out error))
                         throw new InvalidDataException(error ?? "Bundled model verification failed.");
 
                     if (_inference.IsReady &&
@@ -2831,7 +2840,20 @@ namespace OrbisAI.UI
                         UpdateRuntimeStatus();
                     else
                         _modelRuntimeStatus.Text = "Could not load " + selectedModel.DisplayName + ": " + (error ?? "Unknown model error.");
-                    _runtimeStatus.Text = loaded ? "Ready · " + selectedModel.DisplayName : "Model unavailable";
+                    if (loaded)
+                    {
+                        _runtimeStatus.Text = "Ready · " + selectedModel.DisplayName;
+                    }
+                    else if (_inference.IsReady && !string.IsNullOrEmpty(_loadedModelId))
+                    {
+                        ModelDefinition stillLoaded = ModelCatalog.Find(_loadedModelId);
+                        _runtimeStatus.Text = stillLoaded == null
+                            ? "Ready" : "Ready · " + stillLoaded.DisplayName;
+                    }
+                    else
+                    {
+                        _runtimeStatus.Text = "Model unavailable";
+                    }
                     _sendButton.Text = "Send";
                     UpdateDiagnostics();
                 });
@@ -2862,8 +2884,12 @@ namespace OrbisAI.UI
             if (invalidate)
                 Interlocked.Increment(ref _operationId);
 
-            if (_inferenceBusy && _inference != null)
-                _inference.Cancel();
+            if (_inferenceBusy)
+            {
+                Interlocked.Exchange(ref _operationCancellationRequested, 1);
+                if (_inference != null)
+                    _inference.Cancel();
+            }
         }
 
         private void UpdateRuntimeStatus()
