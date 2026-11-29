@@ -210,7 +210,7 @@ namespace OrbisAI.Storage.Tests
                 Assert(invalidTitleRejected,
                     "conversation creation rejects embedded NUL before reserving an ID");
                 invalidTitleRejected = false;
-                try { store.Create("multi-line\\ntitle"); }
+                try { store.Create("multi-line\ntitle"); }
                 catch (InvalidDataException) { invalidTitleRejected = true; }
                 Assert(invalidTitleRejected,
                     "conversation creation rejects multi-line titles before reserving an ID");
