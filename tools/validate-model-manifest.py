@@ -65,7 +65,9 @@ def validate_manifest(data: Any) -> list[str]:
         path_value = model.get("install_path")
         if isinstance(path_value, str) and path_value:
             model_path = pathlib.PurePosixPath(path_value)
-            if (model_path.is_absolute() or ".." in model_path.parts or "." in model_path.parts or
+            path_segments = path_value.split("/")
+            if (model_path.is_absolute() or
+                    any(segment in ("", ".", "..") for segment in path_segments) or
                     "\\" in path_value or ":" in path_value or
                     any(ord(character) < 32 for character in path_value) or path_value.startswith("//")):
                 errors.append(f"{where}.install_path must be a safe relative path")
