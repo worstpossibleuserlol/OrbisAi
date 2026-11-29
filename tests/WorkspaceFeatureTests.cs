@@ -189,6 +189,10 @@ namespace OrbisAI.Storage.Tests
             try { store.Save("\uD800", "System prompt", string.Empty); }
             catch (InvalidDataException) { invalidUnicodeRejected = true; }
             Assert(invalidUnicodeRejected, "invalid UTF-16 prompt preset names are rejected");
+            invalidUnicodeRejected = false;
+            try { store.Save("NUL prompt", "system" + '\0' + "prompt", string.Empty); }
+            catch (InvalidDataException) { invalidUnicodeRejected = true; }
+            Assert(invalidUnicodeRejected, "embedded NUL in assistant instructions is rejected");
 
             string failureDirectory = Path.Combine(directory, "write-failure");
             PromptLibraryStore failureStore = new PromptLibraryStore(failureDirectory);
@@ -270,6 +274,10 @@ namespace OrbisAI.Storage.Tests
             try { store.Save(0, "invalid"); }
             catch (ArgumentOutOfRangeException) { rejected = true; }
             Assert(rejected, "drafts cannot be saved with a zero conversation identifier");
+            rejected = false;
+            try { store.Save(77, "before" + '\0' + "after"); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "embedded NUL in composer drafts is rejected");
         }
 
         private static void RunBenchmarkTests(string directory)
