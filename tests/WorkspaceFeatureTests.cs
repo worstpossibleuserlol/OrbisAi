@@ -310,6 +310,17 @@ namespace OrbisAI.Storage.Tests
                 ResponseText = "Second model sample output"
             });
             Assert(store.List().Count == 2, "results from different bundled models can be compared");
+            BenchmarkRunRecord mutableInput = new BenchmarkRunRecord
+            {
+                ModelId = "orbis-nano", ElapsedMilliseconds = 500,
+                GeneratedTokens = 25, ResponseCharacters = 8, ResponseText = "snapshot"
+            };
+            store.Add(mutableInput);
+            mutableInput.ModelId = "orbis-plus";
+            mutableInput.ResponseText = "mutated after save";
+            Assert(store.List()[0].ResponseText == "snapshot" &&
+                store.List()[0].ModelId == "orbis-nano",
+                "benchmark history stores an independent snapshot of caller-owned records");
             bool invalidUnicodeRejected = false;
             try
             {
