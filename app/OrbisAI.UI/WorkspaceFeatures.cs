@@ -728,6 +728,7 @@ namespace OrbisAI.UI
         private const string Header = "ORBIBENCH2";
         private const string LegacyHeader = "ORBIBENCH1";
         private const int MaximumRecords = 60;
+        private const int MaximumHistoryBytes = 512 * 1024;
         private readonly string _path;
         private readonly string _temporary;
         private readonly string _backup;
@@ -782,7 +783,7 @@ namespace OrbisAI.UI
         private void Load()
         {
             if (!File.Exists(_path)) return;
-            if (new FileInfo(_path).Length > 512 * 1024)
+            if (new FileInfo(_path).Length > MaximumHistoryBytes)
                 throw new InvalidDataException("Benchmark history exceeds its size limit.");
             string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
             bool legacy = lines.Length > 0 && lines[0] == LegacyHeader;
@@ -826,6 +827,8 @@ namespace OrbisAI.UI
                     .Append(value.ResponseCharacters.ToString(CultureInfo.InvariantCulture)).Append('\t')
                     .Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(value.ResponseText ?? string.Empty))).Append('\n');
             byte[] bytes = Encoding.UTF8.GetBytes(content.ToString());
+            if (bytes.Length > MaximumHistoryBytes)
+                throw new InvalidDataException("Benchmark history exceeds its maximum file size. Remove older results before adding another.");
             using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes, 0, bytes.Length);
