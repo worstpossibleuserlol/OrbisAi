@@ -108,6 +108,12 @@ namespace OrbisAI.Storage.Tests
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "relative model library roots must be rejected");
             invalid = loaded.Copy();
+            invalid.ModelLibraryRoot = Path.Combine(Path.GetTempPath(), "invalid-\\uD800-path");
+            rejected = false;
+            try { settingsStore.Save(invalid); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "invalid UTF-16 model library paths must be rejected without replacement");
+            invalid = loaded.Copy();
             invalid.TopK = 0;
             rejected = false;
             try { settingsStore.Save(invalid); }
