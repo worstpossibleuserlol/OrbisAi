@@ -1368,7 +1368,8 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/GamepadListener.cs" @'
             int TotalFingers = Dualshock.CurrentData.Touch.Fingers;
 '@ @'
             int TotalFingers = Math.Max(0, Math.Min(
-                Dualshock.CurrentData.Touch.Fingers, Constants.ORBIS_PAD_MAX_TOUCH_NUM));
+                (int)Dualshock.CurrentData.Touch.Fingers,
+                (int)Constants.ORBIS_PAD_MAX_TOUCH_NUM));
 '@
 
 # A failed physical mouse read invalidates the button sample. A zero-event read
