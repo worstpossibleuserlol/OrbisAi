@@ -802,47 +802,24 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
             IntPtr pStructBuff = Marshal.AllocHGlobal(96);
-            Marshal.StructureToPtr(DiagParam, pStructBuff, false);
-
-            OrbisImeDialogParam* pParam = (OrbisImeDialogParam*)pStructBuff.ToPointer();
-
-            sceImeDialogGetPanelSizeExtended(pParam, null, out int Width, out int Height);
-
-            DiagParam.posx = TextArea.X + (TextArea.Width / 2) - (Width / 2);
-
-            DiagParam.posx = Math.Max(Math.Min(DiagParam.posx, Coordinates2D.Width - Width), 0);
-            DiagParam.posy = Math.Max(Math.Min(TextArea.Bottom, Coordinates2D.Height - Height), 0);
-
-            Marshal.StructureToPtr(DiagParam, pStructBuff, false);
-
-            int rst = sceImeDialogInit(pParam, null);
-
-            Marshal.FreeHGlobal(pStructBuff);
-
-            if (rst == Constants.ORBIS_OK)
-                IMEOpen = true;
 '@ @'
             IntPtr pStructBuff = Marshal.AllocHGlobal(96);
             try
             {
-                Marshal.StructureToPtr(DiagParam, pStructBuff, false);
-                OrbisImeDialogParam* pParam = (OrbisImeDialogParam*)pStructBuff.ToPointer();
+'@
 
-                sceImeDialogGetPanelSizeExtended(pParam, null, out int Width, out int Height);
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
+            Marshal.FreeHGlobal(pStructBuff);
 
-                DiagParam.posx = TextArea.X + (TextArea.Width / 2) - (Width / 2);
-                DiagParam.posx = Math.Max(Math.Min(DiagParam.posx, Coordinates2D.Width - Width), 0);
-                DiagParam.posy = Math.Max(Math.Min(TextArea.Bottom, Coordinates2D.Height - Height), 0);
-
-                Marshal.StructureToPtr(DiagParam, pStructBuff, false);
-                int rst = sceImeDialogInit(pParam, null);
-                if (rst == Constants.ORBIS_OK)
-                    IMEOpen = true;
+            if (rst == Constants.ORBIS_OK)
+'@ @'
             }
             finally
             {
                 Marshal.FreeHGlobal(pStructBuff);
             }
+
+            if (rst == Constants.ORBIS_OK)
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
