@@ -281,4 +281,85 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
         }
 '@
 
+
+# Ignore impossible touch counts rather than indexing past the two-element SDK array.
+Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/GamepadListener.cs" @'
+            int TotalFingers = Dualshock.CurrentData.Touch.Fingers;
+'@ @'
+            int TotalFingers = Math.Max(0, Math.Min(
+                Dualshock.CurrentData.Touch.Fingers, Constants.ORBIS_PAD_MAX_TOUCH_NUM));
+'@
+
+# A failed physical mouse read invalidates the button sample. A zero-event read
+# is normal and must retain the current button state.
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
+            int Count = sceMouseRead(MouseHandle, CurrentData, bulkMouseData);
+'@ @'
+            int Count = sceMouseRead(MouseHandle, CurrentData, bulkMouseData);
+            if (Count < Constants.ORBIS_OK)
+                CurrentButtons = 0;
+'@
+
+# Track multi-touch gestures explicitly so the last finger lifted from a
+# two-finger gesture cannot be misinterpreted as a one-finger click.
+Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
+        int FingerCount;
+'@ @'
+        int FingerCount;
+        bool MultiTouchGesture;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
+                RightPressed = true;
+                FingerCount = 0;
+'@ @'
+                RightPressed = true;
+                FingerCount = 0;
+                MultiTouchGesture = false;
+                LeftState = 0;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
+                RightPressed = false;
+                FingerCount = 0;
+'@ @'
+                RightPressed = false;
+                FingerCount = 0;
+                MultiTouchGesture = false;
+                LeftState = 0;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
+            if (FingerCount == 0)
+            {
+                FingerInitialPos = Args.Position;
+'@ @'
+            if (FingerCount > 0)
+            {
+                MultiTouchGesture = true;
+                LeftState = 0;
+            }
+
+            if (FingerCount == 0)
+            {
+                MultiTouchGesture = false;
+                FingerInitialPos = Args.Position;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
+            if (FingerCount == 1)
+'@ @'
+            if (FingerCount == 1 && !MultiTouchGesture)
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
+            if (FingerCount < 0)
+                FingerCount = 0;
+'@ @'
+            if (FingerCount < 0)
+                FingerCount = 0;
+            if (FingerCount == 0)
+                MultiTouchGesture = false;
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
