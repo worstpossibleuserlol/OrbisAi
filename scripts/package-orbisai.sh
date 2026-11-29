@@ -12,6 +12,7 @@ NATIVE_PRX="${NATIVE_PRX_PATH:-${ROOT}/package/sce_module/liborbisai_native.prx}
 ICON="${ROOT}/package/sce_sys/icon0.png"
 STAGE="${ROOT}/package/stage"
 OUTPUT="${PKG_OUTPUT_DIR:-${ROOT}/dist}"
+MODEL_SOURCE_DIR="${MODEL_SOURCE_DIR:-${ROOT}/models/downloads}"
 
 TITLE="OrbisAI"
 APP_VER="02.00"
@@ -63,6 +64,57 @@ cp -f "${NATIVE_PRX}" "${STAGE}/sce_module/liborbisai_native.prx"
 
 mkdir -p "${STAGE}/sce_sys"
 cp -f "${ICON}" "${STAGE}/sce_sys/icon0.png"
+
+# Put the three exact GGUF models inside the same installed PS4 application package.
+python3 - "${ROOT}/models/manifest.json" "${MODEL_SOURCE_DIR}" "${STAGE}" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sys
+
+manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+source_root = Path(sys.argv[2])
+stage_root = Path(sys.argv[3])
+models = manifest.get("models", [])
+required = {"orbis-nano", "orbis-lite", "orbis-plus"}
+if len(models) != 3 or {m.get("id") for m in models} != required:
+    raise SystemExit("Expected exactly Orbis Nano, Lite and Plus in the model manifest.")
+
+total = 0
+for model in models:
+    model_id = model["id"]
+    source = source_root / model_id / model["filename"]
+    destination = stage_root / model["install_path"]
+    expected_size = int(model["size_bytes"])
+    expected_hash = model["sha256"].lower()
+
+    if not source.is_file() or source.stat().st_size != expected_size:
+        raise SystemExit(f"{model_id}: model file is absent or has the wrong byte size.")
+    digest = hashlib.sha256()
+    with source.open("rb") as stream:
+        if stream.read(4) != b"GGUF":
+            raise SystemExit(f"{model_id}: GGUF magic is missing.")
+        stream.seek(0)
+        while True:
+            block = stream.read(8 * 1024 * 1024)
+            if not block:
+                break
+            digest.update(block)
+    if digest.hexdigest() != expected_hash:
+        raise SystemExit(f"{model_id}: pinned SHA-256 mismatch.")
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    if destination.stat().st_size != expected_size:
+        raise SystemExit(f"{model_id}: staged copy size mismatch.")
+    total += expected_size
+    print(f"Bundled {model_id}: {expected_size:,} bytes; SHA-256 verified.")
+
+if total != 1740859392:
+    raise SystemExit(f"Unexpected total GGUF size: {total:,} bytes.")
+print(f"All three model weights staged under /app0/models ({total:,} bytes).")
+PY
 
 SFO="${STAGE}/sce_sys/param.sfo"
 rm -f "${SFO}"
@@ -128,7 +180,9 @@ if magic != bytes.fromhex("7f434e54"):
     raise SystemExit("Generated file does not have the expected PS4 PKG header.")
 if os.path.getsize(path) < 1024 * 1024:
     raise SystemExit("Generated PS4 PKG is unexpectedly small.")
-print("PS4 PKG header and file size validated.")
+if os.path.getsize(path) >= 2 * 1024 * 1024 * 1024:
+    raise SystemExit("PKG must stay below GitHub release asset limit of 2 GiB.")
+print("PS4 PKG header and file size validated; package is below 2 GiB.")
 PY
 
 mkdir -p "${OUTPUT}"
@@ -138,4 +192,4 @@ sha256sum "${OUTPUT}/OrbisAI_2.0.0.pkg"
 echo "Created ${OUTPUT}/OrbisAI_2.0.0.pkg"
 echo "Title ID: ${TITLE_ID}"
 echo "Content ID: ${CONTENT_ID}"
-echo "The model weights are not included. Copy the approved GGUF to /data/OrbisAI/models/ before first launch."
+echo "All three GGUF model files are bundled under /app0/models; no import or separate download is required."
