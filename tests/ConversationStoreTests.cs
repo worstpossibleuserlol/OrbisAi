@@ -221,6 +221,12 @@ namespace OrbisAI.Storage.Tests
                     "a new prompt is blocked when only one message slot remains");
                 Assert(!ConversationStore.CanAppendTurn(ConversationStore.MaxMessages),
                     "a full conversation cannot accept another turn");
+                Assert(ConversationStore.CanAppendMessage(ConversationStore.MaxMessages - 1),
+                    "the final available message slot can be used");
+                Assert(!ConversationStore.CanAppendMessage(ConversationStore.MaxMessages),
+                    "a full conversation rejects any additional message");
+                Assert(!ConversationStore.CanAppendMessage(-1),
+                    "negative message counts are rejected by the storage capacity guard");
                 Assert(!ConversationStore.CanAppendTurn(-1),
                     "invalid history counts are rejected by the turn-capacity guard");
                 HashSet<ulong> pendingConversationIds = new HashSet<ulong>();

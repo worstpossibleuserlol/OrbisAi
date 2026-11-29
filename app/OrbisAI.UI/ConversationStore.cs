@@ -64,6 +64,11 @@ namespace OrbisAI.UI
             RecoverIndex();
         }
 
+        internal static bool CanAppendMessage(int currentMessageCount)
+        {
+            return currentMessageCount >= 0 && currentMessageCount < MaxMessages;
+        }
+
         internal static bool CanAppendTurn(int currentMessageCount)
         {
             return currentMessageCount >= 0 && currentMessageCount <= MaxMessages - 2;

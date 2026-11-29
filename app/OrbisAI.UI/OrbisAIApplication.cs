@@ -3237,6 +3237,12 @@ namespace OrbisAI.UI
             if (_currentConversation == null)
                 return;
 
+            if (!ConversationStore.CanAppendMessage(_currentConversation.Messages.Count))
+            {
+                _runtimeStatus.Text = "Conversation history is full. This status message was shown but not saved.";
+                return;
+            }
+
             StoredMessageRole role = kind == MessageKind.User
                 ? StoredMessageRole.User
                 : kind == MessageKind.System ? StoredMessageRole.System : StoredMessageRole.Assistant;
