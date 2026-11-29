@@ -638,6 +638,15 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisKeyboard.cs" @'
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
+using OrbisGL.GL2D;
+using System.Numerics;
+'@ @'
+using System;
+using OrbisGL.GL2D;
+using System.Numerics;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
         int MouseHandle = 0;
         int CurrentUserID = 0;
         
