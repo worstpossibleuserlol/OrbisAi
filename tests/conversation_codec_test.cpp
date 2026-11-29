@@ -44,9 +44,21 @@ int main() {
     assert(!ConversationCodec::read(truncatedInput, untouched, &error));
     assert(untouched.title == "keep this value");
 
+    Conversation largeResponse;
+    largeResponse.id = 43;
+    largeResponse.title = "Long local response";
+    largeResponse.messages.push_back({MessageRole::Assistant, std::string(200 * 1024, 'x')});
+    std::stringstream largeOutput(std::ios::in | std::ios::out | std::ios::binary);
+    assert(ConversationCodec::write(largeOutput, largeResponse, &error));
+    largeOutput.seekg(0);
+    Conversation largeDecoded;
+    assert(ConversationCodec::read(largeOutput, largeDecoded, &error));
+    assert(largeDecoded.messages[0].text.size() == 200 * 1024);
+
     Conversation oversized;
+    oversized.id = 44;
     oversized.title = "Too large";
-    oversized.messages.push_back({MessageRole::User, std::string(16 * 1024 + 1, 'x')});
+    oversized.messages.push_back({MessageRole::User, std::string(256 * 1024 + 1, 'x')});
     std::stringstream oversizedOutput(std::ios::in | std::ios::out | std::ios::binary);
     assert(!ConversationCodec::write(oversizedOutput, oversized, &error));
 
