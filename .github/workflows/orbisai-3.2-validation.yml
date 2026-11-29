@@ -40,7 +40,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.22"
+          python-version: "3.12"
 
       - name: Validate model catalog
         run: python3 tools/validate-model-manifest.py
@@ -125,7 +125,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.22"
+          python-version: "3.12"
 
       - name: Download all immutable model artifacts
         run: python3 tools/download-models.py --output-dir "$RUNNER_TEMP/orbisai-models"
