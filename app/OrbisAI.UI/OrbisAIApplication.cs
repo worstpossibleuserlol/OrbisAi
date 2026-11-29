@@ -1070,7 +1070,7 @@ namespace OrbisAI.UI
                         tokens += record.GeneratedTokens;
                         milliseconds += record.ElapsedMilliseconds;
                     }
-                    string sample = (recent[0].ResponseText ?? string.Empty).Replace("\\r", " ").Replace("\\n", " ").Trim();
+                    string sample = (recent[0].ResponseText ?? string.Empty).Replace("\r", " ").Replace("\n", " ").Trim();
                     if (sample.Length > 64) sample = sample.Substring(0, 64) + "…";
                     lines.Add(name + ": " +
                         (tokens * 1000.0 / Math.Max(1L, milliseconds)).ToString("0.0", CultureInfo.InvariantCulture) +
