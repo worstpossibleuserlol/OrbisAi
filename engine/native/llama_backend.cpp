@@ -292,9 +292,7 @@ int32_t orbisai_engine_format_chat(
     size_t output_capacity,
     size_t * output_bytes,
     char * error_buffer,
-    size_t error_capacity,
-    OrbisAiTokenCallback token_callback,
-    void * user_data) {
+    size_t error_capacity) {
 
     if (output_bytes != nullptr)
         *output_bytes = 0;
@@ -375,7 +373,9 @@ static int32_t generate_internal(
     size_t output_capacity,
     size_t * output_bytes,
     char * error_buffer,
-    size_t error_capacity) {
+    size_t error_capacity,
+    OrbisAiTokenCallback token_callback,
+    void * user_data) {
 
     if (output_bytes != nullptr)
         *output_bytes = 0;
