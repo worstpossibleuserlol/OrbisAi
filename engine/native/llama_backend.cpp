@@ -9,6 +9,7 @@
 #include <exception>
 #include <limits>
 #include <mutex>
+#include <memory>
 #include <new>
 #include <string>
 #include <vector>
@@ -109,9 +110,38 @@ int32_t process_tokens(
     return ORBISAI_ENGINE_OK;
 }
 
+struct BatchDeleter {
+    void operator()(llama_batch_ext * batch) const {
+        if (batch != nullptr) llama_batch_ext_free(batch);
+    }
+};
+
+struct SamplerDeleter {
+    void operator()(llama_sampler * sampler) const {
+        if (sampler != nullptr) llama_sampler_free(sampler);
+    }
+};
+
 } // namespace
 
 extern "C" {
+
+uint32_t orbisai_engine_abi_version(void) {
+    return ORBISAI_ENGINE_ABI_VERSION;
+}
+
+uint32_t orbisai_engine_capabilities(void) {
+    return ORBISAI_CAP_STRUCTURED_CHAT |
+        ORBISAI_CAP_MODEL_UNLOAD |
+        ORBISAI_CAP_TOKEN_STREAMING |
+        ORBISAI_CAP_MODEL_ARCHITECTURE |
+        ORBISAI_CAP_CANCELLATION |
+        ORBISAI_CAP_CHAT_TEMPLATE_VALIDATION;
+}
+
+const char * orbisai_engine_runtime_version(void) {
+    return llama_version();
+}
 
 OrbisAiEngineOptions orbisai_engine_default_options(void) {
     OrbisAiEngineOptions options = {};
@@ -188,6 +218,14 @@ int32_t orbisai_engine_load_model(
             return ORBISAI_ENGINE_MODEL_LOAD_FAILED;
         }
 
+        const char * embedded_template = llama_model_chat_template(engine->model, nullptr);
+        if (embedded_template == nullptr || embedded_template[0] == '\\0') {
+            release_model(engine);
+            set_error(error_buffer, error_capacity,
+                "This GGUF does not contain a supported default chat template.");
+            return ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE;
+        }
+
         llama_context_params context_params = llama_context_default_params();
         context_params.n_ctx = selected.context_tokens;
         context_params.n_batch = std::min<uint32_t>(selected.context_tokens, 128);
@@ -242,14 +280,141 @@ int32_t orbisai_engine_load_model(
     }
 }
 
-int32_t orbisai_engine_generate(
+int32_t orbisai_engine_unload_model(OrbisAiEngine * engine) {
+    if (engine == nullptr)
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    release_model(engine);
+    engine->cancelled.store(false, std::memory_order_relaxed);
+    return ORBISAI_ENGINE_OK;
+}
+
+int32_t orbisai_engine_get_model_architecture(
+    OrbisAiEngine * engine,
+    char * architecture_buffer,
+    size_t architecture_capacity,
+    char * error_buffer,
+    size_t error_capacity) {
+
+    if (engine == nullptr || architecture_buffer == nullptr || architecture_capacity == 0) {
+        set_error(error_buffer, error_capacity, "An engine and architecture output buffer are required.");
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+    }
+
+    architecture_buffer[0] = '\0';
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    if (engine->model == nullptr) {
+        set_error(error_buffer, error_capacity, "No local model is loaded.");
+        return ORBISAI_ENGINE_NOT_READY;
+    }
+
+    const int32_t length = llama_model_meta_val_str(
+        engine->model, "general.architecture", architecture_buffer, architecture_capacity);
+    if (length <= 0 || static_cast<size_t>(length) >= architecture_capacity) {
+        architecture_buffer[0] = '\0';
+        set_error(error_buffer, error_capacity, "The GGUF file does not expose a valid general.architecture value.");
+        return ORBISAI_ENGINE_MODEL_INFO_FAILED;
+    }
+
+    if (error_buffer != nullptr && error_capacity > 0)
+        error_buffer[0] = '\0';
+    return ORBISAI_ENGINE_OK;
+}
+
+int32_t orbisai_engine_format_chat(
+    OrbisAiEngine * engine,
+    const OrbisAiChatMessage * messages,
+    size_t message_count,
+    char * output_buffer,
+    size_t output_capacity,
+    size_t * output_bytes,
+    char * error_buffer,
+    size_t error_capacity) {
+
+    if (output_bytes != nullptr)
+        *output_bytes = 0;
+    if (output_buffer != nullptr && output_capacity > 0)
+        output_buffer[0] = '\0';
+
+    if (engine == nullptr || messages == nullptr || message_count == 0 ||
+        message_count > 128 || output_buffer == nullptr || output_capacity == 0 ||
+        output_bytes == nullptr ||
+        output_capacity > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+        set_error(error_buffer, error_capacity, "A loaded engine, 1-128 chat messages and a valid output buffer are required.");
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+    }
+
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    if (engine->model == nullptr) {
+        set_error(error_buffer, error_capacity, "No local model is loaded.");
+        return ORBISAI_ENGINE_NOT_READY;
+    }
+
+    const char * chat_template = llama_model_chat_template(engine->model, nullptr);
+    if (chat_template == nullptr || chat_template[0] == '\0') {
+        set_error(error_buffer, error_capacity, "This GGUF model does not contain a default chat template.");
+        return ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE;
+    }
+
+    std::vector<llama_chat_message> native_messages;
+    native_messages.reserve(message_count);
+    for (size_t index = 0; index < message_count; ++index) {
+        const char * role = messages[index].role;
+        const char * content = messages[index].content;
+        if (role == nullptr || content == nullptr ||
+            (std::strcmp(role, "system") != 0 &&
+             std::strcmp(role, "user") != 0 &&
+             std::strcmp(role, "assistant") != 0)) {
+            set_error(error_buffer, error_capacity, "Chat messages must use system, user or assistant roles and non-null content.");
+            return ORBISAI_ENGINE_INVALID_ARGUMENT;
+        }
+
+        native_messages.push_back({ role, content });
+    }
+
+    // llama.cpp applies the exact template stored in this model's GGUF metadata.
+    // Unsupported Jinja constructs are rejected by llama.cpp; no ChatML fallback is used.
+    const int32_t required = llama_chat_apply_template(
+        chat_template, native_messages.data(), native_messages.size(), true, nullptr, 0);
+    if (required <= 0) {
+        set_error(error_buffer, error_capacity, "llama.cpp could not apply this model's GGUF chat template.");
+        return ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE;
+    }
+
+    *output_bytes = static_cast<size_t>(required);
+    if (static_cast<size_t>(required) >= output_capacity) {
+        set_error(error_buffer, error_capacity, "The formatted prompt buffer is too small.");
+        return ORBISAI_ENGINE_OUTPUT_TOO_SMALL;
+    }
+
+    const int32_t written = llama_chat_apply_template(
+        chat_template, native_messages.data(), native_messages.size(), true,
+        output_buffer, static_cast<int32_t>(output_capacity));
+    if (written != required || written < 0 ||
+        static_cast<size_t>(written) >= output_capacity) {
+        output_buffer[0] = '\0';
+        *output_bytes = 0;
+        set_error(error_buffer, error_capacity, "The model chat template could not be formatted into the output buffer.");
+        return ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE;
+    }
+
+    output_buffer[written] = '\0';
+    if (error_buffer != nullptr && error_capacity > 0)
+        error_buffer[0] = '\0';
+    return ORBISAI_ENGINE_OK;
+}
+
+static int32_t generate_internal(
     OrbisAiEngine * engine,
     const char * formatted_prompt,
     char * output_buffer,
     size_t output_capacity,
     size_t * output_bytes,
     char * error_buffer,
-    size_t error_capacity) {
+    size_t error_capacity,
+    OrbisAiTokenCallback token_callback,
+    void * user_data) {
 
     if (output_bytes != nullptr)
         *output_bytes = 0;
@@ -316,35 +481,37 @@ int32_t orbisai_engine_generate(
             return ORBISAI_ENGINE_TOKENIZE_FAILED;
         }
 
-        llama_batch_ext * batch = llama_batch_ext_init(engine->context);
-        if (batch == nullptr) {
+        llama_batch_ext * raw_batch = llama_batch_ext_init(engine->context);
+        if (raw_batch == nullptr) {
             set_error(error_buffer, error_capacity, "Could not allocate a llama.cpp token batch.");
             return ORBISAI_ENGINE_INTERNAL_ERROR;
         }
 
+        std::unique_ptr<llama_batch_ext, BatchDeleter> batch(raw_batch);
         llama_pos next_position = 0;
-        int32_t status = process_tokens(engine, batch, prompt_tokens, next_position);
+        int32_t status = process_tokens(engine, batch.get(), prompt_tokens, next_position);
         if (status != ORBISAI_ENGINE_OK) {
-            llama_batch_ext_free(batch);
+            
             set_error(error_buffer, error_capacity,
                 status == ORBISAI_ENGINE_CANCELLED ? "Generation was cancelled." : "Prompt evaluation failed.");
             return status;
         }
 
-        llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
-        if (sampler == nullptr) {
-            llama_batch_ext_free(batch);
+        llama_sampler * raw_sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        if (raw_sampler == nullptr) {
+            
             set_error(error_buffer, error_capacity, "Could not create the local sampling chain.");
             return ORBISAI_ENGINE_INTERNAL_ERROR;
         }
 
+        std::unique_ptr<llama_sampler, SamplerDeleter> sampler(raw_sampler);
         if (engine->options.temperature <= 0.001f) {
-            llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
         } else {
-            llama_sampler_chain_add(sampler, llama_sampler_init_top_k(engine->options.top_k));
-            llama_sampler_chain_add(sampler, llama_sampler_init_top_p(engine->options.top_p, 1));
-            llama_sampler_chain_add(sampler, llama_sampler_init_temp(engine->options.temperature));
-            llama_sampler_chain_add(sampler, llama_sampler_init_dist(engine->options.random_seed));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(engine->options.top_k));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(engine->options.top_p, 1));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(engine->options.temperature));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(engine->options.random_seed));
         }
 
         int32_t result = ORBISAI_ENGINE_OK;
@@ -354,7 +521,7 @@ int32_t orbisai_engine_generate(
                 break;
             }
 
-            const llama_token token = llama_sampler_sample(sampler, engine->context, -1);
+            const llama_token token = llama_sampler_sample(sampler.get(), engine->context, -1);
             if (llama_vocab_is_eog(engine->vocab, token))
                 break;
 
@@ -387,12 +554,19 @@ int32_t orbisai_engine_generate(
             *output_bytes += static_cast<size_t>(piece_length);
             output_buffer[*output_bytes] = '\0';
 
+            if (token_callback != nullptr && piece_length > 0 &&
+                token_callback(piece, static_cast<size_t>(piece_length), user_data) != 0) {
+                result = ORBISAI_ENGINE_CALLBACK_FAILED;
+                set_error(error_buffer, error_capacity, "The token callback aborted generation.");
+                break;
+            }
+
             // The sampled token only needs to be decoded when another sample
             // will be requested. Skipping the final decode keeps the position
             // counter inside the configured context window.
             if (generated + 1U < generation_budget) {
-                llama_batch_ext_clear(batch);
-                const int32_t batch_index = llama_batch_ext_add_token(batch, 0, token);
+                llama_batch_ext_clear(batch.get());
+                const int32_t batch_index = llama_batch_ext_add_token(batch.get(), 0, token);
                 if (batch_index < 0) {
                     result = ORBISAI_ENGINE_DECODE_FAILED;
                     set_error(error_buffer, error_capacity, "Could not append a generated token to the context.");
@@ -400,14 +574,14 @@ int32_t orbisai_engine_generate(
                 }
 
                 const llama_pos position = next_position++;
-                if (!llama_batch_ext_set_pos(batch, batch_index, &position) ||
-                    !llama_batch_ext_set_output_logits(batch, batch_index, true)) {
+                if (!llama_batch_ext_set_pos(batch.get(), batch_index, &position) ||
+                    !llama_batch_ext_set_output_logits(batch.get(), batch_index, true)) {
                     result = ORBISAI_ENGINE_DECODE_FAILED;
                     set_error(error_buffer, error_capacity, "Could not configure the next-token evaluation.");
                     break;
                 }
 
-                const int32_t decode_result = llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, batch);
+                const int32_t decode_result = llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, batch.get());
                 if (decode_result != 0) {
                     result = engine->cancelled.load(std::memory_order_relaxed)
                         ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_DECODE_FAILED;
@@ -418,8 +592,8 @@ int32_t orbisai_engine_generate(
             }
         }
 
-        llama_sampler_free(sampler);
-        llama_batch_ext_free(batch);
+        
+        
 
         if (result == ORBISAI_ENGINE_OK && error_buffer != nullptr && error_capacity > 0)
             error_buffer[0] = '\0';
@@ -437,6 +611,37 @@ int32_t orbisai_engine_generate(
             ? "Generation was cancelled." : "Unexpected error during local inference.");
         return was_cancelled ? ORBISAI_ENGINE_CANCELLED : ORBISAI_ENGINE_INTERNAL_ERROR;
     }
+}
+
+int32_t orbisai_engine_generate(
+    OrbisAiEngine * engine,
+    const char * formatted_prompt,
+    char * output_buffer,
+    size_t output_capacity,
+    size_t * output_bytes,
+    char * error_buffer,
+    size_t error_capacity) {
+    return generate_internal(engine, formatted_prompt, output_buffer, output_capacity,
+        output_bytes, error_buffer, error_capacity, nullptr, nullptr);
+}
+
+int32_t orbisai_engine_generate_stream(
+    OrbisAiEngine * engine,
+    const char * formatted_prompt,
+    char * output_buffer,
+    size_t output_capacity,
+    size_t * output_bytes,
+    OrbisAiTokenCallback token_callback,
+    void * user_data,
+    char * error_buffer,
+    size_t error_capacity) {
+    if (token_callback == nullptr) {
+        set_error(error_buffer, error_capacity, "A token callback is required for streaming generation.");
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+    }
+
+    return generate_internal(engine, formatted_prompt, output_buffer, output_capacity,
+        output_bytes, error_buffer, error_capacity, token_callback, user_data);
 }
 
 void orbisai_engine_reset_cancel(OrbisAiEngine * engine) {

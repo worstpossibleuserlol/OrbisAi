@@ -1,57 +1,152 @@
 #!/usr/bin/env python3
-"""Validate OrbisAI's offline model manifest without downloading model files."""
+"""Validate OrbisAI's versioned offline model catalog."""
 
 from __future__ import annotations
 
 import json
 import pathlib
+import re
 import sys
+from typing import Any
+
+
+def validate_manifest(data: Any) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(data, dict):
+        return ["manifest root must be an object"]
+    if data.get("schema_version") != 2:
+        errors.append("expected schema_version 2")
+
+    models = data.get("models")
+    if not isinstance(models, list) or not models:
+        return errors + ["models must be a non-empty array"]
+
+    ids: set[str] = set()
+    names: set[str] = set()
+    paths: set[str] = set()
+    total_size = 0
+    required_strings = (
+        "id", "display_name", "base_model", "gguf_repository", "model_card",
+        "license_source", "filename", "install_path", "license", "quantization",
+        "prompt_template_source", "status",
+    )
+
+    for index, model in enumerate(models):
+        where = f"models[{index}]"
+        if not isinstance(model, dict):
+            errors.append(f"{where} must be an object")
+            continue
+
+        for key in required_strings:
+            if not isinstance(model.get(key), str) or not model[key].strip():
+                errors.append(f"{where}.{key} must be a non-empty string")
+
+        model_id = model.get("id")
+        if isinstance(model_id, str) and model_id:
+            if model_id in ids:
+                errors.append(f"duplicate model id: {model_id}")
+            ids.add(model_id)
+
+        display_name = model.get("display_name")
+        if isinstance(display_name, str) and display_name:
+            if display_name in names:
+                errors.append(f"duplicate display name: {display_name}")
+            names.add(display_name)
+
+        path_value = model.get("install_path")
+        if isinstance(path_value, str) and path_value:
+            model_path = pathlib.PurePosixPath(path_value)
+            if model_path.is_absolute() or ".." in model_path.parts or "." in model_path.parts:
+                errors.append(f"{where}.install_path must be a safe relative path")
+            if path_value in paths:
+                errors.append(f"duplicate install_path: {path_value}")
+            paths.add(path_value)
+            filename = model.get("filename")
+            if isinstance(filename, str) and filename and model_path.name != filename:
+                errors.append(f"{where}.install_path filename must match filename")
+
+        filename = model.get("filename")
+        if isinstance(filename, str) and (not filename.endswith(".gguf") or pathlib.PurePosixPath(filename).name != filename):
+            errors.append(f"{where}.filename must be a plain .gguf filename")
+
+        if model.get("format") != "gguf":
+            errors.append(f"{where}.format must be gguf")
+        if model.get("prompt_template_source") != "gguf-metadata":
+            errors.append(f"{where}.prompt_template_source must be gguf-metadata")
+        if model.get("network_required_at_runtime") is not False:
+            errors.append(f"{where} must not require network at runtime")
+
+        expected_file_type = {"Q4_K_M": 15}.get(model.get("quantization"))
+        gguf_file_type = model.get("gguf_file_type")
+        if not isinstance(gguf_file_type, int) or isinstance(gguf_file_type, bool):
+            errors.append(f"{where}.gguf_file_type must be an integer")
+        elif expected_file_type is None or gguf_file_type != expected_file_type:
+            errors.append(f"{where}.gguf_file_type does not match quantization")
+
+        parameter_count = model.get("parameter_count")
+        if not isinstance(parameter_count, int) or isinstance(parameter_count, bool) or parameter_count <= 0:
+            errors.append(f"{where}.parameter_count must be a positive integer")
+
+        size_mb = model.get("approximate_size_mb")
+        if not isinstance(size_mb, int) or isinstance(size_mb, bool) or size_mb <= 0:
+            errors.append(f"{where}.approximate_size_mb must be a positive integer")
+        else:
+            total_size += size_mb
+
+        source_revision = model.get("source_revision")
+        if source_revision is not None and (
+            not isinstance(source_revision, str) or not re.fullmatch(r"[0-9a-fA-F]{7,64}", source_revision)
+        ):
+            errors.append(f"{where}.source_revision must be null or a hexadecimal commit id")
+
+        checksum = model.get("sha256")
+        if checksum is not None and (
+            not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", checksum)
+        ):
+            errors.append(f"{where}.sha256 must be null or a 64-character hexadecimal digest")
+
+        if not isinstance(model.get("included_in_repository"), bool):
+            errors.append(f"{where}.included_in_repository must be a boolean")
+
+    if data.get("default_model") not in ids:
+        errors.append("default_model must identify one listed model")
+
+    budget = data.get("storage_budget")
+    if not isinstance(budget, dict):
+        errors.append("storage_budget must be an object")
+    else:
+        declared_total = budget.get("estimated_model_weights_total_mb")
+        if declared_total != total_size:
+            errors.append(
+                f"storage_budget estimated total ({declared_total}) does not match model sum ({total_size})"
+            )
+        low = budget.get("target_installed_total_min_mb")
+        high = budget.get("target_installed_total_max_mb")
+        integer_values = (low, high)
+        if any(not isinstance(value, int) or isinstance(value, bool) for value in integer_values) or low <= 0 or high < low:
+            errors.append("storage_budget target range is invalid")
+
+    return errors
 
 
 def main() -> int:
     root = pathlib.Path(__file__).resolve().parents[1]
     manifest_path = root / "models" / "manifest.json"
-
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         print(f"manifest error: {exc}", file=sys.stderr)
         return 1
 
-    models = data.get("models")
-    if data.get("schema_version") != 1 or not isinstance(models, list) or not models:
-        print("manifest error: expected schema_version 1 and a non-empty models list", file=sys.stderr)
+    errors = validate_manifest(data)
+    if errors:
+        for error in errors:
+            print(f"manifest error: {error}", file=sys.stderr)
         return 1
 
-    ids = set()
-    for model in models:
-        required = ("id", "filename", "install_path", "format", "source_repository", "license")
-        if not isinstance(model, dict) or any(not model.get(key) for key in required):
-            print("manifest error: model entry is missing a required field", file=sys.stderr)
-            return 1
-        if model["id"] in ids:
-            print(f"manifest error: duplicate model id {model['id']}", file=sys.stderr)
-            return 1
-        ids.add(model["id"])
-        install_path = pathlib.PurePosixPath(model["install_path"])
-        if install_path.is_absolute() or ".." in install_path.parts:
-            print(f"manifest error: unsafe install_path for {model['id']}", file=sys.stderr)
-            return 1
-        if model["format"].lower() != "gguf":
-            print(f"manifest error: unsupported format for {model['id']}", file=sys.stderr)
-            return 1
-        if model.get("network_required_at_runtime") is not False:
-            print(f"manifest error: {model['id']} must not require network at runtime", file=sys.stderr)
-            return 1
-        if not isinstance(model.get("approximate_size_mb"), int) or model["approximate_size_mb"] <= 0:
-            print(f"manifest error: invalid approximate_size_mb for {model['id']}", file=sys.stderr)
-            return 1
-
-    if data.get("default_model") not in ids:
-        print("manifest error: default_model does not name a listed model", file=sys.stderr)
-        return 1
-
-    print(f"validated {len(models)} offline model manifest entry/entries")
+    count = len(data["models"])
+    print(f"validated {count} OrbisAI 2.0.0 model entries; estimated weights: "
+          f"{data['storage_budget']['estimated_model_weights_total_mb']} MB")
     return 0
 
 

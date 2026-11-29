@@ -1,0 +1,202 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using OrbisAI.UI;
+
+namespace OrbisAI.Storage.Tests
+{
+    internal static class ModelImportTests
+    {
+        private static int _assertions;
+
+        private static void Assert(bool value, string message)
+        {
+            _assertions++;
+            if (!value)
+                throw new InvalidOperationException("Model import assertion failed: " + message);
+        }
+
+        public static void Run(string root)
+        {
+            Directory.CreateDirectory(root);
+            string source = Path.Combine(root, "source.gguf");
+            string dataRoot = Path.Combine(root, "data");
+            WriteFakeGguf(source, 1024, "qwen3", true);
+            string nanoSource = Path.Combine(root, "nano.gguf");
+            WriteFakeGguf(nanoSource, 1024, "llama", true);
+            string plusSource = Path.Combine(root, "plus.gguf");
+            WriteFakeGguf(plusSource, 1024, "qwen2", true);
+            ModelImportService importer = new ModelImportService(delegate { return 1024L * 1024L * 1024L; });
+
+            Assert(ModelCatalog.All.Count == 3, "catalog contains Nano, Lite and Plus");
+            Assert(ModelCatalog.Find("orbis-nano").Architecture == "llama", "Nano uses llama architecture");
+            Assert(ModelCatalog.Find("orbis-lite").Architecture == "qwen3", "Lite uses qwen3 architecture");
+            Assert(ModelCatalog.Find("orbis-plus").Architecture == "qwen2", "Plus uses qwen2 architecture");
+            Assert(ModelCatalog.All[0].GgufFileType == 15 && ModelCatalog.All[1].GgufFileType == 15 && ModelCatalog.All[2].GgufFileType == 15,
+                "all catalog entries require the GGUF Q4_K_M file_type value");
+            Assert(ModelCatalog.Find("orbis-nano").Quantization == "Q4_K_M" && ModelCatalog.Find("orbis-lite").Quantization == "Q4_K_M" && ModelCatalog.Find("orbis-plus").Quantization == "Q4_K_M", "all model entries use Q4_K_M");
+            ModelImportResult nanoResult = importer.Import("orbis-nano", nanoSource, dataRoot, null);
+            Assert(File.Exists(nanoResult.InstalledPath), "Nano GGUF imports successfully");
+            Assert(ModelImportService.RemoveInstalledModel("orbis-nano", dataRoot), "Nano model and sidecar can be removed");
+            string nanoVerifiedPath;
+            Assert(!ModelImportService.IsInstalled("orbis-nano", dataRoot, out nanoVerifiedPath), "removed Nano is no longer installed");
+            Assert(!ModelImportService.RemoveInstalledModel("orbis-nano", dataRoot), "second Nano removal is harmless");
+
+            bool rejected = false;
+            try { importer.Import("orbis-lite", source, dataRoot, new string('0', 64)); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "incorrect expected SHA-256 is rejected before installation");
+
+            ModelImportResult result = importer.Import("orbis-lite", source, dataRoot, null);
+            Assert(result.ModelId == "orbis-lite", "import result identifies the selected model");
+            Assert(File.Exists(result.InstalledPath), "imported GGUF is promoted to the model path");
+            string verifiedPath;
+            Assert(ModelImportService.IsInstalled("orbis-lite", dataRoot, out verifiedPath),
+                "installed model checksum and sidecar verify");
+            Assert(verifiedPath == result.InstalledPath, "installed path is stable");
+            ModelImportResult plusResult = importer.Import("orbis-plus", plusSource, dataRoot, null);
+            Assert(File.Exists(plusResult.InstalledPath), "Qwen2.5 GGUF imports with qwen2 architecture");
+            rejected = false;
+            try { importer.Import("orbis-plus", source, dataRoot, null); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "Qwen3 GGUF is rejected from the Qwen2.5 slot");
+
+            rejected = false;
+            try { importer.Import("orbis-nano", source, dataRoot, null); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "GGUF architecture cannot be imported into the wrong assistant slot");
+
+            string arrayTemplate = Path.Combine(root, "array-template.gguf");
+            WriteFakeGgufWithTemplateArray(arrayTemplate, "qwen3");
+            ModelImportResult arrayResult = importer.Import("orbis-lite", arrayTemplate, Path.Combine(root, "array-data"), null);
+            Assert(File.Exists(arrayResult.InstalledPath), "GGUF chat-template string arrays are accepted");
+
+            string wrongQuantization = Path.Combine(root, "wrong-quantization.gguf");
+            WriteFakeGguf(wrongQuantization, 1024, "qwen3", true, 17);
+            rejected = false;
+            try { importer.Import("orbis-lite", wrongQuantization, dataRoot, null); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "Qwen3 assistant rejects a GGUF whose general.file_type is not Q4_K_M");
+
+            string noTemplate = Path.Combine(root, "no-template.gguf");
+            WriteFakeGguf(noTemplate, 1024, "qwen3", false);
+            rejected = false;
+            try { importer.Import("orbis-lite", noTemplate, dataRoot, null); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "model without GGUF chat template is rejected");
+
+            byte[] original = File.ReadAllBytes(result.InstalledPath);
+            WriteFakeGguf(source, 2048, "qwen3", true);
+            rejected = false;
+            try
+            {
+                importer.Import("orbis-lite", source, dataRoot, null);
+            }
+            catch (IOException) { rejected = true; }
+            Assert(rejected, "a verified installed model cannot be silently overwritten");
+            Assert(ByteArraysEqual(original, File.ReadAllBytes(result.InstalledPath)),
+                "a rejected replacement leaves the previous verified model intact");
+            Assert(ModelImportService.RemoveInstalledModel("orbis-lite", dataRoot),
+                "remove helper removes a model and its verification sidecar");
+            Assert(!ModelImportService.IsInstalled("orbis-lite", dataRoot, out verifiedPath),
+                "removed model is no longer reported as installed");
+
+            string bad = Path.Combine(root, "bad.gguf");
+            File.WriteAllBytes(bad, new byte[64]);
+            rejected = false;
+            try { importer.Import("orbis-nano", bad, dataRoot, null); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "non-GGUF file is rejected");
+
+            rejected = false;
+            try { importer.Import("unknown", source, dataRoot, null); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "unknown model identifiers are rejected");
+
+            rejected = false;
+            try
+            {
+                ModelImportService lowSpace = new ModelImportService(delegate { return 1; });
+                lowSpace.Import("orbis-lite", source, dataRoot, null);
+            }
+            catch (IOException) { rejected = true; }
+            Assert(rejected, "insufficient free space is rejected before copy");
+
+            Console.WriteLine("Model import tests passed (" + _assertions + " assertions).");
+        }
+
+        private static void WriteFakeGguf(string path, int payloadBytes,
+            string architecture, bool includeChatTemplate, uint fileType = 15)
+        {
+            using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.Write))
+            using (BinaryWriter writer = new BinaryWriter(stream))
+            {
+                writer.Write(new byte[] { (byte)'G', (byte)'G', (byte)'U', (byte)'F' });
+                writer.Write((uint)3);
+                writer.Write((ulong)1);
+                writer.Write((ulong)(includeChatTemplate ? 3 : 2));
+                WriteGgufString(writer, "general.architecture");
+                writer.Write((uint)8);
+                WriteGgufString(writer, architecture);
+                WriteGgufString(writer, "general.file_type");
+                writer.Write((uint)4);
+                writer.Write(fileType);
+                if (includeChatTemplate)
+                {
+                    WriteGgufString(writer, "tokenizer.chat_template");
+                    writer.Write((uint)8);
+                    WriteGgufString(writer, "chatml");
+                }
+                writer.Write(new byte[payloadBytes]);
+                long remaining = 16L * 1024L * 1024L - stream.Length;
+                if (remaining > 0)
+                    writer.Write(new byte[checked((int)remaining)]);
+            }
+        }
+
+        private static void WriteFakeGgufWithTemplateArray(string path, string architecture)
+        {
+            using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.Write))
+            using (BinaryWriter writer = new BinaryWriter(stream))
+            {
+                writer.Write(new byte[] { (byte)'G', (byte)'G', (byte)'U', (byte)'F' });
+                writer.Write((uint)3);
+                writer.Write((ulong)1);
+                writer.Write((ulong)3);
+                WriteGgufString(writer, "general.architecture");
+                writer.Write((uint)8);
+                WriteGgufString(writer, architecture);
+                WriteGgufString(writer, "general.file_type");
+                writer.Write((uint)4);
+                writer.Write((uint)15);
+                WriteGgufString(writer, "tokenizer.chat_template");
+                writer.Write((uint)9);
+                writer.Write((uint)8);
+                writer.Write((ulong)2);
+                WriteGgufString(writer, "{% for message in messages %}{{ message.content }}{% endfor %}");
+                WriteGgufString(writer, "{{ bos_token }}{{ messages[0].content }}");
+                long remaining = 16L * 1024L * 1024L - stream.Length;
+                if (remaining > 0)
+                    writer.Write(new byte[checked((int)remaining)]);
+            }
+        }
+
+        private static void WriteGgufString(BinaryWriter writer, string value)
+        {
+            byte[] bytes = new UTF8Encoding(false, true).GetBytes(value);
+            writer.Write((ulong)bytes.Length);
+            writer.Write(bytes);
+        }
+
+        private static bool ByteArraysEqual(byte[] left, byte[] right)
+        {
+            if (left.Length != right.Length)
+                return false;
+            for (int i = 0; i < left.Length; i++)
+                if (left[i] != right[i])
+                    return false;
+            return true;
+        }
+    }
+}

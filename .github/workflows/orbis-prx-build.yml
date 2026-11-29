@@ -1,6 +1,17 @@
 name: OrbisAI OpenOrbis PRX build
 
 on:
+  push:
+    branches:
+      - "feature/2.0.0/engine"
+      - "feature/2.0.0/models"
+    paths:
+      - "engine/**"
+      - "include/**"
+      - "cmake/**"
+      - "third_party/llama.cpp"
+      - "scripts/build-orbis-prx.sh"
+      - ".github/workflows/orbis-prx-build.yml"
   workflow_dispatch:
 
 permissions:

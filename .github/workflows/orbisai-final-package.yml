@@ -3,7 +3,8 @@ name: OrbisAI final PS4 package
 on:
   push:
     branches:
-      - "feature/orbisgl-ui"
+      - "feature/2.0.0/models"
+      - "release/2.0.0"
     paths:
       - "app/**"
       - "engine/**"
@@ -291,20 +292,20 @@ jobs:
           export PKG_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
           bash scripts/package-orbisai.sh
 
-      - name: Publish OrbisAI v1.0.0 PKG to the public artifact branch
+      - name: Publish OrbisAI v2.0.0 PKG to the public artifact branch
         shell: bash
         run: |
-          PKG="$GITHUB_WORKSPACE/dist/OrbisAI_1.0.0.pkg"
+          PKG="$GITHUB_WORKSPACE/dist/OrbisAI_2.0.0.pkg"
           test -s "$PKG"
           SIZE="$(stat -c '%s' "$PKG")"
-          echo "OrbisAI_1.0.0.pkg: $SIZE bytes"
+          echo "OrbisAI_2.0.0.pkg: $SIZE bytes"
           if [ "$SIZE" -ge 100000000 ]; then
             echo "PKG is at least 100 MB; refusing to commit a file GitHub rejects." >&2
             exit 1
           fi
           sha256sum "$PKG"
 
-          OUTPUT="$RUNNER_TEMP/OrbisAI_1.0.0.pkg"
+          OUTPUT="$RUNNER_TEMP/OrbisAI_2.0.0.pkg"
           cp "$PKG" "$OUTPUT"
 
           # Packaging generates tracked icon/staging changes. Reset only after
@@ -314,10 +315,10 @@ jobs:
           git switch --orphan orbisai-pkg-artifacts
           git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
           mkdir -p .ci-artifacts/package
-          cp "$OUTPUT" .ci-artifacts/package/OrbisAI_1.0.0.pkg
+          cp "$OUTPUT" .ci-artifacts/package/OrbisAI_2.0.0.pkg
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f .ci-artifacts/package/OrbisAI_1.0.0.pkg
-          git commit -m "build: publish public OrbisAI v1.0.0 PKG [skip ci]"
+          git add -f .ci-artifacts/package/OrbisAI_2.0.0.pkg
+          git commit -m "build: publish public OrbisAI v2.0.0 PKG [skip ci]"
           git push --force origin HEAD:refs/heads/orbisai-pkg-artifacts
           echo "Public package artifact branch updated: orbisai-pkg-artifacts"
