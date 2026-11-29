@@ -383,9 +383,19 @@ namespace OrbisAI.UI
                 };
             }
 
-            int result = NativeGenerateStream(_engine, promptBytes, output,
-                new UIntPtr((uint)OutputCapacity), out outputBytes, callback,
-                IntPtr.Zero, errorBuffer, new UIntPtr(ErrorCapacity));
+            int result;
+            if (callback == null)
+            {
+                result = NativeGenerate(_engine, promptBytes, output,
+                    new UIntPtr((uint)OutputCapacity), out outputBytes, errorBuffer,
+                    new UIntPtr(ErrorCapacity));
+            }
+            else
+            {
+                result = NativeGenerateStream(_engine, promptBytes, output,
+                    new UIntPtr((uint)OutputCapacity), out outputBytes, callback,
+                    IntPtr.Zero, errorBuffer, new UIntPtr(ErrorCapacity));
+            }
 
             ulong count = outputBytes.ToUInt64();
             if (count > (ulong)(output.Length - 1))

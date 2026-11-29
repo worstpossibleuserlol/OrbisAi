@@ -513,7 +513,7 @@ static int32_t generate_internal(
             *output_bytes += static_cast<size_t>(piece_length);
             output_buffer[*output_bytes] = '\0';
 
-            if (token_callback != nullptr &&
+            if (token_callback != nullptr && piece_length > 0 &&
                 token_callback(piece, static_cast<size_t>(piece_length), user_data) != 0) {
                 result = ORBISAI_ENGINE_CALLBACK_FAILED;
                 set_error(error_buffer, error_capacity, "The token callback aborted generation.");
