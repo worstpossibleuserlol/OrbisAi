@@ -1223,4 +1223,97 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
 '@
 
 
+
+# Focus must never report success for a hidden/disabled control. A stale
+# LastChildFocus should fall through to the remaining eligible children.
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
+        public bool Focus()
+        {
+            if (FocusedControl == this)
+                return true;
+
+            if (TryingChildFocus)
+                return false;
+
+            if (!Focusable)
+            {
+                if (LastChildFocus != null && LastChildFocus.Visible)
+                {
+                    return LastChildFocus.Focus();
+                }
+'@ @'
+        public bool Focus()
+        {
+            if (!Visible || !Enabled)
+                return false;
+
+            if (FocusedControl == this)
+                return true;
+
+            if (TryingChildFocus)
+                return false;
+
+            if (!Focusable)
+            {
+                if (LastChildFocus != null && LastChildFocus.Visible &&
+                    LastChildFocus.Enabled && LastChildFocus.Focus())
+                    return true;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
+            OnFocus(this, EventArgs.Empty);
+            return true;
+        }
+'@ @'
+            OnFocus(this, EventArgs.Empty);
+            return Focused;
+        }
+'@
+
+# When a focused control or one of its ancestors becomes hidden/disabled,
+# move focus to an available sibling; clear stale focus if no target exists.
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.Properties.cs" @'
+        bool _Visible = true;
+        public bool Visible
+'@ @'
+        private void MoveFocusToAvailableControl()
+        {
+            if (!Focused)
+                return;
+
+            Control target = Parent;
+            while (target != null && (!target.Visible || !target.Enabled))
+                target = target.Parent;
+
+            if (target != null && target.Focus())
+                return;
+
+            if (CurrentFocus != null && (!CurrentFocus.Visible || !CurrentFocus.Enabled))
+                CurrentFocus = null;
+        }
+
+        bool _Visible = true;
+        public bool Visible
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.Properties.cs" @'
+                _Visible = value;
+                Invalidate();
+'@ @'
+                _Visible = value;
+                Invalidate();
+                if (!value)
+                    MoveFocusToAvailableControl();
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.Properties.cs" @'
+                _Enabled = value;
+                Invalidate();
+'@ @'
+                _Enabled = value;
+                Invalidate();
+                if (!value)
+                    MoveFocusToAvailableControl();
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
