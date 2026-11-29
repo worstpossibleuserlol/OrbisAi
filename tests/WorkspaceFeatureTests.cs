@@ -129,6 +129,26 @@ namespace OrbisAI.Storage.Tests
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "oversized folder names are rejected");
 
+            string malformedDirectory = Path.Combine(directory, "malformed");
+            Directory.CreateDirectory(malformedDirectory);
+            string encodedFolder = Convert.ToBase64String(Encoding.UTF8.GetBytes("Duplicate"));
+            File.WriteAllText(Path.Combine(malformedDirectory, "conversation-meta.dat"),
+                "ORBIMETA1\n44\t1\t" + encodedFolder + "\n44\t0\t" + encodedFolder + "\n",
+                new UTF8Encoding(false));
+            rejected = false;
+            try { new WorkspaceMetadataStore(malformedDirectory); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "duplicate conversation metadata identifiers are rejected");
+
+            string invalidUtf8Directory = Path.Combine(directory, "invalid-utf8");
+            Directory.CreateDirectory(invalidUtf8Directory);
+            File.WriteAllText(Path.Combine(invalidUtf8Directory, "conversation-meta.dat"),
+                "ORBIMETA1\n45\t1\t/w==\n", new UTF8Encoding(false));
+            rejected = false;
+            try { new WorkspaceMetadataStore(invalidUtf8Directory); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "invalid UTF-8 metadata payloads are rejected");
+
             string failureDirectory = Path.Combine(directory, "write-failure");
             WorkspaceMetadataStore failureStore = new WorkspaceMetadataStore(failureDirectory);
             failureStore.SetPinned(99, true);
@@ -190,6 +210,22 @@ namespace OrbisAI.Storage.Tests
             PromptLibraryStore reopenedSizeStore = new PromptLibraryStore(sizeDirectory);
             Assert(reopenedSizeStore.List().Count == 5 + savedLargePresets,
                 "prompt library remains readable after rejecting an oversized addition");
+
+            string duplicateDirectory = Path.Combine(directory, "duplicate-id");
+            Directory.CreateDirectory(duplicateDirectory);
+            string id = "0123456789abcdef0123456789abcdef";
+            Func<string, string> encode = delegate(string value)
+            {
+                return Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+            };
+            string record = encode(id) + "\t" + encode("Duplicate") + "\t" +
+                encode("System prompt") + "\t" + encode(string.Empty);
+            File.WriteAllText(Path.Combine(duplicateDirectory, "prompt-library.dat"),
+                "ORBIPROMPT1\n" + record + "\n" + record + "\n", new UTF8Encoding(false));
+            bool duplicateRejected = false;
+            try { new PromptLibraryStore(duplicateDirectory); }
+            catch (InvalidDataException) { duplicateRejected = true; }
+            Assert(duplicateRejected, "duplicate prompt preset identifiers are rejected");
         }
 
         private static void RunDraftTests(string directory)
@@ -215,6 +251,14 @@ namespace OrbisAI.Storage.Tests
             try { store.Save(77, new string('x', 17000)); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "oversized drafts are rejected");
+            rejected = false;
+            try { store.Load(0); }
+            catch (ArgumentOutOfRangeException) { rejected = true; }
+            Assert(rejected, "drafts cannot be loaded with a zero conversation identifier");
+            rejected = false;
+            try { store.Save(0, "invalid"); }
+            catch (ArgumentOutOfRangeException) { rejected = true; }
+            Assert(rejected, "drafts cannot be saved with a zero conversation identifier");
         }
 
         private static void RunBenchmarkTests(string directory)
