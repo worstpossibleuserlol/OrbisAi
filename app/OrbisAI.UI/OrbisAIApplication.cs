@@ -270,8 +270,14 @@ namespace OrbisAI.UI
             finally
             {
                 CancelActiveOperation(true);
-                if (_inferenceThread != null)
-                    _inferenceThread.Join();
+                if (_inferenceThread != null && _inferenceThread.IsAlive)
+                {
+                    try { _inferenceThread.Join(); }
+                    catch (Exception joinError)
+                    {
+                        Debugger.Log(0, "OrbisAI", "Inference worker join failed: " + joinError + Environment.NewLine);
+                    }
+                }
 
                 IDisposable inferenceLifetime = _inference as IDisposable;
                 if (inferenceLifetime != null)
@@ -1043,7 +1049,19 @@ namespace OrbisAI.UI
             });
             _inferenceThread.IsBackground = true;
             _inferenceThread.Name = "OrbisAI built-in local tool";
-            _inferenceThread.Start();
+            try
+            {
+                _inferenceThread.Start();
+            }
+            catch (Exception startError)
+            {
+                _inferenceBusy = false;
+                _inferenceThread = null;
+                _toolRunButton.Enabled = true;
+                _toolResultLabel.Text = "No result.";
+                _toolStatusLabel.Text = "Could not start local tool: " + startError.Message;
+                UpdateDiagnostics();
+            }
         }
 
         private void BuildDiagnosticsPage()
@@ -1271,7 +1289,18 @@ namespace OrbisAI.UI
             });
             _inferenceThread.IsBackground = true;
             _inferenceThread.Name = "OrbisAI model benchmark";
-            _inferenceThread.Start();
+            try
+            {
+                _inferenceThread.Start();
+            }
+            catch (Exception startError)
+            {
+                _inferenceBusy = false;
+                _inferenceThread = null;
+                _benchmarkButton.Enabled = true;
+                _benchmarkSummaryLabel.Text = "Could not start benchmark: " + startError.Message;
+                UpdateDiagnostics();
+            }
         }
 
         private void BuildSettingsPage()
@@ -2634,7 +2663,20 @@ namespace OrbisAI.UI
             });
             _inferenceThread.IsBackground = true;
             _inferenceThread.Name = "OrbisAI local generation";
-            _inferenceThread.Start();
+            try
+            {
+                _inferenceThread.Start();
+            }
+            catch (Exception startError)
+            {
+                _inferenceBusy = false;
+                _inferenceThread = null;
+                _sendButton.Text = "Send";
+                FinishAssistantStream("The local inference worker could not start.", false);
+                AddMessageBubble(MessageKind.System,
+                    "Could not start local generation: " + startError.Message);
+                UpdateDiagnostics();
+            }
         }
 
         private IList<InferenceMessage> BuildConversationMessages(string currentPrompt, out string error)
@@ -2777,7 +2819,20 @@ namespace OrbisAI.UI
             });
             _inferenceThread.IsBackground = true;
             _inferenceThread.Name = "OrbisAI bundled model loader";
-            _inferenceThread.Start();
+            try
+            {
+                _inferenceThread.Start();
+            }
+            catch (Exception startError)
+            {
+                _inferenceBusy = false;
+                _inferenceThread = null;
+                _modelLoadButton.Enabled = true;
+                _modelLoadButton.Text = "Load Selected Model";
+                _modelRuntimeStatus.Text = "Could not start model loading: " + startError.Message;
+                _runtimeStatus.Text = "Model unavailable";
+                UpdateDiagnostics();
+            }
         }
 
         private void CancelActiveOperation(bool invalidate)
