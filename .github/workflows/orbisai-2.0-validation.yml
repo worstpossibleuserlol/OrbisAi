@@ -110,3 +110,40 @@ jobs:
       - name: Run managed storage tests
         shell: pwsh
         run: ./tests/bin/Release/OrbisAI.Storage.Tests.exe
+
+  real-model-smoke:
+    name: Real GGUF host inference smoke tests (release branch)
+    if: github.ref == 'refs/heads/release/2.0.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out project and pinned llama.cpp
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download all immutable model artifacts
+        run: python3 tools/download-models.py --output-dir "$RUNNER_TEMP/orbisai-models"
+
+      - name: Re-verify every downloaded model file
+        run: python3 tools/download-models.py --output-dir "$RUNNER_TEMP/orbisai-models" --verify-only
+
+      - name: Configure native llama.cpp host runtime
+        run: cmake -S engine -B build/llama-host -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build native model smoke executable
+        run: cmake --build build/llama-host --target orbisai_model_smoke_test --parallel 2
+
+      - name: Load, format chat, generate and unload all three real models
+        shell: bash
+        run: |
+          MODEL_DIR="$RUNNER_TEMP/orbisai-models"
+          scripts/run-model-smoke-tests.sh \
+            "$MODEL_DIR/orbis-nano/SmolLM2-360M-Instruct-Q4_K_M.gguf" \
+            "$MODEL_DIR/orbis-lite/Qwen_Qwen3-0.6B-Q4_K_M.gguf" \
+            "$MODEL_DIR/orbis-plus/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf"
