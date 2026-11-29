@@ -39,7 +39,7 @@ namespace OrbisAI.Storage.Tests
             foreach (string line in ascii.Split('\n'))
                 Assert(UiTextLayout.GetDisplayWidth(line) <= 10,
                     "ASCII wrapped lines stay within the configured display width");
-            Assert(ascii.Replace("\n", " ") == "alpha beta gamma delta",
+            Assert(ascii.Replace("\n", string.Empty) == "alpha beta gamma delta",
                 "ASCII wrapping preserves words and order");
 
             string cjk = new string('\u754C', 9);
@@ -61,6 +61,13 @@ namespace OrbisAI.Storage.Tests
             string combinedWrapped = UiTextLayout.WrapText(combined, 2);
             Assert(combinedWrapped.Replace("\n", string.Empty) == combined,
                 "combining sequences survive wrapping intact");
+
+            string formattedCode = "  if  (ready) {\n\treturn  1;\n}";
+            string wrappedCode = UiTextLayout.WrapText(formattedCode, 24);
+            Assert(wrappedCode.Contains("  if  (ready) {"),
+                "wrapping preserves leading indentation and repeated spaces");
+            Assert(wrappedCode.Contains("    return  1;"),
+                "tabs expand to stable four-column code indentation");
 
             string shortened = UiTextLayout.Truncate("界界界界", 5);
             Assert(shortened == "界界…",
