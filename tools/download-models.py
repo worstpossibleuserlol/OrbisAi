@@ -12,7 +12,7 @@ import hashlib
 import json
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import sys
 from typing import Callable
 from urllib.parse import quote
@@ -44,6 +44,16 @@ def validate_model_entry(model: dict) -> None:
             ":" in filename or any(ord(character) < 32 for character in filename) or
             Path(filename).name != filename):
         raise ValueError("Model filename must be a plain .gguf filename without path separators.")
+
+    install_path = model.get("install_path")
+    if not isinstance(install_path, str) or not install_path:
+        raise ValueError("Model install_path must be a safe relative path.")
+    install = PurePosixPath(install_path)
+    if (install.is_absolute() or ".." in install.parts or "." in install.parts or
+            "\\" in install_path or ":" in install_path or
+            any(ord(character) < 32 for character in install_path) or
+            install.name != filename or install.parts[:1] != ("models",)):
+        raise ValueError("Model install_path must stay under models/ and end with its plain filename.")
 
     repository = model.get("gguf_repository")
     repository_parts = repository.split("/") if isinstance(repository, str) else []
