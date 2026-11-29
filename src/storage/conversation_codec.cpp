@@ -125,6 +125,9 @@ bool validUtf8(const std::string& value) noexcept {
 
 bool ConversationCodec::write(std::ostream& output, const Conversation& conversation,
                               std::string* error) {
+    if (error != nullptr) {
+        error->clear();
+    }
     if (conversation.id == 0) {
         setError(error, "conversation ID must be non-zero");
         return false;
