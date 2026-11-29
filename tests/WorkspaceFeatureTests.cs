@@ -282,12 +282,17 @@ namespace OrbisAI.Storage.Tests
             IList<PromptPreset> presets = store.List();
             Assert(presets.Count >= 5, "built-in assistant presets are available");
             Assert(presets[2].Name == "Patient Tutor", "tutor preset is present");
-            PromptPreset saved = store.Save("My helper", "You are a custom helper.", "Explain this: ");
+            const string formattedTemplate = "\n    int answer = 42;\n        return answer;\n";
+            PromptPreset saved = store.Save("My helper", "You are a custom helper.", formattedTemplate);
             Assert(!saved.BuiltIn && saved.Name == "My helper", "custom prompt preset can be saved");
+            Assert(saved.PromptTemplate == formattedTemplate,
+                "prompt library preserves leading indentation and surrounding line breaks");
             store = new PromptLibraryStore(directory);
             presets = store.List();
             Assert(presets.Count == 6, "custom prompt preset persists");
             Assert(presets[5].SystemPrompt == "You are a custom helper.", "custom assistant instructions persist");
+            Assert(presets[5].PromptTemplate == formattedTemplate,
+                "formatted prompt templates survive a library reload");
             Assert(store.Delete(saved.Id), "custom preset can be deleted");
             Assert(!store.Delete("balanced"), "built-in presets cannot be deleted");
             bool invalidUnicodeRejected = false;
