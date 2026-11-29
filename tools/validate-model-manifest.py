@@ -50,10 +50,11 @@ def validate_manifest(data: Any) -> list[str]:
             ids.add(model_id)
 
         repository = model.get("gguf_repository")
-        if isinstance(repository, str) and not re.fullmatch(
-            r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository
-        ):
-            errors.append(f"{where}.gguf_repository must use owner/repository format")
+        if isinstance(repository, str):
+            repository_parts = repository.split("/")
+            if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) or
+                    any(part in (".", "..") for part in repository_parts)):
+                errors.append(f"{where}.gguf_repository must use safe owner/repository format")
 
         display_name = model.get("display_name")
         if isinstance(display_name, str) and display_name:
@@ -88,7 +89,8 @@ def validate_manifest(data: Any) -> list[str]:
         if model.get("network_required_at_runtime") is not False:
             errors.append(f"{where} must not require network at runtime")
 
-        expected_file_type = {"Q4_K_M": 15}.get(model.get("quantization"))
+        quantization = model.get("quantization")
+        expected_file_type = {"Q4_K_M": 15}.get(quantization) if isinstance(quantization, str) else None
         gguf_file_type = model.get("gguf_file_type")
         if not isinstance(gguf_file_type, int) or isinstance(gguf_file_type, bool):
             errors.append(f"{where}.gguf_file_type must be an integer")
@@ -122,7 +124,8 @@ def validate_manifest(data: Any) -> list[str]:
         if not isinstance(model.get("included_in_repository"), bool):
             errors.append(f"{where}.included_in_repository must be a boolean")
 
-    if data.get("default_model") not in ids:
+    default_model = data.get("default_model")
+    if not isinstance(default_model, str) or default_model not in ids:
         errors.append("default_model must identify one listed model")
 
     budget = data.get("storage_budget")
