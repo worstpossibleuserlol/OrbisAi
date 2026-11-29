@@ -418,9 +418,7 @@ namespace OrbisAI.UI
                 26, 817, 14, TextMuted);
 
             RenderMessageBubble(MessageKind.Assistant,
-                "Welcome to OrbisAI. Your conversations stay on this console. Load a local model in Models to start chatting.");
-            RenderMessageBubble(MessageKind.System,
-                _inferenceInitializationError ?? "No model is loaded yet. Choose a local model to begin.");
+                "Welcome to OrbisAI. Start a conversation or choose a local model to begin.");
         }
 
         private void BuildHistoryPage()
@@ -889,9 +887,7 @@ namespace OrbisAI.UI
                     ClearTranscript();
                     _chatTitle.Text = _currentConversation.Title;
                     RenderMessageBubble(MessageKind.Assistant,
-                        "Welcome to OrbisAI. Your conversations are saved locally on this PS4.");
-                    RenderMessageBubble(MessageKind.System,
-                        _inferenceInitializationError ?? "Load a local model to begin. No prompt is sent to a server.");
+                        "Welcome to OrbisAI. Your conversations are saved locally on this PS4. Choose a model to begin.");
                 }
 
                 if (warnings.Count > 0)
