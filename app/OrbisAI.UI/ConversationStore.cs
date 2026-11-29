@@ -66,6 +66,9 @@ namespace OrbisAI.UI
 
         public StoredConversation Create(string title)
         {
+            // Validate/normalize user text before reserving an identifier. Invalid
+            // Unicode must not leave an unreachable reservation in this store.
+            string normalizedTitle = NormalizeTitle(title);
             ulong id;
             do
             {
@@ -77,7 +80,7 @@ namespace OrbisAI.UI
             {
                 Id = id,
                 UpdatedAtUnix = UnixNow(),
-                Title = NormalizeTitle(title)
+                Title = normalizedTitle
             };
         }
 
