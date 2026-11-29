@@ -60,6 +60,9 @@ namespace OrbisAI.Storage.Tests
             string cjkPrompt = new string('\u754C', 700);
             Assert(ConversationContextBuilder.Build(null, cjkPrompt, 512, "system", out error) == null,
                 "UTF-8-aware context budgeting rejects oversized CJK prompts before native tokenization");
+            Assert(ConversationContextBuilder.Build(null, new string('a', 600), 512,
+                "system", out error) == null,
+                "single-byte tokenizer fallback prompts cannot exceed the configured context");
 
             List<StoredMessage> unicodeHistory = new List<StoredMessage>
             {
