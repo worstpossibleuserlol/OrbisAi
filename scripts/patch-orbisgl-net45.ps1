@@ -1764,4 +1764,116 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/BasePlayer.cs" @'
         }
 '@
 
+
+# Parse WAV as binary chunks: respect two-byte RIFF padding, reject truncated
+# chunk payloads, and read the actual bits-per-sample field.
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+            while (Stream.PeekChar() != -1)
+'@ @'
+            while (Stream.BaseStream.Position + 8 <= Stream.BaseStream.Length)
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+            long NextChunkPos = Stream.BaseStream.Position + Info.ChunkSize;
+'@ @'
+            if (Info.ChunkSize < 0)
+                throw new InvalidDataException("WAV chunk has a negative size.");
+            long NextChunkPos = Stream.BaseStream.Position + Info.ChunkSize + (Info.ChunkSize & 1);
+            if (NextChunkPos > Stream.BaseStream.Length)
+                throw new InvalidDataException("WAV chunk extends beyond the end of the file.");
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+                    Format.Data.WBlockAlign = Stream.ReadUInt16();
+                    Format.Data.WSamplesPerBlock = Stream.ReadUInt16();
+
+                    this.Format = Format.Data;
+'@ @'
+                    Format.Data.WBlockAlign = Stream.ReadUInt16();
+                    Format.Data.WBitsPerSample = Stream.ReadUInt16();
+                    if (Stream.BaseStream.Position + 2 <= NextChunkPos)
+                        Format.Data.Wcbsize = Stream.ReadUInt16();
+
+                    if (Format.Data.WFormatTag != 1 || Format.Data.WBitsPerSample != 16)
+                        throw new NotSupportedException("Only 16-bit integer PCM WAV files are supported.");
+                    if ((Format.Data.WChannels != 2 && Format.Data.WChannels != 8) ||
+                        Format.Data.DSamplesPerSec != 48000 ||
+                        Format.Data.WBlockAlign != Format.Data.WChannels * 2)
+                        throw new NotSupportedException("WAV format must be 48 kHz stereo or 8-channel 16-bit PCM.");
+
+                    this.Format = Format.Data;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+                    Cue.Data.DwCuePoints = Stream.ReadInt32();
+
+                    Cue.Data.Points = new CUEPOINT[Cue.Data.DwCuePoints];
+'@ @'
+                    Cue.Data.DwCuePoints = Stream.ReadInt32();
+                    if (Info.ChunkSize < 4 || Cue.Data.DwCuePoints < 0 ||
+                        Cue.Data.DwCuePoints > (Info.ChunkSize - 4) / 24)
+                        throw new InvalidDataException("WAV cue-point count exceeds its chunk bounds.");
+
+                    Cue.Data.Points = new CUEPOINT[Cue.Data.DwCuePoints];
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+                    while (Stream.BaseStream.Position < NextChunkPos)
+                        List.Data.Subchunks.Add(ReadSubChunk());
+'@ @'
+                    while (Stream.BaseStream.Position + 8 <= NextChunkPos)
+                        List.Data.Subchunks.Add(ReadSubChunk(NextChunkPos));
+                    if (Stream.BaseStream.Position != NextChunkPos)
+                        throw new InvalidDataException("WAV LIST chunk has an incomplete subchunk header.");
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+        private LISTSUBCHUNK ReadSubChunk()
+        {
+            CHUNKINFO<LISTSUBCHUNK> Info = ReadChunkInfo();
+            var Size = Info.ChunkSize + (Info.ChunkSize % 1);
+            long NextChunkPos = Stream.BaseStream.Position + Size;
+
+            Info.Data.ListData = Stream.ReadBytes(Info.ChunkSize);
+
+            Stream.BaseStream.Position = NextChunkPos;
+
+            return Info.Data;
+        }
+'@ @'
+        private LISTSUBCHUNK ReadSubChunk(long ContainerEnd)
+        {
+            CHUNKINFO<LISTSUBCHUNK> Info = ReadChunkInfo();
+            if (Info.ChunkSize < 0)
+                throw new InvalidDataException("WAV LIST subchunk has a negative size.");
+
+            long NextChunkPos = Stream.BaseStream.Position + Info.ChunkSize + (Info.ChunkSize & 1);
+            if (NextChunkPos > ContainerEnd || NextChunkPos > Stream.BaseStream.Length)
+                throw new InvalidDataException("WAV LIST subchunk exceeds its container bounds.");
+
+            Info.Data.ListData = Stream.ReadBytes(Info.ChunkSize);
+            if (Info.Data.ListData.Length != Info.ChunkSize)
+                throw new InvalidDataException("WAV LIST subchunk is truncated.");
+
+            Stream.BaseStream.Position = NextChunkPos;
+            return Info.Data;
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+            // Align the targetBytePosition to the nearest block boundary
+            targetBytePosition = (targetBytePosition / BlockSize) * BlockSize;
+'@ @'
+            // Align to one PCM sample frame, not the one-second streaming buffer.
+            targetBytePosition = (targetBytePosition / Format.WBlockAlign) * Format.WBlockAlign;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+            if (Header.ChunkID != "RIFF" || Header.Data.RiffType != "WAVE")
+                throw new NotSupportedException("Invalid or Unsupported WAV file");
+'@ @'
+            if (Header.ChunkID != "RIFF" || Header.Data.RiffType != "WAVE" || Header.ChunkSize < 4)
+                throw new NotSupportedException("Invalid or Unsupported WAV file");
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
