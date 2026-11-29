@@ -447,8 +447,11 @@ namespace OrbisAI.UI
                         byte[] chunk = new byte[(int)length];
                         Marshal.Copy(chunkPointer, chunk, 0, chunk.Length);
                         string decodedChunk = decoder.Decode(chunk, false);
-                        if (decodedChunk.Length > 0)
-                            onToken(decodedChunk);
+                        // Count every native token callback, even when the UTF-8
+                        // decoder is still buffering continuation bytes. Metrics
+                        // are token-based, not "chunks that displayed a character".
+                        // The UI's AppendAssistantStream safely ignores empty text.
+                        onToken(decodedChunk);
                         return 0;
                     }
                     catch (Exception callbackFailure)
