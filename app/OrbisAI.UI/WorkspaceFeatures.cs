@@ -821,6 +821,7 @@ namespace OrbisAI.UI
         private readonly string _path;
         private readonly string _temporary;
         private readonly string _backup;
+        private readonly object _sync = new object();
         private readonly List<BenchmarkRunRecord> _records = new List<BenchmarkRunRecord>();
 
         public BenchmarkHistoryStore(string directory)
@@ -837,15 +838,18 @@ namespace OrbisAI.UI
 
         public IList<BenchmarkRunRecord> List()
         {
-            return _records.Select(delegate(BenchmarkRunRecord value)
+            lock (_sync)
             {
-                return new BenchmarkRunRecord
+                return _records.Select(delegate(BenchmarkRunRecord value)
                 {
-                    ModelId = value.ModelId, ElapsedMilliseconds = value.ElapsedMilliseconds,
-                    GeneratedTokens = value.GeneratedTokens, ResponseCharacters = value.ResponseCharacters,
-                    ResponseText = value.ResponseText
-                };
-            }).ToList().AsReadOnly();
+                    return new BenchmarkRunRecord
+                    {
+                        ModelId = value.ModelId, ElapsedMilliseconds = value.ElapsedMilliseconds,
+                        GeneratedTokens = value.GeneratedTokens, ResponseCharacters = value.ResponseCharacters,
+                        ResponseText = value.ResponseText
+                    };
+                }).ToList().AsReadOnly();
+            }
         }
 
         public void Add(BenchmarkRunRecord value)
@@ -866,18 +870,21 @@ namespace OrbisAI.UI
             {
                 throw new InvalidDataException("Benchmark results must contain valid Unicode text.");
             }
-            List<BenchmarkRunRecord> previous = new List<BenchmarkRunRecord>(_records);
-            _records.Add(value);
-            while (_records.Count > MaximumRecords) _records.RemoveAt(0);
-            try
+            lock (_sync)
             {
-                Persist();
-            }
-            catch
-            {
-                _records.Clear();
-                _records.AddRange(previous);
-                throw;
+                List<BenchmarkRunRecord> previous = new List<BenchmarkRunRecord>(_records);
+                _records.Add(value);
+                while (_records.Count > MaximumRecords) _records.RemoveAt(0);
+                try
+                {
+                    Persist();
+                }
+                catch
+                {
+                    _records.Clear();
+                    _records.AddRange(previous);
+                    throw;
+                }
             }
         }
 
