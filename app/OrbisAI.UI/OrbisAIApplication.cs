@@ -91,6 +91,7 @@ namespace OrbisAI.UI
         private BenchmarkHistoryStore _benchmarkHistoryStore;
         private string _activeSystemPrompt;
         private string _lastPersistedDraft;
+        private ulong _lastPersistedDraftConversationId;
         private int _draftFrameCounter;
         private ConversationStore _conversationStore;
         private StoredConversation _currentConversation;
@@ -1463,11 +1464,14 @@ namespace OrbisAI.UI
         {
             if (_draftStore == null || _promptBox == null) return;
             string text = _promptBox.Text ?? string.Empty;
-            if (string.Equals(text, _lastPersistedDraft, StringComparison.Ordinal)) return;
+            ulong conversationId = _currentConversation == null ? 0 : _currentConversation.Id;
+            if (conversationId == _lastPersistedDraftConversationId &&
+                string.Equals(text, _lastPersistedDraft, StringComparison.Ordinal)) return;
             try
             {
-                _draftStore.Save(_currentConversation == null ? 0 : _currentConversation.Id, text);
+                _draftStore.Save(conversationId, text);
                 _lastPersistedDraft = text;
+                _lastPersistedDraftConversationId = conversationId;
             }
             catch (Exception error)
             {
@@ -1478,7 +1482,13 @@ namespace OrbisAI.UI
         private void ClearSavedDraft()
         {
             if (_draftStore == null) return;
-            try { _draftStore.Clear(); }
+            ulong conversationId = _currentConversation == null ? 0 : _currentConversation.Id;
+            try
+            {
+                _draftStore.Clear(conversationId);
+                _lastPersistedDraft = string.Empty;
+                _lastPersistedDraftConversationId = conversationId;
+            }
             catch (Exception error) { _storageError = "Draft cleanup failed: " + error.Message; }
         }
 
@@ -1487,17 +1497,20 @@ namespace OrbisAI.UI
             if (_draftStore == null || _promptBox == null) return;
             try
             {
-                DraftSnapshot draft = _draftStore.Load();
                 ulong currentId = _currentConversation == null ? 0 : _currentConversation.Id;
+                DraftSnapshot draft = _draftStore.Load(currentId);
                 if (draft != null && draft.ConversationId == currentId && !string.IsNullOrEmpty(draft.Text))
                 {
                     _promptBox.Text = draft.Text;
                     _lastPersistedDraft = draft.Text;
+                    _lastPersistedDraftConversationId = currentId;
                     _runtimeStatus.Text = "Recovered an unfinished local draft.";
                 }
                 else
                 {
+                    _promptBox.Text = string.Empty;
                     _lastPersistedDraft = string.Empty;
+                    _lastPersistedDraftConversationId = currentId;
                 }
             }
             catch (Exception error)
@@ -1812,6 +1825,7 @@ namespace OrbisAI.UI
             _editingLastPrompt = false;
             _promptBox.Text = string.Empty;
             _lastPersistedDraft = string.Empty;
+            _lastPersistedDraftConversationId = _currentConversation == null ? 0 : _currentConversation.Id;
             ClearSavedDraft();
             _chatTitle.Text = "New conversation";
             _runtimeStatus.Text = _inference != null && _inference.IsReady
@@ -1903,6 +1917,7 @@ namespace OrbisAI.UI
             _lastSubmittedPrompt = null;
             _editingLastPrompt = false;
             _lastPersistedDraft = string.Empty;
+            _lastPersistedDraftConversationId = id;
             RestoreComposerDraft();
             _runtimeStatus.Text = _inference != null && _inference.IsReady
                 ? "Ready" : "Choose a model to begin";
