@@ -261,7 +261,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Panel.cs" @'
 
             var Child = (Control)sender;
             PositionMap[Child] = Child.Position;
-            if (!Disposed)
+            if (Visible)
                 Invalidate();
         }
 
@@ -285,7 +285,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Panel.cs" @'
                 PositionMap.Remove(Child);
             }
             base.RemoveChild(Child);
-            if (!Disposed)
+            if (Visible)
                 Invalidate();
         }
 
