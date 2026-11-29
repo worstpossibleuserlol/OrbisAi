@@ -55,7 +55,49 @@ namespace OrbisAI.UI
             return Path.GetFullPath(root);
         }
 
-        // Production import requires the catalog-pinned file size and SHA-256.
+        // Verifies model files shipped inside /app0. This does not import, copy,
+        // remove, or download model data.
+        public static bool VerifyBundledModel(string applicationRoot, ModelDefinition model,
+            out string modelPath, out string error)
+        {
+            modelPath = null;
+            error = null;
+            if (model == null || string.IsNullOrWhiteSpace(applicationRoot))
+            {
+                error = "Bundled model metadata or application root is missing.";
+                return false;
+            }
+
+            try
+            {
+                string root = Path.GetFullPath(applicationRoot);
+                string path = Path.GetFullPath(Path.Combine(root, model.RelativeInstallPath));
+                string prefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                    + Path.DirectorySeparatorChar;
+                if (!path.StartsWith(prefix, StringComparison.Ordinal))
+                    throw new InvalidDataException("The bundled model path escapes the application directory.");
+                if (!File.Exists(path))
+                    throw new FileNotFoundException("The bundled model is missing from the installed app package.", path);
+
+                FileInfo info = new FileInfo(path);
+                if (info.Length != model.FileSizeBytes)
+                    throw new InvalidDataException("The bundled model size does not match its pinned catalog value.");
+                if (!IsSha256(model.ExpectedSha256) ||
+                    !string.Equals(ComputeSha256(path), model.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The bundled model SHA-256 does not match the pinned catalog value.");
+
+                ValidateGgufMetadata(path, model);
+                modelPath = path;
+                return true;
+            }
+            catch (Exception failure)
+            {
+                error = failure.Message;
+                return false;
+            }
+        }
+
+        // Legacy importer helpers are retained for test compatibility; the app no longer exposes import UI.
         public ModelImportResult Import(string modelId, string sourcePath, string dataRoot)
         {
             ModelDefinition model = ModelCatalog.Find(modelId);
