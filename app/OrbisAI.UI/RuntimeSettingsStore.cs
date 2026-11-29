@@ -209,6 +209,9 @@ namespace OrbisAI.UI
             if (!settings.Validate(out validationError))
                 throw new InvalidDataException(validationError);
 
+            // Resolve an interrupted previous replacement before deleting any
+            // backup as part of this new settings transaction.
+            RecoverInterruptedWrite();
             string content = string.Join("\n", new[]
             {
                 Header,
