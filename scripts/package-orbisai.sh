@@ -111,9 +111,10 @@ for model in models:
     if not isinstance(install_path, str) or not install_path:
         raise SystemExit(f"{model_id}: install_path is missing.")
     relative = PurePosixPath(install_path)
+    install_segments = install_path.split("/")
     if (
         relative.is_absolute() or not relative.parts or
-        any(part in ("", ".", "..") for part in relative.parts) or
+        any(segment in ("", ".", "..") for segment in install_segments) or
         "\\" in install_path or ":" in install_path or
         any(ord(character) < 32 for character in install_path) or
         relative.parts[0] != "models" or relative.name != filename
