@@ -232,7 +232,10 @@ namespace OrbisAI.Storage.Tests
 
             string firstPath = Path.Combine(directory, first.Id.ToString("D20") + ".orba");
             string firstBackup = firstPath + ".bak";
+            long committedUsage = store.GetUsedBytes();
             File.Copy(firstPath, firstBackup, true);
+            Assert(store.GetUsedBytes() >= committedUsage + new FileInfo(firstBackup).Length,
+                "conversation storage usage includes retained backup files");
             Assert(store.Delete(first.Id),
                 "deleting a conversation with a stale backup succeeds");
             Assert(!File.Exists(firstPath) && !File.Exists(firstBackup) &&
