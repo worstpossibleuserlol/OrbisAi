@@ -73,7 +73,11 @@ namespace OrbisAI.UI
         private int _operationId;
         private string _inferenceInitializationError;
         private TextBox _modelPathBox;
+        private TextBox _modelSourcePathBox;
         private Button _modelLoadButton;
+        private Button _modelImportButton;
+        private Label _selectedModelLabel;
+        private string _selectedModelId = "orbis-nano";
         private Label _modelRuntimeStatus;
         private TextBox _threadsBox;
         private TextBox _contextTokensBox;
@@ -467,37 +471,83 @@ namespace OrbisAI.UI
         {
             _modelsPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
             AddText(_modelsPage, "Model Center", 34, 28, 36, TextPrimary);
-            AddText(_modelsPage, "Install a model separately, then load it from local storage", 36, 80, 19, TextMuted);
+            AddText(_modelsPage, "Choose an assistant, then import its GGUF from local storage", 36, 80, 19, TextMuted);
 
-            Panel model = AddPanel(_modelsPage, 28, 140, 1436, 390, SurfaceRaised, 1.7f);
-            AddText(model, "SUPPORTED STARTING MODEL", 28, 22, 16, Accent);
-            AddText(model, "SmolLM2 135M Instruct", 28, 62, 32, TextPrimary);
-            AddText(model, "GGUF  •  Q4_K_M  •  APPROX. 105 MB  •  APACHE-2.0", 30, 112, 18, TextMuted);
-            AddText(model, "The model weights are not bundled. Copy the GGUF to the PS4 before loading it.",
-                30, 158, 19, TextPrimary);
+            Panel model = AddPanel(_modelsPage, 28, 140, 1436, 420, SurfaceRaised, 1.7f);
+            AddText(model, "LOCAL MODEL LIBRARY", 28, 18, 16, Accent);
+            Button nano = AddButton(model, "Orbis Nano  ·  360M", 28, 54, 435, 58, true,
+                delegate { SelectModel("orbis-nano"); });
+            Button lite = AddButton(model, "Orbis Lite  ·  0.6B", 500, 54, 435, 58, false,
+                delegate { SelectModel("orbis-lite"); });
+            Button plus = AddButton(model, "Orbis Plus  ·  1.5B", 972, 54, 435, 58, false,
+                delegate { SelectModel("orbis-plus"); });
+
+            _selectedModelLabel = AddText(model, "Orbis Nano  •  SmolLM2 360M  •  Q4_K_M  •  about 271 MB",
+                30, 126, 18, TextPrimary);
+            AddText(model, "Installed model path", 30, 164, 15, TextMuted);
 
             _modelPathBox = new TextBox(1050, 23);
-            _modelPathBox.Position = new Vector2(30, 220);
+            _modelPathBox.Position = new Vector2(30, 188);
             _modelPathBox.BackgroundColor = Canvas;
             _modelPathBox.ForegroundColor = TextPrimary;
             _modelPathBox.PrimaryBackgroundColor = AccentBlue;
             _modelPathBox.PrimaryForegroundColor = TextPrimary;
-            _modelPathBox.Text = "/data/OrbisAI/models/SmolLM2-135M-Instruct-Q4_K_M.gguf";
+            _modelPathBox.Text = "/data/OrbisAI/models/nano/SmolLM2-360M-Instruct-Q4_K_M.gguf";
             model.AddChild(_modelPathBox);
 
-            _modelLoadButton = AddButton(model, "Load Model", 1110, 210, 280, 66, true,
+            _modelLoadButton = AddButton(model, "Load Installed", 1110, 180, 280, 62, false,
                 delegate { BeginModelLoad(); });
-            _modelPathBox.Links = new ControlLink { Left = _navModels, Right = _modelLoadButton, Down = _modelLoadButton };
-            _modelLoadButton.Links = new ControlLink { Left = _modelPathBox, Down = _navSettings };
 
-            Panel runtime = AddPanel(_modelsPage, 28, 560, 1436, 160, Canvas, 1.5f);
+            AddText(model, "Import source path  (full path to a local .gguf file)", 30, 254, 15, TextMuted);
+            _modelSourcePathBox = new TextBox(1050, 23);
+            _modelSourcePathBox.Position = new Vector2(30, 278);
+            _modelSourcePathBox.BackgroundColor = Canvas;
+            _modelSourcePathBox.ForegroundColor = TextPrimary;
+            _modelSourcePathBox.PrimaryBackgroundColor = AccentBlue;
+            _modelSourcePathBox.PrimaryForegroundColor = TextPrimary;
+            _modelSourcePathBox.Text = string.Empty;
+            model.AddChild(_modelSourcePathBox);
+
+            _modelImportButton = AddButton(model, "Import & Load", 1110, 270, 280, 62, true,
+                delegate { BeginModelImport(); });
+
+            nano.Links = new ControlLink { Right = lite, Down = _modelPathBox, Left = _navModels };
+            lite.Links = new ControlLink { Left = nano, Right = plus, Down = _modelPathBox };
+            plus.Links = new ControlLink { Left = lite, Down = _modelPathBox };
+            _modelPathBox.Links = new ControlLink { Up = nano, Right = _modelLoadButton, Down = _modelSourcePathBox };
+            _modelLoadButton.Links = new ControlLink { Left = _modelPathBox, Down = _modelImportButton };
+            _modelSourcePathBox.Links = new ControlLink { Up = _modelPathBox, Right = _modelImportButton };
+            _modelImportButton.Links = new ControlLink { Left = _modelSourcePathBox, Up = _modelLoadButton, Down = _navSettings };
+
+            Panel runtime = AddPanel(_modelsPage, 28, 590, 1436, 160, Canvas, 1.5f);
             AddText(runtime, "RUNTIME STATUS", 26, 18, 16, Accent);
             _modelRuntimeStatus = AddText(runtime, _inferenceInitializationError ??
                 (_inference != null && _inference.IsReady ? "MODEL READY" : "NATIVE ENGINE READY  •  NO MODEL LOADED"),
                 26, 58, 22, TextPrimary);
-            AddText(runtime, "Loading and generation run off the render thread. No model download or network fallback exists.",
+            AddText(runtime, "Imports are local-only. GGUF header and SHA-256 are checked before promotion; llama.cpp validates the model at load time.",
                 26, 104, 17, TextMuted);
             UpdateRuntimeStatus();
+        }
+
+        private void SelectModel(string modelId)
+        {
+            ModelDefinition model = ModelCatalog.Find(modelId);
+            if (model == null)
+                return;
+
+            _selectedModelId = model.Id;
+            _selectedModelLabel.Text = model.DisplayName + "  •  " + model.BaseModel +
+                "  •  " + model.Quantization + "  •  about " +
+                (model.ApproximateSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB";
+
+            string installedPath;
+            if (ModelImportService.IsInstalled(model.Id, "/data/OrbisAI", out installedPath))
+                _modelPathBox.Text = installedPath;
+            else
+                _modelPathBox.Text = Path.Combine("/data/OrbisAI", model.RelativeInstallPath);
+
+            _modelRuntimeStatus.Text = "Selected " + model.DisplayName + ". Import its local GGUF or load an installed file.";
+            _modelPathBox.Focus();
         }
 
         private void BuildSettingsPage()
@@ -1354,6 +1404,92 @@ namespace OrbisAI.UI
             result.Append(currentPrompt ?? string.Empty);
             result.Append("\n<|im_end|>\n<|im_start|>assistant\n");
             return result.ToString();
+        }
+
+        private void BeginModelImport()
+        {
+            if (_inferenceBusy)
+            {
+                _modelRuntimeStatus.Text = "Another local operation is still running.";
+                return;
+            }
+
+            if (_inference == null)
+            {
+                _modelRuntimeStatus.Text = _inferenceInitializationError ?? "Native engine is unavailable.";
+                return;
+            }
+
+            ModelDefinition selectedModel = ModelCatalog.Find(_selectedModelId);
+            string sourcePath = (_modelSourcePathBox.Text ?? string.Empty).Trim();
+            if (selectedModel == null || sourcePath.Length == 0)
+            {
+                _modelRuntimeStatus.Text = "Choose a model and enter a local GGUF source path.";
+                return;
+            }
+
+            try
+            {
+                _inference.ResetCancellation();
+            }
+            catch (Exception resetError)
+            {
+                _modelRuntimeStatus.Text = "Could not prepare import: " + resetError.Message;
+                return;
+            }
+
+            _modelImportButton.Text = "Importing...";
+            _modelLoadButton.Enabled = false;
+            _modelImportButton.Enabled = false;
+            _modelRuntimeStatus.Text = "CHECKING STORAGE AND IMPORTING LOCAL GGUF...";
+            _inferenceBusy = true;
+            int operation = Interlocked.Increment(ref _operationId);
+
+            _inferenceThread = new Thread(delegate()
+            {
+                string error = null;
+                string installedPath = null;
+                bool loaded = false;
+                try
+                {
+                    ModelImportResult result = new ModelImportService().Import(
+                        selectedModel.Id, sourcePath, "/data/OrbisAI", null);
+                    installedPath = result.InstalledPath;
+                    loaded = _inference.LoadModel(installedPath, _runtimeSettings.Copy(), out error);
+                }
+                catch (Exception workerError)
+                {
+                    error = "Model import/load failed: " + workerError.Message;
+                }
+
+                _uiActions.Enqueue(delegate
+                {
+                    _inferenceBusy = false;
+                    _inferenceThread = null;
+                    _modelImportButton.Text = "Import & Load";
+                    _modelImportButton.Enabled = true;
+                    _modelLoadButton.Enabled = true;
+
+                    if (operation != _operationId)
+                    {
+                        UpdateRuntimeStatus();
+                        return;
+                    }
+
+                    if (installedPath != null)
+                        _modelPathBox.Text = installedPath;
+
+                    _modelRuntimeStatus.Text = loaded
+                        ? selectedModel.DisplayName + " READY  •  LOCAL CPU INFERENCE"
+                        : "IMPORT FINISHED, BUT MODEL LOAD FAILED  •  " + (error ?? "Unknown error");
+                    _runtimeStatus.Text = loaded ? "Ready" : "Model couldn't be loaded";
+                    _sendButton.Text = "Send";
+                    _promptBox.Focus();
+                });
+            });
+            _inferenceThread.IsBackground = true;
+            _inferenceThread.Name = "OrbisAI local model importer";
+            _inferenceThread.Start();
         }
 
         private void BeginModelLoad()
