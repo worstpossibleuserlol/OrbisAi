@@ -42,3 +42,18 @@ Remaining target tasks:
 4. Verify the PRX export names and calling convention.
 5. Verify the Mono module-load and P/Invoke path on the target firmware.
 6. Load a real GGUF file on a PS4 and measure peak memory, tokens per second, load time, thermal behavior, and UI responsiveness.
+
+
+## Real GGUF model integration test
+
+CI compiles the `orbisai_model_smoke_test` program to verify that the native bridge remains buildable. It does not run model inference in CI because model weights are not stored in this repository.
+
+With the exact three GGUF files locally available, run:
+
+```sh
+cmake -S engine -B build/llama-host -DCMAKE_BUILD_TYPE=Release
+cmake --build build/llama-host --target orbisai_model_smoke_test --parallel 2
+sh scripts/run-model-smoke-tests.sh /path/to/nano.gguf /path/to/qwen3.gguf /path/to/qwen2.5.gguf
+```
+
+The runner loads each actual file, verifies its expected GGUF architecture (`llama`, `qwen3`, or `qwen2`), formats a system/user conversation with the file's embedded chat template, generates a short answer, and unloads the model before testing the next file. This host check is separate from PS4 installation, PRX loading, inference and performance verification.
