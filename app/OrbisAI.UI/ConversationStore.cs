@@ -855,8 +855,8 @@ namespace OrbisAI.UI
     }
 
 
-    // Preserve a selection only while its record remains in the currently
-    // visible (filtered and capped) history list.
+    // Preserve a selection only while its record remains in the current
+    // filtered, paged history window.
     internal static class ConversationHistorySelection
     {
         public static ulong PreserveVisibleSelection(
@@ -864,13 +864,23 @@ namespace OrbisAI.UI
             IList<StoredConversation> conversations,
             int visibleLimit)
         {
-            if (previousSelectedId == 0 || conversations == null || visibleLimit <= 0)
+            return PreserveVisibleSelection(previousSelectedId, conversations, 0, visibleLimit);
+        }
+
+        public static ulong PreserveVisibleSelection(
+            ulong previousSelectedId,
+            IList<StoredConversation> conversations,
+            int startIndex,
+            int visibleCount)
+        {
+            if (previousSelectedId == 0 || conversations == null ||
+                startIndex < 0 || visibleCount <= 0 || startIndex >= conversations.Count)
                 return 0;
 
-            int count = Math.Min(visibleLimit, conversations.Count);
+            int count = Math.Min(visibleCount, conversations.Count - startIndex);
             for (int index = 0; index < count; index++)
             {
-                StoredConversation conversation = conversations[index];
+                StoredConversation conversation = conversations[startIndex + index];
                 if (conversation != null && conversation.Id == previousSelectedId)
                     return previousSelectedId;
             }

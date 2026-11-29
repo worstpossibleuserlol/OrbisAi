@@ -54,6 +54,21 @@ namespace OrbisAI.UI
             };
         }
 
+        public bool HasSameValues(RuntimeInferenceSettings other)
+        {
+            return other != null &&
+                Threads == other.Threads &&
+                ContextTokens == other.ContextTokens &&
+                MaxNewTokens == other.MaxNewTokens &&
+                Temperature == other.Temperature &&
+                TopP == other.TopP &&
+                TopK == other.TopK &&
+                RepeatPenalty == other.RepeatPenalty &&
+                RepeatLastN == other.RepeatLastN &&
+                string.Equals(ModelId, other.ModelId, StringComparison.Ordinal) &&
+                string.Equals(ModelLibraryRoot, other.ModelLibraryRoot, StringComparison.Ordinal);
+        }
+
         public bool Validate(out string error)
         {
             bool validPathEncoding = false;

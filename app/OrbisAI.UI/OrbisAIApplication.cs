@@ -85,6 +85,7 @@ namespace OrbisAI.UI
         private Button _saveSettingsButton;
         private Label _settingsStatus;
         private RuntimeInferenceSettings _runtimeSettings = RuntimeInferenceSettings.Defaults();
+        private RuntimeInferenceSettings _loadedRuntimeSettings;
         private RuntimeSettingsStore _settingsStore;
         private WorkspaceMetadataStore _workspaceMetadataStore;
         private PromptLibraryStore _promptLibraryStore;
@@ -97,6 +98,7 @@ namespace OrbisAI.UI
         private ConversationStore _conversationStore;
         private StoredConversation _currentConversation;
         private ulong _selectedHistoryId;
+        private int _historyPageIndex;
         private string _storageError;
 #if ORBIS
         private Ps4ConversationStorage _ps4Storage;
@@ -146,6 +148,8 @@ namespace OrbisAI.UI
         private Button _editLastPromptButton;
         private Button _regenerateButton;
         private Button _historyBackButton;
+        private Button _historyPreviousButton;
+        private Button _historyNextButton;
         private Button _historyOpenButton;
         private Button _historySearchButton;
         private Button _historyClearSearchButton;
@@ -532,6 +536,9 @@ namespace OrbisAI.UI
 
             _modelSelectorButton.Links = new ControlLink { Left = _navChat, Down = _promptBox };
             _historyBackButton.Links = new ControlLink { Left = _navHistory, Up = _navHistory, Down = _navChat };
+            _historyFolderSaveButton.Links = new ControlLink { Left = _historyFolderBox, Right = _historyPreviousButton, Up = _historyOpenButton };
+            _historyPreviousButton.Links = new ControlLink { Left = _historyFolderSaveButton, Right = _historyNextButton, Up = _historyOpenButton };
+            _historyNextButton.Links = new ControlLink { Left = _historyPreviousButton, Up = _historyOpenButton };
             _promptBox.Links = new ControlLink { Left = _modelSelectorButton, Right = _sendButton, Up = _modelSelectorButton, Down = _sendButton };
             _sendButton.Links = new ControlLink { Left = _promptBox, Right = _editLastPromptButton, Up = _promptBox, Down = _promptBox };
             _editLastPromptButton.Links = new ControlLink { Left = _sendButton, Right = _regenerateButton, Up = _promptBox, Down = _promptBox };
@@ -640,11 +647,16 @@ namespace OrbisAI.UI
             _historySearchBox.PrimaryForegroundColor = TextPrimary;
             card.AddChild(_historySearchBox);
             _historySearchButton = AddButton(card, "Search", 900, 78, 210, 58, true,
-                delegate { RefreshHistory(); });
+                delegate
+                {
+                    _historyPageIndex = 0;
+                    RefreshHistory();
+                });
             _historyClearSearchButton = AddButton(card, "Clear", 1124, 78, 210, 58, false,
                 delegate
                 {
                     _historySearchBox.Text = string.Empty;
+                    _historyPageIndex = 0;
                     RefreshHistory();
                     _historySearchBox.Focus();
                 });
@@ -671,9 +683,30 @@ namespace OrbisAI.UI
             _historyPage.AddChild(_historyFolderBox);
             _historyFolderSaveButton = AddButton(_historyPage, "Save Folder", 940, 738, 260, 62, false,
                 delegate { SaveSelectedConversationFolder(); });
+            _historyPreviousButton = AddButton(_historyPage, "Previous", 1216, 738, 120, 62, false,
+                delegate
+                {
+                    if (_historyPageIndex > 0)
+                    {
+                        _historyPageIndex--;
+                        RefreshHistory();
+                        _historyPreviousButton.Focus();
+                    }
+                });
+            _historyNextButton = AddButton(_historyPage, "Next", 1344, 738, 120, 62, false,
+                delegate
+                {
+                    _historyPageIndex++;
+                    RefreshHistory();
+                    _historyNextButton.Focus();
+                });
+            _historyPreviousButton.Enabled = false;
+            _historyNextButton.Enabled = false;
             _historyPinButton.Links = new ControlLink { Right = _historyFolderBox, Up = _historyOpenButton };
             _historyFolderBox.Links = new ControlLink { Left = _historyPinButton, Right = _historyFolderSaveButton, Up = _historyOpenButton };
-            _historyFolderSaveButton.Links = new ControlLink { Left = _historyFolderBox, Up = _historyOpenButton };
+            _historyFolderSaveButton.Links = new ControlLink { Left = _historyFolderBox, Right = _historyPreviousButton, Up = _historyOpenButton };
+            _historyPreviousButton.Links = new ControlLink { Left = _historyFolderSaveButton, Right = _historyNextButton, Up = _historyOpenButton };
+            _historyNextButton.Links = new ControlLink { Left = _historyPreviousButton, Up = _historyOpenButton };
 
             AddText(_historyPage, "Pin important chats or assign a folder. Search also matches folder names.",
                 32, 820, 17, TextMuted);
@@ -1454,8 +1487,8 @@ namespace OrbisAI.UI
 
                 _runtimeSettings = candidate;
                 _settingsStatus.Text = _settingsStore != null
-                    ? "Settings saved locally. Reload the model to apply these values."
-                    : "Settings updated for this session only; PS4 Savedata is unavailable.";
+                    ? "Settings saved locally. Reload the selected model to apply these values."
+                    : "Settings updated for this session only. Reload the selected model to apply these values.";
             }
             catch (Exception error)
             {
@@ -1512,6 +1545,8 @@ namespace OrbisAI.UI
                 _runtimeStatus.Text = "Prompt Library requires PS4 Savedata workspace storage.";
                 return;
             }
+            if (string.IsNullOrWhiteSpace(_customSystemPromptBox.Text))
+                _customSystemPromptBox.Text = PromptLibraryStoreDefaultSystemPrompt();
             RefreshPromptLibrary();
             _promptLibraryOverlay.Visible = true;
             if (_promptPresetButtons.Count > 0) _promptPresetButtons[0].Focus();
@@ -2118,7 +2153,6 @@ namespace OrbisAI.UI
                 return;
 
             PersistComposerDraft();
-            CancelActiveOperation(true);
 
             StoredConversation conversation;
             try
@@ -2138,6 +2172,7 @@ namespace OrbisAI.UI
                 return;
             }
 
+            CancelActiveOperation(true);
             _currentConversation = conversation;
             ClearTranscript();
             _chatTitle.Text = conversation.Title;
@@ -2173,6 +2208,8 @@ namespace OrbisAI.UI
             _historyEntries.ScrollY = 0;
             _historyButtons.Clear();
             _selectedHistoryId = 0;
+            if (_historyPreviousButton != null) _historyPreviousButton.Enabled = false;
+            if (_historyNextButton != null) _historyNextButton.Enabled = false;
 
             if (_conversationStore == null)
             {
@@ -2247,12 +2284,25 @@ namespace OrbisAI.UI
                             : "No conversations match this search. Try another phrase or clear the search.",
                         26, 30, 22, TextMuted);
 
-                int visible = Math.Min(100, conversations.Count);
+                const int historyPageSize = 100;
+                int pageCount = Math.Max(1, (conversations.Count + historyPageSize - 1) / historyPageSize);
+                if (_historyPageIndex >= pageCount)
+                    _historyPageIndex = pageCount - 1;
+                if (_historyPageIndex < 0)
+                    _historyPageIndex = 0;
+
+                int startIndex = _historyPageIndex * historyPageSize;
+                int visible = Math.Min(historyPageSize, Math.Max(0, conversations.Count - startIndex));
                 _selectedHistoryId = ConversationHistorySelection.PreserveVisibleSelection(
-                    previouslySelectedHistoryId, conversations, visible);
+                    previouslySelectedHistoryId, conversations, startIndex, visible);
+                _historyPreviousButton.Enabled = _historyPageIndex > 0;
+                _historyNextButton.Enabled = _historyPageIndex + 1 < pageCount;
+                _historySummary.Text += "  ·  Page " + (_historyPageIndex + 1).ToString(CultureInfo.InvariantCulture) +
+                    "/" + pageCount.ToString(CultureInfo.InvariantCulture);
+
                 for (int i = 0; i < visible; i++)
                 {
-                    StoredConversation item = conversations[i];
+                    StoredConversation item = conversations[startIndex + i];
                     ConversationWorkspaceMetadata itemMetadata = _workspaceMetadataStore == null
                         ? new ConversationWorkspaceMetadata() : _workspaceMetadataStore.Get(item.Id);
                     string label = (itemMetadata.Pinned ? "★  " : string.Empty) + item.Title +
@@ -2265,7 +2315,9 @@ namespace OrbisAI.UI
                             _selectedHistoryId = item.Id;
                             for (int j = 0; j < _historyButtons.Count; j++)
                                 _historyButtons[j].Primary = _historyButtons[j] == entry;
-                            _historySummary.Text = item.Title + "  •  " + item.MessageCount + " message(s)";
+                            _historySummary.Text = item.Title + "  •  " + item.MessageCount + " message(s)" +
+                                "  ·  Page " + (_historyPageIndex + 1).ToString(CultureInfo.InvariantCulture) +
+                                "/" + pageCount.ToString(CultureInfo.InvariantCulture);
                             UpdateHistoryMetadataControls(item.Id);
                         });
                     entry.Primary = item.Id == _selectedHistoryId;
@@ -2320,7 +2372,9 @@ namespace OrbisAI.UI
                 _historyDeleteButton.Links = new ControlLink { Left = _historyRenameButton, Right = _historyPinButton, Up = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : _historySearchBox };
                 _historyPinButton.Links = new ControlLink { Left = _historyDeleteButton, Right = _historyFolderBox, Down = _historyFolderBox };
                 _historyFolderBox.Links = new ControlLink { Left = _historyPinButton, Right = _historyFolderSaveButton, Up = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : _historySearchBox };
-                _historyFolderSaveButton.Links = new ControlLink { Left = _historyFolderBox, Up = _historyPinButton };
+                _historyFolderSaveButton.Links = new ControlLink { Left = _historyFolderBox, Right = _historyPreviousButton, Up = _historyPinButton };
+                _historyPreviousButton.Links = new ControlLink { Left = _historyFolderSaveButton, Right = _historyNextButton, Up = _historyPinButton };
+                _historyNextButton.Links = new ControlLink { Left = _historyPreviousButton, Up = _historyPinButton };
             }
             catch (Exception error)
             {
@@ -2366,7 +2420,13 @@ namespace OrbisAI.UI
             {
                 _conversationStore.Rename(_selectedHistoryId, _renameBox.Text);
                 if (_currentConversation != null && _currentConversation.Id == _selectedHistoryId)
-                    _currentConversation = _conversationStore.Load(_selectedHistoryId);
+                {
+                    StoredConversation renamedConversation = _conversationStore.Load(_selectedHistoryId);
+                    if (renamedConversation == null)
+                        throw new InvalidOperationException("The renamed conversation could not be reloaded.");
+                    _currentConversation = renamedConversation;
+                    _chatTitle.Text = _currentConversation.Title;
+                }
                 _renameOverlay.Visible = false;
                 RefreshHistory();
             }
@@ -2797,8 +2857,11 @@ namespace OrbisAI.UI
                 ? null : _activeSystemPrompt;
             IList<StoredMessage> history = _currentConversation == null
                 ? null : _currentConversation.Messages;
+            uint activeContextTokens = _inference != null && _inference.IsReady && _loadedRuntimeSettings != null
+                ? _loadedRuntimeSettings.ContextTokens
+                : _runtimeSettings.ContextTokens;
             return ConversationContextBuilder.Build(history, currentPrompt,
-                _runtimeSettings.ContextTokens, systemPrompt, out error);
+                activeContextTokens, systemPrompt, out error);
         }
 
         
@@ -2825,9 +2888,12 @@ namespace OrbisAI.UI
                 _modelRuntimeStatus.Text = "Select a model from the built-in library.";
                 return;
             }
-            if (_inference.IsReady && string.Equals(_loadedModelId, selectedModel.Id, StringComparison.Ordinal))
+            if (_inference.IsReady &&
+                string.Equals(_loadedModelId, selectedModel.Id, StringComparison.Ordinal) &&
+                _loadedRuntimeSettings != null &&
+                _loadedRuntimeSettings.HasSameValues(_runtimeSettings))
             {
-                _modelRuntimeStatus.Text = selectedModel.DisplayName + " is already loaded and ready.";
+                _modelRuntimeStatus.Text = selectedModel.DisplayName + " is already loaded with the selected settings.";
                 return;
             }
 
@@ -2916,9 +2982,15 @@ namespace OrbisAI.UI
                     _modelLoadButton.Enabled = true;
                     _modelLoadButton.Text = "Load Selected Model";
                     if (loaded)
+                    {
                         _loadedModelId = selectedModel.Id;
+                        _loadedRuntimeSettings = loadSettings.Copy();
+                    }
                     else if (!_inference.IsReady)
+                    {
                         _loadedModelId = null;
+                        _loadedRuntimeSettings = null;
+                    }
 
                     if (operation != _operationId)
                     {

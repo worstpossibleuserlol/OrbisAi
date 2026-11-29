@@ -21,6 +21,8 @@ namespace OrbisAI.Storage.Tests
         {
             Directory.CreateDirectory(root);
             RunContextTests();
+            RunHistorySelectionTests();
+            RunRuntimeSettingsTests();
             RunStreamingUtf8DecoderTests();
             RunMarkdownTests();
             RunMetadataTests(Path.Combine(root, "metadata"));
@@ -28,6 +30,45 @@ namespace OrbisAI.Storage.Tests
             RunDraftTests(Path.Combine(root, "drafts"));
             RunBenchmarkTests(Path.Combine(root, "benchmarks"));
             Console.WriteLine("Workspace feature tests passed (" + _assertions + " assertions).");
+        }
+
+        private static void RunHistorySelectionTests()
+        {
+            List<StoredConversation> conversations = new List<StoredConversation>
+            {
+                new StoredConversation { Id = 11 },
+                new StoredConversation { Id = 22 },
+                new StoredConversation { Id = 33 },
+                new StoredConversation { Id = 44 }
+            };
+            Assert(ConversationHistorySelection.PreserveVisibleSelection(22, conversations, 0, 2) == 22,
+                "history selection is preserved on the first page");
+            Assert(ConversationHistorySelection.PreserveVisibleSelection(33, conversations, 2, 2) == 33,
+                "history selection is preserved on later pages");
+            Assert(ConversationHistorySelection.PreserveVisibleSelection(22, conversations, 2, 2) == 0,
+                "history selection is cleared when it is outside the visible page");
+        }
+
+        private static void RunRuntimeSettingsTests()
+        {
+            RuntimeInferenceSettings active = RuntimeInferenceSettings.Defaults();
+            Assert(active.HasSameValues(active.Copy()),
+                "copied runtime settings are recognized as identical");
+
+            RuntimeInferenceSettings pending = active.Copy();
+            pending.ContextTokens += 128;
+            Assert(!active.HasSameValues(pending),
+                "a changed context length requires a model reload");
+
+            pending = active.Copy();
+            pending.ModelLibraryRoot = "/different/model/root";
+            Assert(!active.HasSameValues(pending),
+                "a changed model library root requires a model reload");
+
+            pending = active.Copy();
+            pending.Temperature += 0.1f;
+            Assert(!active.HasSameValues(pending),
+                "changed sampling parameters require a model reload");
         }
 
         private static void RunContextTests()
