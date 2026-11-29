@@ -495,7 +495,7 @@ namespace OrbisAI.UI
             _contextTokensBox.Links = new ControlLink { Left = _threadsBox, Right = _maxNewTokensBox, Down = _topPBox };
             _maxNewTokensBox.Links = new ControlLink { Left = _contextTokensBox, Down = _saveSettingsButton };
             _temperatureBox.Links = new ControlLink { Up = _threadsBox, Right = _topPBox, Down = _saveSettingsButton };
-            _topPBox.Links = new ControlLink { Left = _temperatureBox, Up = _contextTokensBox, Right = _saveSettingsButton };
+            _topPBox.Links = new ControlLink { Left = _temperatureBox, Up = _contextTokensBox, Right = _topKBox };
             _topKBox.Links = new ControlLink { Left = _topPBox, Up = _maxNewTokensBox, Down = _saveSettingsButton };
             _saveSettingsButton.Links = new ControlLink { Up = _topKBox, Left = _topPBox, Down = _navAbout };
         }
@@ -1008,7 +1008,7 @@ namespace OrbisAI.UI
                     _lastTokensPerSecond.ToString("0.0", CultureInfo.InvariantCulture) + " tokens/s; " +
                     Math.Round(_lastCharactersPerSecond).ToString("N0", CultureInfo.InvariantCulture) + " chars/s)"),
                 "Settings: " + _runtimeSettings.Threads + " threads  •  " + _runtimeSettings.ContextTokens +
-                    " context tokens  •  " + _runtimeSettings.MaxNewTokens + " output tokens",
+                    " context tokens  •  " + _runtimeSettings.MaxNewTokens + " output tokens  •  top-k " + _runtimeSettings.TopK,
                 "Conversation storage: " + storage,
                 "Storage warning: " + (_storageError ?? "none"),
                 "Native initialization: " + (_inferenceInitializationError ?? "none"),
@@ -1039,16 +1039,28 @@ namespace OrbisAI.UI
             lines.Add("Same three prompts, run locally. Select each model in Model Center and run again to compare:");
             foreach (string id in ids)
             {
-                BenchmarkRunRecord latest = null;
-                for (int i = records.Count - 1; i >= 0; i--)
-                    if (records[i].ModelId == id) { latest = records[i]; break; }
+                List<BenchmarkRunRecord> recent = new List<BenchmarkRunRecord>();
+                for (int i = records.Count - 1; i >= 0 && recent.Count < 3; i--)
+                    if (records[i].ModelId == id) recent.Add(records[i]);
                 ModelDefinition model = ModelCatalog.Find(id);
                 string name = model == null ? id : model.DisplayName;
-                lines.Add(latest == null
-                    ? name + ": not benchmarked yet"
-                    : name + ": " + latest.TokensPerSecond.ToString("0.0", CultureInfo.InvariantCulture) +
-                      " tokens/s · " + latest.GeneratedTokens + " tokens · " +
-                      latest.ElapsedMilliseconds + " ms");
+                if (recent.Count == 0)
+                {
+                    lines.Add(name + ": not benchmarked yet");
+                }
+                else
+                {
+                    long tokens = 0;
+                    long milliseconds = 0;
+                    foreach (BenchmarkRunRecord record in recent)
+                    {
+                        tokens += record.GeneratedTokens;
+                        milliseconds += record.ElapsedMilliseconds;
+                    }
+                    lines.Add(name + ": " +
+                        (tokens * 1000.0 / Math.Max(1L, milliseconds)).ToString("0.0", CultureInfo.InvariantCulture) +
+                        " tokens/s average across " + recent.Count + " test(s)");
+                }
             }
             _benchmarkSummaryLabel.Text = string.Join("\n", lines);
         }
