@@ -394,7 +394,10 @@ namespace OrbisAI.UI
                     File.Move(_backup, _path);
                 }
             }
-            if (File.Exists(_temporary)) File.Delete(_temporary);
+            // A valid live store is usable even if its stale write temp cannot
+            // be removed; new writes replace the temp atomically.
+            try { if (File.Exists(_temporary)) File.Delete(_temporary); }
+            catch { }
         }
 
         private void AtomicWrite(string value)
@@ -659,7 +662,10 @@ namespace OrbisAI.UI
                     File.Move(_backup, _path);
                 }
             }
-            if (File.Exists(_temporary)) File.Delete(_temporary);
+            // A valid live store is usable even if its stale write temp cannot
+            // be removed; new writes replace the temp atomically.
+            try { if (File.Exists(_temporary)) File.Delete(_temporary); }
+            catch { }
         }
     }
 
@@ -758,7 +764,9 @@ namespace OrbisAI.UI
             // Remove the backup before the live file. If the console loses power
             // during Clear(), recovery must never resurrect the old draft from .bak.
             if (File.Exists(backup)) File.Delete(backup);
-            if (File.Exists(temporary)) File.Delete(temporary);
+            // A stale write temp is disposable; it must not block clearing a draft.
+            try { if (File.Exists(temporary)) File.Delete(temporary); }
+            catch { }
             if (File.Exists(path)) File.Delete(path);
         }
 
@@ -776,7 +784,9 @@ namespace OrbisAI.UI
                     File.Move(backup, path);
                 }
             }
-            if (File.Exists(temporary)) File.Delete(temporary);
+            // Stale temp data is not authoritative; keep the live draft usable.
+            try { if (File.Exists(temporary)) File.Delete(temporary); }
+            catch { }
         }
     }
 
@@ -954,7 +964,10 @@ namespace OrbisAI.UI
                     File.Move(_backup, _path);
                 }
             }
-            if (File.Exists(_temporary)) File.Delete(_temporary);
+            // A valid live store is usable even if its stale write temp cannot
+            // be removed; new writes replace the temp atomically.
+            try { if (File.Exists(_temporary)) File.Delete(_temporary); }
+            catch { }
         }
     }
 }
