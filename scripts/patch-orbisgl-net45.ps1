@@ -2349,7 +2349,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
-            if (Header.ChunkID != "RIFF" || Header.Data.RiffType != "WAVE")
+            if (Header.ChunkID != "RIFF" || Header.Data.RiffType != "WAVE" || Header.ChunkSize < 4)
                 throw new NotSupportedException("Invalid or Unsupported WAV file");
 '@ @'
             if (Header.ChunkID != "RIFF" || Header.Data.RiffType != "WAVE" || Header.ChunkSize < 4)
@@ -2362,7 +2362,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
-            while (Stream.PeekChar() != -1)
+            while (Stream.BaseStream.Position + 8 <= Stream.BaseStream.Length)
             {
                 ReadChunk();
             }
