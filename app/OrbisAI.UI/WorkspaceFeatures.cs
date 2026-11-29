@@ -806,17 +806,40 @@ namespace OrbisAI.UI
             string path = GetPath(conversationId);
             string temporary = path + ".tmp";
             string backup = path + ".bak";
-            // Remove the backup before the live file. If the console loses power
-            // during Clear(), recovery must never resurrect the old draft from .bak.
+            string clearIntent = path + ".clear";
+
+            // Write and flush a tombstone before deleting the draft. If power is
+            // lost after this point, recovery finishes the clear instead of
+            // treating an old backup or live file as a draft to restore.
+            using (FileStream marker = new FileStream(clearIntent, FileMode.Create,
+                FileAccess.Write, FileShare.None))
+            {
+                marker.WriteByte(1);
+                marker.Flush(true);
+            }
+
             if (File.Exists(backup)) File.Delete(backup);
-            // A stale write temp is disposable; it must not block clearing a draft.
-            try { if (File.Exists(temporary)) File.Delete(temporary); }
-            catch { }
+            if (File.Exists(temporary)) File.Delete(temporary);
             if (File.Exists(path)) File.Delete(path);
+
+            // This is the final commit step. If marker deletion fails, the next
+            // recovery pass safely repeats the clear operation.
+            if (File.Exists(clearIntent)) File.Delete(clearIntent);
         }
 
         private static void Recover(string path, string temporary, string backup)
         {
+            string clearIntent = path + ".clear";
+            if (File.Exists(clearIntent))
+            {
+                // A persisted clear intent takes precedence over backup recovery.
+                if (File.Exists(path)) File.Delete(path);
+                if (File.Exists(backup)) File.Delete(backup);
+                if (File.Exists(temporary)) File.Delete(temporary);
+                File.Delete(clearIntent);
+                return;
+            }
+
             if (File.Exists(backup))
             {
                 if (File.Exists(path))
