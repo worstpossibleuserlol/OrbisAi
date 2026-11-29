@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 using OrbisAI.UI;
 
 namespace OrbisAI.Storage.Tests
@@ -32,7 +33,7 @@ namespace OrbisAI.Storage.Tests
                 "installed model checksum and sidecar verify");
             Assert(verifiedPath == result.InstalledPath, "installed path is stable");
 
-            rejected = false;
+            bool rejected = false;
             try { importer.Import("orbis-nano", source, dataRoot, null); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "GGUF architecture cannot be imported into the wrong assistant slot");
@@ -46,7 +47,7 @@ namespace OrbisAI.Storage.Tests
 
             byte[] original = File.ReadAllBytes(result.InstalledPath);
             WriteFakeGguf(source, 2048, "qwen3", true);
-            bool rejected = false;
+            rejected = false;
             try
             {
                 importer.Import("orbis-lite", source, dataRoot, new string('0', 64));
