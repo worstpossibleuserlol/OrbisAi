@@ -51,6 +51,18 @@ namespace OrbisAI.Storage.Tests
             Assert(BuiltInToolService.BuildPrompt(BuiltInToolKind.Summarize,
                 new string('x', BuiltInToolService.MaximumInputCharacters + 1), null, out error) == null,
                 "model-assisted tool enforces input size");
+            Assert(BuiltInToolService.BuildPrompt(BuiltInToolKind.Summarize,
+                "before" + '\0' + "after", null, out error) == null &&
+                error.IndexOf("NUL", StringComparison.OrdinalIgnoreCase) >= 0,
+                "model-assisted tool rejects embedded NUL before native string marshaling");
+            Assert(BuiltInToolService.BuildPrompt(BuiltInToolKind.WritingAssistant,
+                "invalid " + (char)0xD800, null, out error) == null &&
+                error.IndexOf("Unicode", StringComparison.OrdinalIgnoreCase) >= 0,
+                "model-assisted tool rejects malformed UTF-16 before UTF-8 conversion");
+            Assert(BuiltInToolService.BuildPrompt(BuiltInToolKind.Translate,
+                "Hello", "English" + '\0' + "French", out error) == null &&
+                error.IndexOf("NUL", StringComparison.OrdinalIgnoreCase) >= 0,
+                "translator rejects NUL in the target language");
             Assert(!BuiltInToolService.RequiresModel(BuiltInToolKind.Calculator) &&
                 BuiltInToolService.RequiresModel(BuiltInToolKind.WritingAssistant),
                 "calculator is deterministic and writing assistant uses the local model");

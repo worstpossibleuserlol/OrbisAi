@@ -84,6 +84,11 @@ namespace OrbisAI.UI
                 error = "Tool input is limited to " + MaximumInputCharacters + " characters.";
                 return null;
             }
+            if (!IsValidNativeText(text))
+            {
+                error = "Tool input must contain valid Unicode text and cannot contain NUL characters.";
+                return null;
+            }
             if (!RequiresModel(tool))
             {
                 error = "Calculator does not require a language model.";
@@ -103,6 +108,11 @@ namespace OrbisAI.UI
                     if (language.Length == 0 || language.Length > 48)
                     {
                         error = "Enter a target language (up to 48 characters).";
+                        return null;
+                    }
+                    if (!IsValidNativeText(language))
+                    {
+                        error = "Target language must contain valid Unicode text and cannot contain NUL characters.";
                         return null;
                     }
                     instruction = "Translate the supplied text into the requested target language. Preserve meaning, names, numbers and formatting. If a phrase is ambiguous, note that briefly instead of inventing meaning.";
@@ -126,6 +136,22 @@ namespace OrbisAI.UI
                 new ToolPromptMessage { Role = "system", Content = instruction },
                 new ToolPromptMessage { Role = "user", Content = userText }
             };
+        }
+
+        private static bool IsValidNativeText(string value)
+        {
+            if (value == null || value.IndexOf('\0') >= 0)
+                return false;
+
+            try
+            {
+                new UTF8Encoding(false, true).GetByteCount(value);
+                return true;
+            }
+            catch (EncoderFallbackException)
+            {
+                return false;
+            }
         }
 
         private sealed class ExpressionParser
