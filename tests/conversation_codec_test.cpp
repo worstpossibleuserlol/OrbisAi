@@ -83,12 +83,12 @@ int main() {
     assert(!ConversationCodec::write(invalidTitleOutput, invalidUtf8, &error));
 
     invalidUtf8 = original;
-    invalidUtf8.messages[0].text = std::string("before") + char(0) + "after";
+    invalidUtf8.messages[0].text = std::string("bad ") + static_cast<char>(0xc0);
     std::stringstream invalidMessageOutput(std::ios::in | std::ios::out | std::ios::binary);
     assert(!ConversationCodec::write(invalidMessageOutput, invalidUtf8, &error));
 
     invalidUtf8 = original;
-    invalidUtf8.messages[0].text = std::string("before\\0after", 12);
+    invalidUtf8.messages[0].text = std::string("before") + char(0) + "after";
     std::stringstream nulMessageOutput(std::ios::in | std::ios::out | std::ios::binary);
     assert(!ConversationCodec::write(nulMessageOutput, invalidUtf8, &error));
 
