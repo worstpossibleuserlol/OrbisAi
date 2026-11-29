@@ -338,9 +338,15 @@ namespace OrbisAI.UI
                     !ulong.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out id) ||
                     id == 0 || (parts[1] != "0" && parts[1] != "1"))
                     throw new InvalidDataException("Conversation metadata contains an invalid record.");
+                if (_items.ContainsKey(id))
+                    throw new InvalidDataException("Conversation metadata contains a duplicate identifier.");
+
                 string folder;
-                try { folder = Encoding.UTF8.GetString(Convert.FromBase64String(parts[2])); }
+                byte[] folderBytes;
+                try { folderBytes = Convert.FromBase64String(parts[2]); }
                 catch (FormatException) { throw new InvalidDataException("Conversation folder metadata is malformed."); }
+                try { folder = new UTF8Encoding(false, true).GetString(folderBytes); }
+                catch (DecoderFallbackException) { throw new InvalidDataException("Conversation folder metadata is not valid UTF-8."); }
                 folder = NormalizeFolder(folder);
                 _items[id] = new ConversationWorkspaceMetadata
                 {
@@ -546,6 +552,7 @@ namespace OrbisAI.UI
             string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
             if (lines.Length == 0 || lines[0] != Header || lines.Length - 1 > MaximumCustomPresets)
                 throw new InvalidDataException("Prompt library header or entry count is invalid.");
+            HashSet<string> identifiers = new HashSet<string>(StringComparer.Ordinal);
             for (int index = 1; index < lines.Length; index++)
             {
                 string[] parts = lines[index].Split('\t');
@@ -559,13 +566,21 @@ namespace OrbisAI.UI
                         SystemPrompt = Decode(parts[2]), PromptTemplate = Decode(parts[3]),
                         BuiltIn = false
                     };
-                    if (value.Id.Length != 32 || value.Name.Length == 0 ||
-                        value.Name.Length > 40 || value.SystemPrompt.Length == 0 ||
-                        value.SystemPrompt.Length > 2048 || value.PromptTemplate.Length > 4096)
-                        throw new InvalidDataException("Prompt library record exceeds its field limits.");
+                    bool validId = value.Id.Length == 32;
+                    for (int character = 0; validId && character < value.Id.Length; character++)
+                        validId = Uri.IsHexDigit(value.Id[character]);
+
+                    if (!validId || value.Name.Length == 0 || value.Name.Length > 40 ||
+                        value.Name != value.Name.Trim() ||
+                        value.Name.IndexOf('\n') >= 0 || value.Name.IndexOf('\r') >= 0 ||
+                        value.SystemPrompt.Length == 0 || value.SystemPrompt.Length > 2048 ||
+                        value.SystemPrompt != value.SystemPrompt.Trim() ||
+                        value.PromptTemplate.Length > 4096 || !identifiers.Add(value.Id))
+                        throw new InvalidDataException("Prompt library record is invalid or duplicates another preset.");
                     _custom.Add(value);
                 }
                 catch (FormatException) { throw new InvalidDataException("Prompt library record is not valid Base64."); }
+                catch (DecoderFallbackException) { throw new InvalidDataException("Prompt library record contains invalid UTF-8."); }
             }
         }
 
@@ -653,6 +668,8 @@ namespace OrbisAI.UI
 
         private string GetPath(ulong conversationId)
         {
+            if (conversationId == 0)
+                throw new ArgumentOutOfRangeException("conversationId", "Drafts require a nonzero conversation identifier.");
             return Path.Combine(_directory, "composer-draft-" +
                 conversationId.ToString(CultureInfo.InvariantCulture) + ".dat");
         }
@@ -835,8 +852,11 @@ namespace OrbisAI.UI
                     !long.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out characters))
                     throw new InvalidDataException("Benchmark history contains an invalid record.");
                 string modelId;
-                try { modelId = Encoding.UTF8.GetString(Convert.FromBase64String(parts[0])); }
+                byte[] modelIdBytes;
+                try { modelIdBytes = Convert.FromBase64String(parts[0]); }
                 catch (FormatException) { throw new InvalidDataException("Benchmark model identifier is malformed."); }
+                try { modelId = new UTF8Encoding(false, true).GetString(modelIdBytes); }
+                catch (DecoderFallbackException) { throw new InvalidDataException("Benchmark model identifier is not valid UTF-8."); }
                 string response = string.Empty;
                 if (!legacy)
                 {
