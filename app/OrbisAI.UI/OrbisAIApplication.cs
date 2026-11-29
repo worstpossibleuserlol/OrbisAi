@@ -572,7 +572,19 @@ namespace OrbisAI.UI
             _toolClearButton.Links = new ControlLink { Left = _toolRunButton, Right = _toolUseResultButton, Up = _toolInputBox, Down = _toolUseResultButton };
             _toolUseResultButton.Links = new ControlLink { Left = _toolClearButton, Up = _toolRunButton };
 
-            _diagnosticsRefreshButton.Links = new ControlLink { Left = _navDiagnostics, Up = _navDiagnostics, Down = _navSettings };
+            _diagnosticsRefreshButton.Links = new ControlLink
+            {
+                Left = _navDiagnostics,
+                Up = _navDiagnostics,
+                Down = _navSettings,
+                Right = _benchmarkButton
+            };
+            _benchmarkButton.Links = new ControlLink
+            {
+                Left = _diagnosticsRefreshButton,
+                Up = _diagnosticsRefreshButton,
+                Down = _navSettings
+            };
             _threadsBox.Links = new ControlLink { Left = _navSettings, Right = _contextTokensBox, Down = _temperatureBox };
             _contextTokensBox.Links = new ControlLink { Left = _threadsBox, Right = _maxNewTokensBox, Down = _topPBox };
             _maxNewTokensBox.Links = new ControlLink { Left = _contextTokensBox, Down = _saveSettingsButton };
@@ -1339,9 +1351,9 @@ namespace OrbisAI.UI
                     _inferenceThread = null;
                     _sendButton.Text = "Send";
                     _benchmarkButton.Enabled = true;
-                    if (operation == _operationId)
-                        _benchmarkSummaryLabel.Text = resultText;
                     RefreshBenchmarkSummary();
+                    if (operation == _operationId)
+                        _benchmarkSummaryLabel.Text = resultText + "\n\n" + _benchmarkSummaryLabel.Text;
                     UpdateDiagnostics();
                 });
             });
@@ -1550,6 +1562,8 @@ namespace OrbisAI.UI
                 _runtimeStatus.Text = "Prompt Library requires PS4 Savedata workspace storage.";
                 return;
             }
+            if (string.IsNullOrWhiteSpace(_customPresetNameBox.Text))
+                _customPresetNameBox.Text = "My Assistant";
             if (string.IsNullOrWhiteSpace(_customSystemPromptBox.Text))
                 _customSystemPromptBox.Text = PromptLibraryStoreDefaultSystemPrompt();
             RefreshPromptLibrary();
@@ -3289,7 +3303,10 @@ namespace OrbisAI.UI
             else if (args.Button.HasFlag(OrbisPadButton.Triangle))
             {
                 if (_profileOverlay.Visible)
+                {
                     HideProfileMenu();
+                    return;
+                }
                 if (_renameOverlay.Visible || _deleteOverlay.Visible || _exitOverlay.Visible ||
                     (_promptLibraryOverlay != null && _promptLibraryOverlay.Visible))
                     return;
