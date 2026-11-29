@@ -791,6 +791,9 @@ namespace OrbisAI.UI
             string value = (title ?? string.Empty).Trim();
             if (value.Length == 0)
                 value = "New conversation";
+            if (value.IndexOf('\0') >= 0 || value.IndexOf('\r') >= 0 ||
+                value.IndexOf('\n') >= 0 || value.IndexOf('\t') >= 0)
+                throw new InvalidDataException("Conversation titles cannot contain NUL characters or line breaks.");
 
             if (StrictUtf8.GetByteCount(value) <= MaxTitleBytes)
                 return value;
