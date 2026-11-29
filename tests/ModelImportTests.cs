@@ -25,6 +25,11 @@ namespace OrbisAI.Storage.Tests
             WriteFakeGguf(source, 1024, "qwen3", true);
             ModelImportService importer = new ModelImportService(delegate { return 1024L * 1024L * 1024L; });
 
+            bool rejected = false;
+            try { importer.Import("orbis-lite", source, dataRoot, new string('0', 64)); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "incorrect expected SHA-256 is rejected before installation");
+
             ModelImportResult result = importer.Import("orbis-lite", source, dataRoot, null);
             Assert(result.ModelId == "orbis-lite", "import result identifies the selected model");
             Assert(File.Exists(result.InstalledPath), "imported GGUF is promoted to the model path");
@@ -33,7 +38,7 @@ namespace OrbisAI.Storage.Tests
                 "installed model checksum and sidecar verify");
             Assert(verifiedPath == result.InstalledPath, "installed path is stable");
 
-            bool rejected = false;
+            rejected = false;
             try { importer.Import("orbis-nano", source, dataRoot, null); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "GGUF architecture cannot be imported into the wrong assistant slot");
@@ -50,12 +55,12 @@ namespace OrbisAI.Storage.Tests
             rejected = false;
             try
             {
-                importer.Import("orbis-lite", source, dataRoot, new string('0', 64));
+                importer.Import("orbis-lite", source, dataRoot, null);
             }
-            catch (InvalidDataException) { rejected = true; }
-            Assert(rejected, "incorrect expected SHA-256 is rejected");
+            catch (IOException) { rejected = true; }
+            Assert(rejected, "a verified installed model cannot be silently overwritten");
             Assert(ByteArraysEqual(original, File.ReadAllBytes(result.InstalledPath)),
-                "failed import does not overwrite the previously installed model");
+                "a rejected replacement leaves the previous verified model intact");
 
             string bad = Path.Combine(root, "bad.gguf");
             File.WriteAllBytes(bad, new byte[64]);
