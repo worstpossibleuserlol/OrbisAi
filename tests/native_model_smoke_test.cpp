@@ -3,6 +3,22 @@
 #include <cstdio>
 #include <cstring>
 
+struct CancellationCallbackState {
+    OrbisAiEngine * engine;
+    bool requested;
+};
+
+static int32_t cancel_after_first_token(const char * token, size_t bytes, void * user_data) {
+    (void)token;
+    (void)bytes;
+    CancellationCallbackState * state = static_cast<CancellationCallbackState *>(user_data);
+    if (state != nullptr && !state->requested) {
+        state->requested = true;
+        orbisai_engine_cancel(state->engine);
+    }
+    return 0;
+}
+
 static int test_model(OrbisAiEngine * engine, const char * path, const char * expected_architecture) {
     char error[1024] = {};
     char architecture[128] = {};
@@ -49,7 +65,36 @@ static int test_model(OrbisAiEngine * engine, const char * path, const char * ex
         return 1;
     }
 
-    std::printf("PASS: %s (runtime %s; %zu response bytes)\n",
+    // Exercise the full cancellation/reset lifecycle against the real model.
+    char cancel_response[8192] = {};
+    size_t cancel_response_bytes = 0;
+    CancellationCallbackState callback_state = { engine, false };
+    orbisai_engine_reset_cancel(engine);
+    result = orbisai_engine_generate_stream(engine, prompt, cancel_response,
+        sizeof(cancel_response), &cancel_response_bytes,
+        &cancel_after_first_token, &callback_state, error, sizeof(error));
+    if (!callback_state.requested || result != ORBISAI_ENGINE_CANCELLED) {
+        std::fprintf(stderr, "Model cancellation failed (%d; callback=%s): %s\n",
+            result, callback_state.requested ? "called" : "not called", error);
+        return 1;
+    }
+    if (orbisai_engine_is_ready(engine) != 1) {
+        std::fprintf(stderr, "Model became unavailable after generation cancellation.\n");
+        return 1;
+    }
+
+    orbisai_engine_reset_cancel(engine);
+    response[0] = '\0';
+    response_bytes = 0;
+    error[0] = '\0';
+    result = orbisai_engine_generate(engine, prompt, response, sizeof(response),
+        &response_bytes, error, sizeof(error));
+    if (result != ORBISAI_ENGINE_OK || response_bytes == 0 || response_bytes >= sizeof(response)) {
+        std::fprintf(stderr, "Generation after cancellation reset failed (%d): %s\n", result, error);
+        return 1;
+    }
+
+    std::printf("PASS: %s (runtime %s; %zu response bytes; cancel/reset passed)\n",
         architecture, orbisai_engine_runtime_version(), response_bytes);
     return 0;
 }
