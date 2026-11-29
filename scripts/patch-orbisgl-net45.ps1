@@ -2288,4 +2288,50 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
         }
 '@
 
+
+# Stop the decoding worker before disposing its WAV stream. Do not enqueue a
+# final block after the output consumer has stopped, or the ring-buffer writer
+# can wait forever for space that will never be freed.
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/BasePlayer.cs" @'
+        public virtual void Dispose()
+        {
+            Close();
+            Driver?.Dispose();
+        }
+'@ @'
+        public virtual void Dispose()
+        {
+            Close();
+            try
+            {
+                Driver?.Dispose();
+            }
+            finally
+            {
+                Thread worker = PlayerThread;
+                if (worker != null && worker != Thread.CurrentThread)
+                    worker.Join();
+            }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/BasePlayer.cs" @'
+                        while (Driver.IsRunnning && (Driver.ToBeFlushed || Buffer.CantWrite(Readed)))
+                        {
+                            Thread.Sleep(10);
+                        }
+                        
+                        Buffer.Write(DataBuffer, 0, Readed);
+'@ @'
+                        while (Driver.IsRunnning && (Driver.ToBeFlushed || Buffer.CantWrite(Readed)))
+                        {
+                            Thread.Sleep(10);
+                        }
+
+                        if (Stopped || !Driver.IsRunnning)
+                            break;
+
+                        Buffer.Write(DataBuffer, 0, Readed);
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
