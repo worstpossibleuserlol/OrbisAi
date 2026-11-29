@@ -29,7 +29,7 @@ CYAN = (23, 184, 232)
 WHITE = (244, 247, 255)
 MUTED = (166, 186, 215)
 METADATA_KEY = "Software"
-METADATA_VALUE = "OrbisAI 3.1.0 launch artwork generator"
+METADATA_VALUE = "OrbisAI 3.2.0 launch artwork generator"
 
 
 def read_logo(path: Path) -> Image.Image:
