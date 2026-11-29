@@ -418,6 +418,7 @@ namespace OrbisAI.UI
 
         private void AtomicWrite(string value)
         {
+            Recover();
             byte[] bytes = new UTF8Encoding(false, true).GetBytes(value);
             using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
             {
@@ -630,6 +631,7 @@ namespace OrbisAI.UI
 
         private void Persist()
         {
+            Recover();
             StringBuilder content = new StringBuilder(Header).Append('\n');
             foreach (PromptPreset value in _custom)
                 content.Append(Encode(value.Id)).Append('\t').Append(Encode(value.Name)).Append('\t')
@@ -724,6 +726,7 @@ namespace OrbisAI.UI
             if (!IsValidId(presetId))
                 throw new InvalidDataException("Active assistant identifier is invalid.");
 
+            Recover();
             byte[] bytes = new UTF8Encoding(false, true).GetBytes(Header + "\n" + presetId + "\n");
             using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
             {
@@ -1103,6 +1106,7 @@ namespace OrbisAI.UI
 
         private void Persist()
         {
+            Recover();
             StringBuilder content = new StringBuilder(Header).Append('\n');
             foreach (BenchmarkRunRecord value in _records)
                 content.Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(value.ModelId))).Append('\t')
