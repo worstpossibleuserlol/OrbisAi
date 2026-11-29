@@ -174,6 +174,8 @@ namespace OrbisAI.Storage.Tests
                 "model_library_root=" + RuntimeInferenceSettings.DefaultModelLibraryRoot
             }) + "\n", new UTF8Encoding(false));
             loaded = settingsStore.Load();
+            Assert(loaded.ModelId == "orbis-plus",
+                "ORBSCFG4 migration preserves the selected model");
             Assert(loaded.TopK == 72 && loaded.RepeatLastN == 64 &&
                 Math.Abs(loaded.RepeatPenalty - 1.1f) < 0.0001f,
                 "ORBSCFG4 migration preserves top-k and defaults new repeat controls");
