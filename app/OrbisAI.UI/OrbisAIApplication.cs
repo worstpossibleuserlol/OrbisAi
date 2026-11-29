@@ -1403,6 +1403,12 @@ namespace OrbisAI.UI
                     Up = i == 0 ? (Control)_promptLibraryCloseButton : _promptPresetButtons[i - 1],
                     Down = i + 1 < _promptPresetButtons.Count ? (Control)_promptPresetButtons[i + 1] : (Control)_customPresetNameBox
                 };
+            _customPresetNameBox.Links = new ControlLink
+            {
+                Up = _promptPresetButtons.Count > 0 ? (Control)_promptPresetButtons[_promptPresetButtons.Count - 1] : (Control)_promptLibraryCloseButton,
+                Right = _customSystemPromptBox,
+                Down = _saveCustomPresetButton
+            };
         }
 
         private void SaveCurrentPromptPreset()
@@ -1826,6 +1832,9 @@ namespace OrbisAI.UI
             _currentConversation = _conversationStore != null
                 ? _conversationStore.Create("New conversation")
                 : null;
+            // Persist the empty conversation so its per-conversation draft can be
+            // restored after a restart even before the first prompt is submitted.
+            SaveCurrentConversation();
             _lastSubmittedPrompt = null;
             _editingLastPrompt = false;
             _promptBox.Text = string.Empty;
@@ -1871,6 +1880,7 @@ namespace OrbisAI.UI
                 else
                 {
                     _currentConversation = _conversationStore.Create("New conversation");
+                    SaveCurrentConversation();
                     RestoreComposerDraft();
                     ClearTranscript();
                     _chatTitle.Text = _currentConversation.Title;
