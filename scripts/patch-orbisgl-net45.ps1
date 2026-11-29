@@ -50,8 +50,9 @@ function Apply-ExactOrbisGlPatch([string]$RelativePath, [string]$Old, [string]$N
     $lf = [string][char]10
     $usesCrLf = $raw.Contains($crlf)
     $normalized = $raw.Replace($crlf, $lf)
-    $oldText = $Old.Trim([char]13, [char]10)
-    $newText = $New.Trim([char]13, [char]10)
+    $trimChars = [char[]]@([char]13, [char]10)
+    $oldText = $Old.Trim($trimChars)
+    $newText = $New.Trim($trimChars)
     $oldCount = [regex]::Matches($normalized, [regex]::Escape($oldText)).Count
     $newCount = [regex]::Matches($normalized, [regex]::Escape($newText)).Count
 
@@ -562,22 +563,25 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisKeyboard.cs" @'
 
         public void Dispose()
         {
-            if (Initialized)
+            try
             {
-                try { sceImeKeyboardClose(InitializedUserId); }
-                finally { Initialized = false; }
+                if (Initialized)
+                    sceImeKeyboardClose(InitializedUserId);
             }
-
-            if (KeyboardEventArgument != IntPtr.Zero)
+            finally
             {
-                Marshal.FreeHGlobal(KeyboardEventArgument);
-                KeyboardEventArgument = IntPtr.Zero;
-            }
+                Initialized = false;
+                if (KeyboardEventArgument != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(KeyboardEventArgument);
+                    KeyboardEventArgument = IntPtr.Zero;
+                }
 
-            InitializedUserId = -1;
-            pKeyboardEventHandler = IntPtr.Zero;
-            KeyboardEventHandler = null;
-            Application.PhysicalKeyboardAvailable = false;
+                InitializedUserId = -1;
+                pKeyboardEventHandler = IntPtr.Zero;
+                KeyboardEventHandler = null;
+                Application.PhysicalKeyboardAvailable = false;
+            }
         }
 '@
 
@@ -679,17 +683,22 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
 
         public void Dispose()
         {
-            if (Initialized)
-                sceMouseClose();
-
-            Initialized = false;
-            MouseHandle = 0;
-            CurrentData = null;
-            CurrentButtons = 0;
-            if (CurrentDataBuffer != IntPtr.Zero)
+            try
             {
-                Marshal.FreeHGlobal(CurrentDataBuffer);
-                CurrentDataBuffer = IntPtr.Zero;
+                if (Initialized)
+                    sceMouseClose();
+            }
+            finally
+            {
+                Initialized = false;
+                MouseHandle = 0;
+                CurrentData = null;
+                CurrentButtons = 0;
+                if (CurrentDataBuffer != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(CurrentDataBuffer);
+                    CurrentDataBuffer = IntPtr.Zero;
+                }
             }
         }
 '@
@@ -795,8 +804,8 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
             }
             finally
             {
-                sceImeDialogTerm();
-                Marshal.FreeHGlobal(resultBuffer);
+                try { sceImeDialogTerm(); }
+                finally { Marshal.FreeHGlobal(resultBuffer); }
             }
         }
 '@
@@ -846,7 +855,10 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
                     EnableMouse();
 
                 if (InitializedMouse != MouseDriver)
+                {
+                    KeyboardDriver?.RefreshData();
                     return;
+                }
 
                 MouseDriver.RefreshData(Tick);
 '@
