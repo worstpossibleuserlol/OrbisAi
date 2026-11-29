@@ -259,13 +259,39 @@ namespace OrbisAI.UI
             // ReadConversation validates magic, version, UTF-8, message roles,
             // per-message limits and the complete file before the new record is saved.
             StoredConversation imported = ReadConversation(source);
-            StoredConversation copy = Create(imported.Title + " (imported)");
+            StoredConversation copy = Create(BuildImportedTitle(imported.Title));
             foreach (StoredMessage message in imported.Messages)
             {
                 copy.Messages.Add(new StoredMessage { Role = message.Role, Text = message.Text });
             }
             Save(copy);
             return copy;
+        }
+
+        private static string BuildImportedTitle(string originalTitle)
+        {
+            const string suffix = " (imported)";
+            int maxPrefixBytes = MaxTitleBytes - StrictUtf8.GetByteCount(suffix);
+            string value = (originalTitle ?? string.Empty).Trim();
+            StringBuilder prefix = new StringBuilder();
+            int byteCount = 0;
+
+            // Preserve complete UTF-8 characters while reserving room for the suffix.
+            for (int index = 0; index < value.Length;)
+            {
+                int characterLength = char.IsHighSurrogate(value[index]) &&
+                    index + 1 < value.Length && char.IsLowSurrogate(value[index + 1]) ? 2 : 1;
+                string character = value.Substring(index, characterLength);
+                int characterBytes = StrictUtf8.GetByteCount(character);
+                if (byteCount + characterBytes > maxPrefixBytes)
+                    break;
+
+                prefix.Append(character);
+                byteCount += characterBytes;
+                index += characterLength;
+            }
+
+            return NormalizeTitle(prefix.ToString() + suffix);
         }
 
         private StoredConversation ReadConversation(string path)

@@ -28,8 +28,11 @@ namespace OrbisAI.Storage.Tests
 
             StoredConversation imported = store.Import(exportedPath);
             Assert(imported.Id != original.Id, "import assigns a fresh ID to avoid replacing the source");
-            Assert(imported.Title.IndexOf("(imported)", StringComparison.Ordinal) >= 0,
-                "import marks the new conversation; actual title was [" + (imported.Title ?? "<null>") + "]");
+            int importedSuffix = imported.Title.IndexOf(" (imported)", StringComparison.Ordinal);
+            Assert(importedSuffix >= 0, "import preserves the title and appends its marker");
+            Assert(Encoding.UTF8.GetByteCount(imported.Title) <= 120, "imported title respects the UTF-8 byte limit");
+            Assert(importedSuffix == 0 || !char.IsHighSurrogate(imported.Title[importedSuffix - 1]),
+                "import title truncation never leaves a dangling high surrogate");
             Assert(imported.Messages.Count == original.Messages.Count, "import preserves message count");
             Assert(imported.Messages[0].Text == original.Messages[0].Text, "import preserves message content");
             Assert(store.Load(imported.Id) != null, "imported conversation is persisted");
