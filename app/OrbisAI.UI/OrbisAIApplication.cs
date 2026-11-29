@@ -1019,6 +1019,152 @@ namespace OrbisAI.UI
             _diagnosticsSummaryLabel.Text = string.Join("\n", lines);
         }
 
+        private void RefreshBenchmarkSummary()
+        {
+            if (_benchmarkSummaryLabel == null) return;
+            if (_benchmarkHistoryStore == null)
+            {
+                _benchmarkSummaryLabel.Text = "Benchmark history is unavailable until PS4 workspace storage is mounted.";
+                return;
+            }
+
+            IList<BenchmarkRunRecord> records;
+            try { records = _benchmarkHistoryStore.List(); }
+            catch (Exception error)
+            {
+                _benchmarkSummaryLabel.Text = "Benchmark history could not be read: " + error.Message;
+                return;
+            }
+
+            string[] ids = { "orbis-nano", "orbis-lite", "orbis-plus" };
+            List<string> lines = new List<string>();
+            lines.Add("Same three prompts, run locally. Select each model in Model Center and run again to compare:");
+            foreach (string id in ids)
+            {
+                BenchmarkRunRecord latest = null;
+                for (int i = records.Count - 1; i >= 0; i--)
+                    if (records[i].ModelId == id) { latest = records[i]; break; }
+                ModelDefinition model = ModelCatalog.Find(id);
+                string name = model == null ? id : model.DisplayName;
+                lines.Add(latest == null
+                    ? name + ": not benchmarked yet"
+                    : name + ": " + latest.TokensPerSecond.ToString("0.0", CultureInfo.InvariantCulture) +
+                      " tokens/s · " + latest.GeneratedTokens + " tokens · " +
+                      latest.ElapsedMilliseconds + " ms");
+            }
+            _benchmarkSummaryLabel.Text = string.Join("\n", lines);
+        }
+
+        private void RunModelBenchmark()
+        {
+            if (_benchmarkHistoryStore == null)
+            {
+                _benchmarkSummaryLabel.Text = "Benchmark Center requires PS4 workspace storage.";
+                return;
+            }
+            if (_inferenceBusy)
+            {
+                _benchmarkSummaryLabel.Text = "Wait for the active inference operation to finish.";
+                return;
+            }
+            if (_inference == null || !_inference.IsReady)
+            {
+                _benchmarkSummaryLabel.Text = "Load a bundled model in Model Center before benchmarking.";
+                return;
+            }
+
+            string modelId = string.IsNullOrEmpty(_loadedModelId) ? _selectedModelId : _loadedModelId;
+            string[] prompts =
+            {
+                "Explain in three clear steps how a bicycle's gears help a rider climb a hill.",
+                "Summarize the difference between RAM and storage in two short paragraphs.",
+                "A library has 24 shelves with 18 books on each shelf. How many books are there? Show the calculation."
+            };
+            _benchmarkButton.Enabled = false;
+            _benchmarkSummaryLabel.Text = "Running three fixed prompts against " + modelId +
+                ". Keep the app open; cancel is available through the normal stop control.";
+            _inferenceBusy = true;
+            int operation = Interlocked.Increment(ref _operationId);
+
+            _inferenceThread = new Thread(delegate()
+            {
+                List<string> runLines = new List<string>();
+                int successful = 0;
+                long totalTokens = 0;
+                long totalMilliseconds = 0;
+                try
+                {
+                    for (int index = 0; index < prompts.Length; index++)
+                    {
+                        _inference.ResetCancellation();
+                        List<InferenceMessage> messages = new List<InferenceMessage>
+                        {
+                            new InferenceMessage
+                            {
+                                Role = "system",
+                                Content = "You are a helpful offline assistant. Answer the task accurately and clearly. Do not claim internet access."
+                            },
+                            new InferenceMessage { Role = "user", Content = prompts[index] }
+                        };
+                        int generatedTokens = 0;
+                        string response = null;
+                        string error = null;
+                        Stopwatch timer = Stopwatch.StartNew();
+                        bool ok = _inference.TryGenerateChat(messages,
+                            delegate(string chunk) { Interlocked.Increment(ref generatedTokens); },
+                            out response, out error);
+                        timer.Stop();
+
+                        if (!ok)
+                        {
+                            runLines.Add("Test " + (index + 1) + " failed: " + (error ?? "no response"));
+                            break;
+                        }
+
+                        BenchmarkRunRecord record = new BenchmarkRunRecord
+                        {
+                            ModelId = modelId,
+                            ElapsedMilliseconds = Math.Max(1L, timer.ElapsedMilliseconds),
+                            GeneratedTokens = generatedTokens,
+                            ResponseCharacters = response == null ? 0 : response.Length
+                        };
+                        _benchmarkHistoryStore.Add(record);
+                        successful++;
+                        totalTokens += record.GeneratedTokens;
+                        totalMilliseconds += record.ElapsedMilliseconds;
+                        runLines.Add("Test " + (index + 1) + ": " +
+                            record.TokensPerSecond.ToString("0.0", CultureInfo.InvariantCulture) +
+                            " tokens/s · " + record.GeneratedTokens + " generated tokens");
+                    }
+                }
+                catch (Exception error)
+                {
+                    runLines.Add("Benchmark stopped: " + error.Message);
+                }
+
+                string resultText = successful == 0
+                    ? string.Join("\n", runLines)
+                    : "Model: " + modelId + "\nCompleted: " + successful + "/3 tests\n" +
+                      "Combined throughput: " +
+                      (totalTokens * 1000.0 / Math.Max(1L, totalMilliseconds)).ToString("0.0", CultureInfo.InvariantCulture) +
+                      " generated tokens/s\n" + string.Join("\n", runLines);
+
+                _uiActions.Enqueue(delegate
+                {
+                    _inferenceBusy = false;
+                    _inferenceThread = null;
+                    _benchmarkButton.Enabled = true;
+                    if (operation == _operationId)
+                        _benchmarkSummaryLabel.Text = resultText;
+                    RefreshBenchmarkSummary();
+                    UpdateDiagnostics();
+                });
+            });
+            _inferenceThread.IsBackground = true;
+            _inferenceThread.Name = "OrbisAI model benchmark";
+            _inferenceThread.Start();
+        }
+
         private void BuildSettingsPage()
         {
             _settingsPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
@@ -1345,7 +1491,7 @@ namespace OrbisAI.UI
             AddText(_exitOverlay, "Your current conversation is autosaved when storage is available.", 38, 92, 19, TextMuted);
 
             _exitConfirmButton = AddButton(_exitOverlay, "Exit Application", 38, 205, 315, 76, true,
-                delegate { SaveCurrentConversation(); _shutdown.Cancel(); });
+                delegate { SaveCurrentConversation(); PersistComposerDraft(); _shutdown.Cancel(); });
             _exitCancelButton = AddButton(_exitOverlay, "Stay Here", 390, 205, 315, 76, false,
                 delegate { HideExitConfirmation(); });
 
@@ -1827,6 +1973,10 @@ namespace OrbisAI.UI
                     Up = _historyButtons.Count > 0 ? (Control)_historyButtons[_historyButtons.Count - 1] : _historySearchBox,
                     Right = _historyRenameButton
                 };
+                _historyDeleteButton.Links = new ControlLink { Left = _historyRenameButton, Right = _historyPinButton, Up = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : _historySearchBox };
+                _historyPinButton.Links = new ControlLink { Left = _historyDeleteButton, Right = _historyFolderBox, Down = _historyFolderBox };
+                _historyFolderBox.Links = new ControlLink { Left = _historyPinButton, Right = _historyFolderSaveButton, Up = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : _historySearchBox };
+                _historyFolderSaveButton.Links = new ControlLink { Left = _historyFolderBox, Up = _historyPinButton };
             }
             catch (Exception error)
             {
