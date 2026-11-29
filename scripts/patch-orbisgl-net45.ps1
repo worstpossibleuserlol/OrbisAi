@@ -2162,4 +2162,60 @@ Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
         }
 '@
 
+
+# Texture loading owns the LoadFile stream. Dispose the source exactly once,
+# and free a partially-created GPU texture if image decoding/upload or atlas
+# metadata parsing fails before ownership transfers to SpriteView.
+Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
+            Texture SpriteTex = new Texture(true);
+
+            MemoryStream Buffer = null;
+'@ @'
+            Texture SpriteTex = new Texture(true);
+            bool TextureTransferred = false;
+
+            MemoryStream Buffer = null;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
+                    SpriteTex.SetDDS(Stream, EnableFiltering);
+                    Stream.Dispose();
+'@ @'
+                    SpriteTex.SetDDS(Stream, EnableFiltering);
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
+                        Stream.CopyTo(Buffer);
+
+                        Stream.Dispose();
+'@ @'
+                        Stream.CopyTo(Buffer);
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
+            finally {
+                Buffer?.Dispose();
+            }
+
+            LoadSprite(Document, SpriteTex);
+'@ @'
+            try
+            {
+                LoadSprite(Document, SpriteTex);
+                TextureTransferred = true;
+            }
+            finally
+            {
+                try { Buffer?.Dispose(); }
+                finally
+                {
+                    if (!ReferenceEquals(Buffer, Stream))
+                        Stream.Dispose();
+
+                    if (!TextureTransferred)
+                        SpriteTex.Dispose();
+                }
+            }
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
