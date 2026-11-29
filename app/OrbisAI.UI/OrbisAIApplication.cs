@@ -1966,7 +1966,7 @@ namespace OrbisAI.UI
 
             // Reserve the new conversation before touching the current transcript.
             // A full or unavailable save area must not destroy the visible chat.
-            StoredConversation newConversation = null;
+            StoredConversation newConversation;
             if (_conversationStore != null)
             {
                 try
@@ -1979,6 +1979,10 @@ namespace OrbisAI.UI
                     _runtimeStatus.Text = _storageError;
                     return false;
                 }
+            }
+            else
+            {
+                newConversation = new StoredConversation { Title = "New conversation" };
             }
 
             PersistComposerDraft();
@@ -2021,7 +2025,19 @@ namespace OrbisAI.UI
         private void OpenMostRecentOrStart()
         {
             if (_conversationStore == null)
+            {
+                // Savedata can be unavailable while the local native engine is
+                // still usable. Keep a session-only transcript so chat context
+                // continues working instead of treating every prompt as new.
+                _currentConversation = new StoredConversation { Title = "New conversation" };
+                ClearTranscript();
+                _chatTitle.Text = _currentConversation.Title;
+                RenderMessageBubble(MessageKind.Assistant,
+                    "Welcome to OrbisAI. PS4 Savedata is unavailable, so this chat will remain in memory for this session only.");
+                if (!string.IsNullOrEmpty(_storageError))
+                    RenderMessageBubble(MessageKind.System, _storageError);
                 return;
+            }
 
             try
             {
@@ -3004,13 +3020,15 @@ namespace OrbisAI.UI
 
             UpdateAssistantStreamBubble();
 
-            if (persist && _currentConversation != null && _conversationStore != null)
+            if (persist && _currentConversation != null)
             {
                 _currentConversation.Messages.Add(new StoredMessage
                 {
                     Role = StoredMessageRole.Assistant,
                     Text = _streamingBuilder.ToString()
                 });
+                // SaveCurrentConversation is a no-op when Savedata is unavailable;
+                // the session-only transcript still feeds subsequent prompts.
                 SaveCurrentConversation();
             }
 
@@ -3044,7 +3062,7 @@ namespace OrbisAI.UI
         {
             RenderMessageBubble(kind, text);
 
-            if (_currentConversation == null || _conversationStore == null)
+            if (_currentConversation == null)
                 return;
 
             StoredMessageRole role = kind == MessageKind.User
