@@ -26,8 +26,6 @@ namespace OrbisAI.UI
     internal enum UiPage { Chat, History, Models, Storage, Tools, Diagnostics, Settings, About }
     internal enum MessageKind { User, Assistant, System }
 
-    internal sealed class InferenceMessage { public string Role; public string Content; }
-
     internal interface ILocalInferenceBackend
     {
         bool IsReady { get; }
@@ -2572,7 +2570,7 @@ namespace OrbisAI.UI
             if (_streamingBubble == null || _streamingLabel == null || _streamingBuilder == null)
                 return;
 
-            string wrapped = WrapText(_streamingBuilder.ToString(), 74);
+            string wrapped = WrapText(MarkdownDisplayFormatter.Format(_streamingBuilder.ToString()), 74);
             _streamingLabel.Text = wrapped.Length == 0 ? "…" : wrapped;
             int lineCount = Math.Max(1, wrapped.Split(new[] { '\n' }, StringSplitOptions.None).Length);
             int newHeight = Math.Max(100, 64 + lineCount * 36);
@@ -2652,7 +2650,7 @@ namespace OrbisAI.UI
                     break;
             }
 
-            string wrapped = WrapText(text, 74);
+            string wrapped = WrapText(MarkdownDisplayFormatter.Format(text), 74);
             int lineCount = wrapped.Split(new[] { '\n' }, StringSplitOptions.None).Length;
             int height = Math.Max(100, 64 + lineCount * 36);
 
