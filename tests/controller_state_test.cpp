@@ -46,6 +46,30 @@ int main() {
     assert(state.max_scroll_offset == 0);
     assert(state.composer_focused);
 
+    // An empty conversation must keep focus in the composer on Up.
+    ChatUiState empty;
+    applyControllerAction(empty, ControllerAction::NavigateUp);
+    assert(empty.composer_focused);
+    assert(empty.selected_message == 0);
+
+    // Shrinking the message list must clamp a stale selection to the last item.
+    state.message_count = 1;
+    state.selected_message = 2;
+    state.composer_focused = false;
+    applyControllerAction(state, ControllerAction::NavigateUp);
+    assert(state.selected_message == 0);
+
+    // Scroll offset is clamped when the viewport/content range shrinks.
+    state.scroll_offset = 9;
+    state.max_scroll_offset = 2;
+    applyControllerAction(state, ControllerAction::ScrollNext);
+    assert(state.scroll_offset == 2);
+
+    // A new conversation also dismisses stale exit confirmation state.
+    state.show_exit_confirmation = true;
+    applyControllerAction(state, ControllerAction::NewConversation);
+    assert(!state.show_exit_confirmation);
+
     std::cout << "controller state tests passed\n";
     return 0;
 }
