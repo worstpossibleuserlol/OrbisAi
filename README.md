@@ -21,7 +21,7 @@ The project is designed around local execution. The intended runtime does not re
 
 OrbisAI is being developed with the constraints of console hardware in mind. The initial direction favors a compact model, conservative CPU settings, bounded memory use, and a controller-friendly interface rather than assuming that desktop-class resources are available.
 
-> **Development status:** the OrbisGL application now compiles in Windows CI with the PS4 `ORBIS` configuration, the managed conversation/settings tests pass (35 assertions), and the OpenOrbis CI workflow has produced the native llama.cpp PRX. The PS4 launcher icon is generated. The final PKG, Mono bootstrap for the target firmware, model weights, and real-console launch/inference tests are still outstanding.
+> **Development status:** the integrated OrbisGL/native/package workflow passed all three jobs on commit `d241d428dd7c59228a3bbbbb6437e6b8de8a9063` ([run #46216531700](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46216531700)). It built the managed app, cross-compiled the native PRX and generated an unsigned v1.0.0 PKG. This is CI/package validation only: physical-console launch, firmware compatibility, local model inference and the three 2.0.0 model files remain unverified.
 
 ## Project goals
 
@@ -59,7 +59,7 @@ These items are future engineering work, not features that should be assumed to 
 | Target platform | PlayStation 4 (Orbis OS) |
 | Primary interaction | DualShock 4 controller |
 | Inference engine candidate | llama.cpp |
-| Model candidate | SmolLM2 135M Instruct, GGUF |
+| Model candidates | Orbis Nano (SmolLM2 360M), Orbis Lite (Qwen3 0.6B), Orbis Plus (Qwen2.5 1.5B), GGUF |
 | Initial execution profile | Conservative, CPU-first |
 | Network requirement at runtime | None intended |
 | Authentication | No account or login intended |
@@ -82,9 +82,9 @@ The engine branch is intended to keep platform-specific configuration separate f
 
 ### 2. Model configuration
 
-The initial model candidate is **SmolLM2 135M Instruct** in GGUF format. It is being considered because the project needs to start with a compact model and establish a measurable baseline.
+OrbisAI 2.0.0 is planned around three local assistant identities: **Orbis Nano** (SmolLM2 360M Instruct), **Orbis Lite** (Qwen3 0.6B), and **Orbis Plus** (Qwen2.5 1.5B Instruct). Each uses a separately cataloged GGUF quantization. The model branch records the source repository, license reference, expected filename, estimated file size and integrity fields.
 
-A model manifest records the candidate and intended runtime settings. The manifest is metadata: it is not the model itself. **The GGUF weights are not currently bundled in this repository.**
+The weights are separate binary assets and are not included in the source repository. The current manifest records candidate files, not validated PS4 support. The combined listed model size is about 1,726 MB before application/runtime overhead, so the earlier 1.6–2.0 GB total-install target remains unverified and may require quantization changes.
 
 Before a model can be considered ready, the project must:
 1. Confirm the exact model source and its license.
@@ -158,17 +158,20 @@ Some directories and responsibilities are still being expanded. Consult the bran
 
 ## Development branches
 
-Work is separated into the following branches:
+OrbisAI 2.0.0 work is organized into dedicated branches with `release/2.0.0` as the integration target. See [the branch map](docs/branches/README.md) and [the 2.0.0 roadmap](docs/roadmap/2.0.0.md).
 
-| Branch | Focus |
+| Branch | Responsibility |
 | --- | --- |
-| [`engine/llama-cpp-orbis`](../../tree/engine/llama-cpp-orbis) | Pinned llama.cpp source, CMake integration scaffold, and Orbis porting notes |
-| [`feature/model-smollm2`](../../tree/feature/model-smollm2) | SmolLM2 model candidate, manifest, and runtime metadata |
-| [`feature/controller-ui`](../../tree/feature/controller-ui) | Controller action map, chat navigation state, and regression test |
-| [`feature/local-storage`](../../tree/feature/local-storage) | Conversation structures, bounded serialization codec, and tests |
-| [`ci/ps4-validation`](../../tree/ci/ps4-validation) | Combined development work and host-validation scripts/workflow |\n| [`feature/orbisgl-ui`](../../tree/feature/orbisgl-ui) | OrbisGL app shell, controller-first screens, and PS4 logo asset |
+| [`release/2.0.0`](../../tree/release/2.0.0) | Integration and release gate |
+| [`feature/2.0.0/engine`](../../tree/feature/2.0.0/engine) | llama.cpp port, native ABI, token streaming and cancellation |
+| [`feature/2.0.0/models`](../../tree/feature/2.0.0/models) | Orbis Nano/Lite/Plus catalog, import and integrity |
+| [`feature/2.0.0/runtime`](../../tree/feature/2.0.0/runtime) | Managed/native lifecycle and safe model switching |
+| [`feature/2.0.0/storage`](../../tree/feature/2.0.0/storage) | Local conversations, exports, backups and storage safety |
+| [`feature/2.0.0/controller-ui`](../../tree/feature/2.0.0/controller-ui) | Polished 16:9 TV UI and DualShock 4 navigation |
+| [`feature/2.0.0/tools`](../../tree/feature/2.0.0/tools) | Built-in offline assistant tools |
+| [`ci/2.0.0-validation`](../../tree/ci/2.0.0-validation) | Host/managed validation and release checks |
 
-These branches are development workspaces. Their existence does not mean that all work has been merged into `main`. Review the branch and its latest commits to see the current state of each component.
+The older `engine/llama-cpp-orbis`, `feature/model-smollm2`, `feature/controller-ui`, `feature/local-storage`, and `ci/ps4-validation` branches are retained as v1 engineering history. New 2.0.0 work belongs in the dedicated branches above.
 
 ## Build and validation
 
@@ -407,11 +410,15 @@ The project follows these principles:
 ## Links
 
 - [Repository](https://github.com/worstpossibleuserlol/OrbisAi)
-- [Engine branch](../../tree/engine/llama-cpp-orbis)
-- [Model branch](../../tree/feature/model-smollm2)
-- [Controller UI branch](../../tree/feature/controller-ui)
-- [Local storage branch](../../tree/feature/local-storage)
-- [Validation branch](../../tree/ci/ps4-validation)
+- [OrbisAI 2.0.0 branch map](docs/branches/README.md)
+- [OrbisAI 2.0.0 roadmap](docs/roadmap/2.0.0.md)
+- [Engine branch](../../tree/feature/2.0.0/engine)
+- [Model branch](../../tree/feature/2.0.0/models)
+- [Runtime branch](../../tree/feature/2.0.0/runtime)
+- [Storage branch](../../tree/feature/2.0.0/storage)
+- [Controller UI branch](../../tree/feature/2.0.0/controller-ui)
+- [Built-in tools branch](../../tree/feature/2.0.0/tools)
+- [Validation branch](../../tree/ci/2.0.0-validation)
 - [llama.cpp upstream](https://github.com/ggml-org/llama.cpp)
 
 ---
