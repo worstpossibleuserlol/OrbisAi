@@ -5,25 +5,28 @@ This checklist distinguishes source implementation, CI validation and physical-c
 ## Branch integration
 
 - [x] Core engine ABI v2, llama.cpp integration, cancellation, streaming and native model lifecycle are merged into `release/2.0.0`.
-- [x] Three model catalog entries and GGUF importer metadata/quantization validation are merged.
+- [x] Three model catalog entries and GGUF metadata/quantization checks are merged; the shipped app uses a bundled-file verifier, not a model importer.
 - [x] 16:9 OrbisGL application screens are present: Chat, Conversations, Models, Storage, Tools, Diagnostics, Settings and About.
 - [x] Local conversation archive import/export and storage usage reporting are implemented.
 - [x] Offline calculator and model-assisted prompt tools are implemented.
 - [x] Release branch integration completed by PR #1; follow-up UI/storage/tool work is being integrated directly.
 - [x] Release-branch CI passed on source commit `f08143c5204029c401c1dda4a047bf5ec5e7564f` ([validation](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525335), [final package](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525375)).
-- [x] No real GGUF weight files are committed; the PRX is a required native runtime binary packaged separately.
+- [x] No real GGUF weight files are committed to Git history; the release PKG contains the PRX and all three pinned GGUF files.
 
-## Model catalog and files
+## Model catalog and bundled files
 
 - [x] Orbis Nano, Orbis Lite and Orbis Plus catalog entries exist.
 - [x] GGUF architecture, chat-template metadata, and Q4_K_M `general.file_type=15` are validated by the importer.
-- [x] Import tests cover supported model identities, architecture/quantization mismatch, metadata and corrupt-file rejection.
+- [x] Model metadata tests cover supported model identities, architecture/quantization mismatch, metadata and corrupt-file rejection. The importer is not compiled into the shipped UI app.
 - [x] Pin a full immutable source revision for each exact quantized GGUF artifact.
 - [x] Record each exact GGUF LFS SHA-256 and byte size in the manifest and managed catalog.
 - [x] Verify the upstream quantized repository metadata and base-model cards report Apache-2.0; retain notices before any redistribution.
 - [x] Add a connected-computer downloader that fetches immutable revisions and verifies exact size and SHA-256 before promoting files.
 - [x] Download all three pinned model files in release CI and verify their exact size and SHA-256 before the native smoke test.
 - [x] Run the native model smoke test with all three real GGUF files on the Ubuntu host; llama, qwen3 and qwen2 all passed load, chat formatting, generation, cancellation/reset and unload ([run #46233525335](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525335)).
+- [x] Implement build-time acquisition and SHA-256 validation of all three weights, staging under /app0/models in the single PKG.
+- [x] Remove model-import controls and compile the standalone bundled-model verifier instead of the importer into the shipped app.
+- [ ] Verify the new bundled-model package workflow, final PKG size and release-asset upload in GitHub Actions.
 - [ ] Measure the installed-size budget including app, runtime, models, caches and temporary import space.
 
 ## Engine and managed runtime
@@ -51,7 +54,8 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [ ] Test low-space/full-storage and power-loss behavior against real PS4 Savedata.
 - [x] Add a configurable model-library root, persist it, route model import/remove/load through it, and reject paths that do not match the selected model's catalog slot.
 - [x] Verify the selected installed model against its catalog-pinned size/SHA-256 sidecar before passing it to llama.cpp.
-- [ ] Verify a USB/external model-library mount through supported filesystem APIs on physical PS4 hardware.
+- [x] Model weights are read directly from the installed app package; no external model-library mount is needed.
+- [ ] Verify that /app0/models is readable on the declared physical PS4 firmware.
 - [x] No cloud inference endpoint or provider API key is used by the local generation path.
 
 ## Television UI and tools
@@ -73,10 +77,10 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] Native llama.cpp host bridge and cancellation regression tests passed on final release validation.
 - [x] Managed OrbisGL build and managed storage/tool regression tests passed on final release validation.
 - [x] OpenOrbis native PRX cross-build passed on final package workflow.
-- [x] Unsigned `OrbisAI_2.0.0.pkg` assembled, header/size validated and published on final package workflow (85,131,264 bytes; SHA-256 `f9cfc46a8561bb5ba190247b213ce0bac732cf988ea3b4e34ec88e08556fb392`).
+- [ ] New single-package build containing all three GGUFs is assembled, verified below 2 GiB and published as a GitHub Release asset.
 - [x] Re-ran the complete CI validation and package workflows against source commit `f08143c5204029c401c1dda4a047bf5ec5e7564f`.
 - [x] Record final PKG SHA-256, size, Title ID and Content ID in `package/README.md`.
-- [ ] Install and launch the PKG on a physical PS4.
+- [ ] Install and launch the new bundled-model PKG on a physical PS4.
 - [ ] Verify Mono bootstrap and native PRX loading on the declared firmware.
 - [ ] Complete local inference with all three exact models on hardware.
 - [ ] Test offline generation, stop/cancel, model switching, save/reopen, archive export/import and clean exit on hardware.
