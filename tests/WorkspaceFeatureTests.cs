@@ -19,6 +19,7 @@ namespace OrbisAI.Storage.Tests
         {
             Directory.CreateDirectory(root);
             RunContextTests();
+            RunMarkdownTests();
             RunMetadataTests(Path.Combine(root, "metadata"));
             RunPromptTests(Path.Combine(root, "prompts"));
             RunDraftTests(Path.Combine(root, "drafts"));
@@ -53,6 +54,15 @@ namespace OrbisAI.Storage.Tests
             result = ConversationContextBuilder.Build(many, "latest", 4096, "system", out error);
             Assert(result.Count <= 128 && result[result.Count - 1].Content == "latest",
                 "context builder bounds message count while retaining latest prompt");
+        }
+
+        private static void RunMarkdownTests()
+        {
+            string formatted = MarkdownDisplayFormatter.Format("# Heading\\n- item\\n> note\\n```cs\\nint x = 1;\\n```");
+            Assert(formatted.Contains("◆ Heading"), "Markdown heading becomes a clear TV label");
+            Assert(formatted.Contains("• item"), "Markdown bullet gets a readable marker");
+            Assert(formatted.Contains("│ note"), "Markdown quote gets a readable marker");
+            Assert(formatted.Contains("  │ int x = 1;"), "fenced code is visually separated and indented");
         }
 
         private static void RunMetadataTests(string directory)
