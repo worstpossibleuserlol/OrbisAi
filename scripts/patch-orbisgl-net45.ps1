@@ -1443,4 +1443,37 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
                 MultiTouchGesture = false;
 '@
 
+
+# Normalize null text and never truncate between UTF-16 surrogate halves.
+# Avoid writes through a freed native buffer if a stale typewriter reference remains.
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
+                _CurrentText = value;
+'@ @'
+                _CurrentText = value ?? string.Empty;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
+                if (CurrentText.Length > Constants.ORBIS_IME_MAX_TEXT_LENGTH)
+                    _CurrentText = CurrentText.Substring(0, Constants.ORBIS_IME_MAX_TEXT_LENGTH);
+
+                byte[] Data = Encoding.Unicode.GetBytes(_CurrentText + "\x0");
+                Marshal.Copy(Data, 0, Buffer, Data.Length);
+'@ @'
+                if (_CurrentText.Length > Constants.ORBIS_IME_MAX_TEXT_LENGTH)
+                {
+                    int length = Constants.ORBIS_IME_MAX_TEXT_LENGTH;
+                    if (length > 0 && length < _CurrentText.Length &&
+                        char.IsHighSurrogate(_CurrentText[length - 1]) &&
+                        char.IsLowSurrogate(_CurrentText[length]))
+                        length--;
+                    _CurrentText = _CurrentText.Substring(0, length);
+                }
+
+                if (Buffer == IntPtr.Zero)
+                    return;
+
+                byte[] Data = Encoding.Unicode.GetBytes(_CurrentText + "\x0");
+                Marshal.Copy(Data, 0, Buffer, Data.Length);
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
