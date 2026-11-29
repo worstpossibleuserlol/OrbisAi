@@ -2,41 +2,40 @@
 
 ## Ownership
 
-This branch owns the managed runtime coordinator between OrbisGL, the model catalog and native inference. It owns model lifecycle, generation work scheduling, status transitions, cancellation, diagnostics and runtime setting validation.
+This branch owns the managed/native lifecycle between OrbisGL, the model catalog and the local inference engine. It coordinates model selection, load/unload, generation, cancellation, runtime settings, diagnostics and shutdown.
 
-It does not own the llama.cpp internals, persistent conversation file format or screen layout.
+It does not own llama.cpp internals, conversation persistence or screen layout.
 
-## Existing baseline
+## Integrated implementation
 
-- `NativeInferenceBackend.cs` currently loads `liborbisai_native.prx`, calls the C ABI and passes a fully formatted prompt.
-- `RuntimeSettingsStore.cs` validates and persists CPU thread count, context size, output limit, temperature and top-p.
-- The application has a background inference thread and a UI action queue.
-- Native generation currently returns a completed bounded buffer, not streaming chunks.
-- Runtime settings do not yet choose between the three 2.0.0 model identities.
+- NativeInferenceBackend uses the version-2 native ABI, checks the required capability flags and loads the packaged liborbisai_native.prx through the OrbisGL module loader.
+- The backend exposes local model loading, model-architecture reporting, prompt formatting, generation, cancellation and unload operations.
+- Generation/model work runs away from the render loop; results and status updates are returned through the application action queue.
+- The initial release uses one loaded model at a time. The catalog provides Orbis Nano, Orbis Lite and Orbis Plus, and the selected model identity is persisted.
+- RuntimeSettingsStore writes ORBSCFG3 settings, including model ID and model-library root. It reads ORBSCFG1 and ORBSCFG2 legacy settings and migrates them to the current defaults.
+- Settings validation bounds CPU threads, context length, output tokens, temperature and top-p before native allocation.
+- The selected model file is checked against its pinned size and SHA-256 sidecar before it is passed to the native engine.
+- Cancellation/reset and real-model host smoke paths are exercised in release CI. The native host smoke test loaded, formatted, generated with, cancelled/reset and unloaded all three pinned GGUF files.
 
-## 2.0.0 work
+## Lifecycle invariants
 
-1. Introduce a single runtime coordinator that serializes model and generation lifecycle operations.
-2. Add explicit states: unavailable, idle, validating, loading, ready, generating, stopping, unloading and failed.
-3. Support three catalog identities while keeping only one model loaded at once.
-4. Switch models with cancel → wait → unload → validate next file → load → ready.
-5. Keep all native calls off the UI thread and marshal status/chunks onto the UI queue.
-6. Add model-specific prompt-template handling from GGUF metadata.
-7. Add load progress where the engine can report it; never fabricate percentage progress.
-8. Record load/generation durations, error codes and resource counters where available.
-9. Persist model selection and settings safely; validate settings before allocation.
-10. Ensure exit and screen transitions cannot leave an inference worker or native handle alive.
+- Only one model is intended to be resident in the initial release.
+- Model switching must stop active generation and release the old model before loading the next one.
+- Native calls must not block the OrbisGL render loop.
+- Stop/cancel must be safe to request repeatedly.
+- A failed validation or model load must produce a recoverable error, not a false Ready state.
+- Local inference must never silently fall back to a remote service.
+- The UI must not invent progress or claim a model is loaded before the backend confirms it.
 
-## Required invariants
+## CI evidence
 
-- Exactly one active generation per engine handle.
-- Exactly one loaded model in the initial release.
-- Stop is idempotent and responsive.
-- A failed model load returns to a recoverable idle/failed state.
-- Switching never deletes or overwrites model files.
-- UI state reflects confirmed runtime state.
-- Local inference never falls back to a server.
+The release validation workflow passed managed runtime/settings regressions and real-model host inference on 2026-11-29. The final package workflow also compiled the managed application and native PRX and assembled the unsigned PS4 package.
 
-## Acceptance criteria
+## Remaining target-console checks
 
-Managed tests cover every state transition, model switch success/failure, cancel/reset, disposal during active work and settings validation. A PS4 validation record separately demonstrates PRX loading and inference on hardware.
+- Verify PRX loading and every managed P/Invoke call on a physical PS4 and the declared firmware.
+- Verify all three model load/switch/cancel/unload paths on the console.
+- Exercise stop, app exit and repeated lifecycle transitions under real device memory pressure.
+- Capture actual load time, peak memory, tokens per second, thermals and stability.
+
+A green host workflow and a successfully cross-compiled PRX are not a physical-console runtime pass.
