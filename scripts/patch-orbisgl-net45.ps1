@@ -2407,4 +2407,26 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
                 throw new InvalidDataException("WAV chunk extends beyond its RIFF container or stream.");
 '@
 
+
+# Validate LIST and fact chunk payload sizes before reading their 4-byte fields.
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+                case "LIST":
+                    var List = new CHUNKINFO<LISTCHUNK>();
+'@ @'
+                case "LIST":
+                    if (Info.ChunkSize < 4)
+                        throw new InvalidDataException("WAV LIST chunk is shorter than its list type.");
+                    var List = new CHUNKINFO<LISTCHUNK>();
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+                case "fact":
+                    var Fact = new CHUNKINFO<FACTCHUNK>();
+'@ @'
+                case "fact":
+                    if (Info.ChunkSize < 4)
+                        throw new InvalidDataException("WAV fact chunk is shorter than its sample-count field.");
+                    var Fact = new CHUNKINFO<FACTCHUNK>();
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
