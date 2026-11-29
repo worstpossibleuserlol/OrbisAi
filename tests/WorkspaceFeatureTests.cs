@@ -130,7 +130,8 @@ namespace OrbisAI.Storage.Tests
             store.Add(new BenchmarkRunRecord
             {
                 ModelId = "orbis-nano", ElapsedMilliseconds = 2000,
-                GeneratedTokens = 100, ResponseCharacters = 420
+                GeneratedTokens = 100, ResponseCharacters = 420,
+                ResponseText = "First model sample output"
             });
             Assert(Math.Abs(store.List()[0].TokensPerSecond - 50.0) < 0.0001,
                 "benchmark token throughput is calculated from generated token count");
@@ -139,10 +140,13 @@ namespace OrbisAI.Storage.Tests
             Assert(values.Count == 1 && values[0].ModelId == "orbis-nano",
                 "benchmark results persist across restarts");
             Assert(values[0].ResponseCharacters == 420, "benchmark response length persists");
+            Assert(values[0].ResponseText == "First model sample output",
+                "benchmark response sample persists for manual quality review");
             store.Add(new BenchmarkRunRecord
             {
                 ModelId = "orbis-lite", ElapsedMilliseconds = 4000,
-                GeneratedTokens = 100, ResponseCharacters = 510
+                GeneratedTokens = 100, ResponseCharacters = 510,
+                ResponseText = "Second model sample output"
             });
             Assert(store.List().Count == 2, "results from different bundled models can be compared");
         }
