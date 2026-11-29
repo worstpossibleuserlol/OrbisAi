@@ -285,8 +285,20 @@ namespace OrbisAI.UI
             {
                 // The periodic draft timer may not have fired yet (for example,
                 // on a quick exit). Flush the composer before unmounting storage.
-                PersistComposerDraft();
-                CancelActiveOperation(true);
+                try { PersistComposerDraft(); }
+                catch (Exception draftError)
+                {
+                    Debugger.Log(0, "OrbisAI", "Final composer draft flush failed: " + draftError + Environment.NewLine);
+                }
+
+                // A failed native cancel call must not skip worker joining,
+                // inference disposal, Savedata unmounting or base cleanup.
+                try { CancelActiveOperation(true); }
+                catch (Exception cancelError)
+                {
+                    Debugger.Log(0, "OrbisAI", "Inference cancellation during shutdown failed: " + cancelError + Environment.NewLine);
+                }
+
                 if (_inferenceThread != null && _inferenceThread.IsAlive)
                 {
                     try { _inferenceThread.Join(); }
@@ -316,8 +328,19 @@ namespace OrbisAI.UI
                     _ps4Storage = null;
                 }
 #endif
-                base.Dispose();
-                _shutdown.Dispose();
+                try { base.Dispose(); }
+                catch (Exception disposeError)
+                {
+                    Debugger.Log(0, "OrbisAI", "Application resource cleanup failed: " + disposeError + Environment.NewLine);
+                }
+                finally
+                {
+                    try { _shutdown.Dispose(); }
+                    catch (Exception shutdownError)
+                    {
+                        Debugger.Log(0, "OrbisAI", "Shutdown token cleanup failed: " + shutdownError + Environment.NewLine);
+                    }
+                }
             }
         }
 
