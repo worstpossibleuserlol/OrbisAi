@@ -66,7 +66,8 @@ def validate_manifest(data: Any) -> list[str]:
         if isinstance(path_value, str) and path_value:
             model_path = pathlib.PurePosixPath(path_value)
             if (model_path.is_absolute() or ".." in model_path.parts or "." in model_path.parts or
-                    "\\" in path_value or path_value.startswith("//")):
+                    "\\" in path_value or ":" in path_value or
+                    any(ord(character) < 32 for character in path_value) or path_value.startswith("//")):
                 errors.append(f"{where}.install_path must be a safe relative path")
             if path_value in paths:
                 errors.append(f"duplicate install_path: {path_value}")
@@ -78,7 +79,9 @@ def validate_manifest(data: Any) -> list[str]:
         filename = model.get("filename")
         if isinstance(filename, str) and (
             not filename.endswith(".gguf") or filename in (".gguf", ".", "..") or
-            "/" in filename or "\\" in filename or pathlib.PurePosixPath(filename).name != filename
+            "/" in filename or "\\" in filename or ":" in filename or
+            any(ord(character) < 32 for character in filename) or
+            pathlib.PurePosixPath(filename).name != filename
         ):
             errors.append(f"{where}.filename must be a plain .gguf filename without path separators")
 
