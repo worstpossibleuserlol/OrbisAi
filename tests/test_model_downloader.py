@@ -144,6 +144,38 @@ class ModelDownloaderTests(unittest.TestCase):
             self.assertTrue(DOWNLOADER.verify_model_file(self.model, path))
             self.assertFalse(path.with_name(path.name + ".partial").exists())
 
+    def test_failed_post_promotion_verification_removes_only_bad_new_file(self):
+        from unittest.mock import patch
+
+        class FakeResponse:
+            def __init__(self, payload):
+                self.payload = payload
+                self.position = 0
+                self.headers = {"Content-Length": str(len(payload))}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self, size):
+                chunk = self.payload[self.position:self.position + size]
+                self.position += len(chunk)
+                return chunk
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with patch.object(DOWNLOADER, "verify_model_file", side_effect=[False, False, False]):
+                with self.assertRaises(IOError):
+                    DOWNLOADER.download_model(
+                        self.model, root,
+                        urlopen_fn=lambda request, timeout: FakeResponse(self.payload),
+                    )
+            destination = root / self.model["id"] / self.model["filename"]
+            self.assertFalse(destination.exists())
+            self.assertEqual([], list(root.rglob("*.partial")))
+
     def test_download_rejects_wrong_sha_and_removes_partial(self):
         class FakeResponse:
             headers = {}
