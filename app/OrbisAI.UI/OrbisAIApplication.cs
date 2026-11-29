@@ -260,6 +260,8 @@ namespace OrbisAI.UI
                     _ps4Storage = null;
                 }
 #endif
+                try { base.Dispose(); }
+                catch { }
                 try { _shutdown.Dispose(); }
                 catch { }
                 throw;
@@ -888,6 +890,7 @@ namespace OrbisAI.UI
                 _storageSummaryLabel.Text = "Imported \"" + imported.Title + "\" as a new local conversation.";
                 RefreshStorageStatus();
                 _historySearchBox.Text = string.Empty;
+                _historyPageIndex = 0;
                 RefreshHistory();
             }
             catch (Exception error)
@@ -973,6 +976,8 @@ namespace OrbisAI.UI
                     _promptBox.Focus();
                 });
             Panel output = AddPanel(_toolsPage, 28, 535, 1436, 300, Canvas, 1.5f);
+            output.AllowScroll = true;
+            output.ScrollBarWidth = 8;
             AddText(output, "RESULT", 22, 14, 14, Accent);
             _toolResultLabel = AddText(output, "Result will appear here.", 22, 52, 21, TextPrimary);
             SelectBuiltInTool(BuiltInToolKind.Calculator);
@@ -1769,7 +1774,7 @@ namespace OrbisAI.UI
 
             Panel status = AddPanel(_aboutPage, 28, 560, 1436, 150, Canvas, 1.5f);
             AddText(status, "IMPORTANT", 26, 22, 16, Accent);
-            AddText(status, "This is an unsigned PS4 package. CI validates builds and host-side inference; physical installation, firmware compatibility, console inference and long-session stability still require PS4 testing.",
+            AddText(status, WrapText("This is an unsigned PS4 package. CI validates builds and host-side inference; physical installation, firmware compatibility, console inference and long-session stability still require PS4 testing.", 112),
                 26, 66, 20, TextPrimary);
         }
 
@@ -1964,6 +1969,9 @@ namespace OrbisAI.UI
 
         private void ShowPage(UiPage page)
         {
+            if (_promptLibraryOverlay != null && page != UiPage.Chat)
+                _promptLibraryOverlay.Visible = false;
+
             _currentPage = page;
             _chatPage.Visible = page == UiPage.Chat;
             _historyPage.Visible = page == UiPage.History;
@@ -1983,7 +1991,6 @@ namespace OrbisAI.UI
             _navSettings.Primary = page == UiPage.Settings;
             _navAbout.Primary = page == UiPage.About;
 
-            if (_promptLibraryOverlay != null && page != UiPage.Chat) _promptLibraryOverlay.Visible = false;
             if (page == UiPage.History && _historySummary != null) RefreshHistory();
             if (page == UiPage.Models) UpdateRuntimeStatus();
             if (page == UiPage.Storage) RefreshStorageStatus();
@@ -2308,6 +2315,7 @@ namespace OrbisAI.UI
                     string label = (itemMetadata.Pinned ? "★  " : string.Empty) + item.Title +
                         (string.IsNullOrEmpty(itemMetadata.Folder) ? string.Empty : "  ·  " + itemMetadata.Folder) +
                         "   ·   " + item.MessageCount + " messages";
+                    label = UiTextLayout.Truncate(label, 108);
                     Button entry = null;
                     entry = AddButton(_historyEntries, label, 18, 14 + i * 49, 1360, 42,
                         false, delegate
@@ -2992,6 +3000,7 @@ namespace OrbisAI.UI
                         _loadedRuntimeSettings = null;
                     }
 
+                    _sendButton.Text = "Send";
                     if (operation != _operationId)
                     {
                         UpdateRuntimeStatus();
@@ -3016,7 +3025,6 @@ namespace OrbisAI.UI
                     {
                         _runtimeStatus.Text = "Model unavailable";
                     }
-                    _sendButton.Text = "Send";
                     UpdateDiagnostics();
                 });
             });
@@ -3241,60 +3249,7 @@ namespace OrbisAI.UI
 
         private static string WrapText(string text, int maxCharacters)
         {
-            string[] paragraphs = (text ?? string.Empty).Replace("\r", string.Empty).Split('\n');
-            List<string> result = new List<string>();
-
-            foreach (string paragraph in paragraphs)
-            {
-                string line = string.Empty;
-                string[] words = paragraph.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-
-                foreach (string word in words)
-                {
-                    if (word.Length > maxCharacters)
-                    {
-                        if (line.Length > 0)
-                        {
-                            result.Add(line);
-                            line = string.Empty;
-                        }
-
-                        int offset = 0;
-                        while (offset < word.Length)
-                        {
-                            int chunkLength = Math.Min(maxCharacters, word.Length - offset);
-                            if (offset + chunkLength < word.Length && chunkLength > 0 &&
-                                char.IsHighSurrogate(word[offset + chunkLength - 1]) &&
-                                char.IsLowSurrogate(word[offset + chunkLength]))
-                                chunkLength--;
-
-                            // Keep a surrogate pair together, even if a caller
-                            // supplies a wrap width smaller than two characters.
-                            if (chunkLength == 0)
-                                chunkLength = Math.Min(2, word.Length - offset);
-
-                            result.Add(word.Substring(offset, chunkLength));
-                            offset += chunkLength;
-                        }
-                        continue;
-                    }
-
-                    int proposedLength = line.Length == 0 ? word.Length : line.Length + 1 + word.Length;
-                    if (proposedLength > maxCharacters)
-                    {
-                        result.Add(line);
-                        line = word;
-                    }
-                    else
-                    {
-                        line = line.Length == 0 ? word : line + " " + word;
-                    }
-                }
-
-                result.Add(line);
-            }
-
-            return string.Join("\n", result.ToArray());
+            return UiTextLayout.WrapText(text, maxCharacters);
         }
 
         private void ShowExitConfirmation()

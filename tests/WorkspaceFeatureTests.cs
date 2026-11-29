@@ -21,6 +21,7 @@ namespace OrbisAI.Storage.Tests
         {
             Directory.CreateDirectory(root);
             RunContextTests();
+            RunUiTextLayoutTests();
             RunHistorySelectionTests();
             RunRuntimeSettingsTests();
             RunStreamingUtf8DecoderTests();
@@ -30,6 +31,42 @@ namespace OrbisAI.Storage.Tests
             RunDraftTests(Path.Combine(root, "drafts"));
             RunBenchmarkTests(Path.Combine(root, "benchmarks"));
             Console.WriteLine("Workspace feature tests passed (" + _assertions + " assertions).");
+        }
+
+        private static void RunUiTextLayoutTests()
+        {
+            string ascii = UiTextLayout.WrapText("alpha beta gamma delta", 10);
+            foreach (string line in ascii.Split('\n'))
+                Assert(UiTextLayout.GetDisplayWidth(line) <= 10,
+                    "ASCII wrapped lines stay within the configured display width");
+            Assert(ascii.Replace("\n", " ") == "alpha beta gamma delta",
+                "ASCII wrapping preserves words and order");
+
+            string cjk = new string('\u754C', 9);
+            string cjkWrapped = UiTextLayout.WrapText(cjk, 6);
+            foreach (string line in cjkWrapped.Split('\n'))
+                Assert(UiTextLayout.GetDisplayWidth(line) <= 6,
+                    "wide CJK characters wrap by display cells");
+            Assert(cjkWrapped.Replace("\n", string.Empty) == cjk,
+                "CJK wrapping preserves every character");
+
+            string emoji = "A😀B😀C";
+            string emojiWrapped = UiTextLayout.WrapText(emoji, 2);
+            Assert(emojiWrapped.Replace("\n", string.Empty) == emoji,
+                "emoji wrapping preserves complete surrogate pairs");
+            Assert(!emojiWrapped.Contains("\uD83D\n\uDE00"),
+                "emoji wrapping never splits a surrogate pair");
+
+            string combined = "e\u0301cole";
+            string combinedWrapped = UiTextLayout.WrapText(combined, 2);
+            Assert(combinedWrapped.Replace("\n", string.Empty) == combined,
+                "combining sequences survive wrapping intact");
+
+            string shortened = UiTextLayout.Truncate("界界界界", 5);
+            Assert(shortened == "界界…",
+                "wide text truncation reserves display space for the ellipsis");
+            Assert(UiTextLayout.GetDisplayWidth(shortened) <= 5,
+                "truncated text respects its display-cell limit");
         }
 
         private static void RunHistorySelectionTests()

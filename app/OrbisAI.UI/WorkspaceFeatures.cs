@@ -997,4 +997,157 @@ namespace OrbisAI.UI
             catch { }
         }
     }
+
+    internal static class UiTextLayout
+    {
+        public static int GetDisplayWidth(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return 0;
+
+            int width = 0;
+            TextElementEnumerator elements = StringInfo.GetTextElementEnumerator(text);
+            while (elements.MoveNext())
+                width += GetElementWidth(elements.GetTextElement());
+            return width;
+        }
+
+        public static string Truncate(string text, int maxColumns)
+        {
+            text = text ?? string.Empty;
+            maxColumns = Math.Max(1, maxColumns);
+            if (GetDisplayWidth(text) <= maxColumns)
+                return text;
+
+            int remaining = maxColumns - 1;
+            StringBuilder result = new StringBuilder();
+            TextElementEnumerator elements = StringInfo.GetTextElementEnumerator(text);
+            while (elements.MoveNext())
+            {
+                string element = elements.GetTextElement();
+                int elementWidth = GetElementWidth(element);
+                if (elementWidth > remaining)
+                    break;
+                result.Append(element);
+                remaining -= elementWidth;
+            }
+            return result.Append("…").ToString();
+        }
+
+        public static string WrapText(string text, int maxColumns)
+        {
+            maxColumns = Math.Max(1, maxColumns);
+            string[] paragraphs = (text ?? string.Empty).Replace("\r", string.Empty).Split('\n');
+            List<string> lines = new List<string>();
+
+            foreach (string paragraph in paragraphs)
+            {
+                string[] words = paragraph.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length == 0)
+                {
+                    lines.Add(string.Empty);
+                    continue;
+                }
+
+                StringBuilder line = new StringBuilder();
+                int lineWidth = 0;
+                foreach (string word in words)
+                {
+                    int wordWidth = GetDisplayWidth(word);
+                    if (lineWidth > 0 && (wordWidth > maxColumns || lineWidth + 1 + wordWidth > maxColumns))
+                    {
+                        lines.Add(line.ToString());
+                        line.Length = 0;
+                        lineWidth = 0;
+                    }
+
+                    if (lineWidth > 0)
+                    {
+                        line.Append(' ');
+                        lineWidth++;
+                    }
+
+                    TextElementEnumerator elements = StringInfo.GetTextElementEnumerator(word);
+                    while (elements.MoveNext())
+                    {
+                        string element = elements.GetTextElement();
+                        int elementWidth = GetElementWidth(element);
+                        if (lineWidth > 0 && lineWidth + elementWidth > maxColumns)
+                        {
+                            lines.Add(line.ToString());
+                            line.Length = 0;
+                            lineWidth = 0;
+                        }
+
+                        line.Append(element);
+                        lineWidth += elementWidth;
+                    }
+                }
+
+                lines.Add(line.ToString());
+            }
+
+            return string.Join("\n", lines.ToArray());
+        }
+
+        private static int GetElementWidth(string element)
+        {
+            if (string.IsNullOrEmpty(element))
+                return 0;
+
+            int maximumWidth = 0;
+            for (int index = 0; index < element.Length; index++)
+            {
+                int codePoint;
+                if (char.IsHighSurrogate(element[index]) && index + 1 < element.Length &&
+                    char.IsLowSurrogate(element[index + 1]))
+                {
+                    codePoint = char.ConvertToUtf32(element[index], element[index + 1]);
+                    index++;
+                }
+                else
+                {
+                    codePoint = element[index];
+                }
+
+                UnicodeCategory category;
+                try
+                {
+                    category = CharUnicodeInfo.GetUnicodeCategory(char.ConvertFromUtf32(codePoint), 0);
+                }
+                catch (ArgumentException)
+                {
+                    maximumWidth = Math.Max(maximumWidth, 1);
+                    continue;
+                }
+
+                if (category == UnicodeCategory.NonSpacingMark ||
+                    category == UnicodeCategory.EnclosingMark ||
+                    category == UnicodeCategory.Format ||
+                    codePoint == 0x200D ||
+                    codePoint == 0xFE0E ||
+                    codePoint == 0xFE0F)
+                    continue;
+
+                maximumWidth = Math.Max(maximumWidth, IsWideCodePoint(codePoint) ? 2 : 1);
+            }
+
+            return maximumWidth;
+        }
+
+        private static bool IsWideCodePoint(int value)
+        {
+            return (value >= 0x1100 && value <= 0x115F) ||
+                (value >= 0x2E80 && value <= 0xA4CF && value != 0x303F) ||
+                (value >= 0xAC00 && value <= 0xD7A3) ||
+                (value >= 0xF900 && value <= 0xFAFF) ||
+                (value >= 0xFE10 && value <= 0xFE19) ||
+                (value >= 0xFE30 && value <= 0xFE6F) ||
+                (value >= 0xFF01 && value <= 0xFF60) ||
+                (value >= 0xFFE0 && value <= 0xFFE6) ||
+                (value >= 0x1F300 && value <= 0x1FAFF) ||
+                (value >= 0x20000 && value <= 0x3FFFD);
+        }
+    }
+
 }
