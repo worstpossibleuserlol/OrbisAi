@@ -9,6 +9,29 @@ namespace OrbisAI.UI
 {
     internal sealed class InferenceMessage { public string Role; public string Content; }
 
+    // Keeps incomplete UTF-8 sequences between native token callbacks and sizes
+    // its character buffer from the actual byte count instead of assuming tokens
+    // are short. A single native callback may contain up to 64 KiB.
+    internal sealed class StreamingUtf8Decoder
+    {
+        private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
+        private readonly Decoder _decoder = StrictUtf8.GetDecoder();
+        private char[] _characters = new char[256];
+
+        public string Decode(byte[] bytes, bool flush)
+        {
+            if (bytes == null)
+                throw new ArgumentNullException("bytes");
+
+            int required = StrictUtf8.GetMaxCharCount(bytes.Length);
+            if (required > _characters.Length)
+                Array.Resize(ref _characters, required);
+
+            int count = _decoder.GetChars(bytes, 0, bytes.Length, _characters, 0, flush);
+            return count == 0 ? string.Empty : new string(_characters, 0, count);
+        }
+    }
+
     internal static class MarkdownDisplayFormatter
     {
         public static string Format(string text)
@@ -64,8 +87,12 @@ namespace OrbisAI.UI
 
     internal static class ConversationContextBuilder
     {
-        private const int ApproximateCharactersPerToken = 3;
+        // Three UTF-8 bytes is a more useful conservative estimate than three
+        // UTF-16 code units: CJK and supplementary characters are multi-byte.
+        private const int ApproximateUtf8BytesPerToken = 3;
         private const int NativeMaximumMessages = 128;
+        private const int ChatTemplateOverheadBytesPerMessage = 48;
+        private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
 
         public static IList<InferenceMessage> Build(IList<StoredMessage> source,
             string currentPrompt, uint contextTokens, string systemPrompt, out string error)
@@ -77,10 +104,21 @@ namespace OrbisAI.UI
                 : systemPrompt.Trim();
 
             int budget;
-            try { budget = checked((int)contextTokens * ApproximateCharactersPerToken); }
+            try { budget = checked((int)contextTokens * ApproximateUtf8BytesPerToken); }
             catch (OverflowException) { error = "The configured context is outside the supported range."; return null; }
 
-            int used = system.Length + prompt.Length + 64;
+            int used;
+            try
+            {
+                used = checked(StrictUtf8.GetByteCount(system) + StrictUtf8.GetByteCount(prompt) +
+                    64 + (2 * ChatTemplateOverheadBytesPerMessage));
+            }
+            catch (EncoderFallbackException)
+            {
+                error = "The prompt contains invalid Unicode text. Re-enter the affected characters.";
+                return null;
+            }
+
             if (used >= budget)
             {
                 error = "This prompt and assistant instructions are too long for the configured context. Shorten them or increase Context Tokens.";
@@ -100,19 +138,31 @@ namespace OrbisAI.UI
                     string content = message.Text ?? string.Empty;
                     if (content.Length == 0)
                         continue;
-                    if (remaining <= 0)
+
+                    int contentBytes;
+                    try { contentBytes = StrictUtf8.GetByteCount(content); }
+                    catch (EncoderFallbackException)
+                    {
+                        error = "Saved conversation history contains invalid Unicode text.";
+                        return null;
+                    }
+
+                    if (remaining <= ChatTemplateOverheadBytesPerMessage)
                         break;
 
-                    if (content.Length > remaining)
+                    int availableBytes = remaining - ChatTemplateOverheadBytesPerMessage;
+                    if (contentBytes > availableBytes)
                     {
-                        // Preserve the newest end of the most recent message instead
-                        // of discarding all preceding context at the first large turn.
-                        content = content.Substring(content.Length - remaining);
+                        // Keep the newest complete Unicode code points. Never split
+                        // a UTF-16 surrogate pair when trimming a saved message.
+                        content = TakeUtf8SafeSuffix(content, availableBytes);
+                        if (content.Length == 0)
+                            break;
                         remaining = 0;
                     }
                     else
                     {
-                        remaining -= content.Length;
+                        remaining -= contentBytes + ChatTemplateOverheadBytesPerMessage;
                     }
 
                     recent.Add(new InferenceMessage
@@ -131,6 +181,40 @@ namespace OrbisAI.UI
             result.AddRange(recent);
             result.Add(new InferenceMessage { Role = "user", Content = prompt });
             return result;
+        }
+
+        private static string TakeUtf8SafeSuffix(string value, int maximumBytes)
+        {
+            int start = value.Length;
+            int usedBytes = 0;
+            while (start > 0)
+            {
+                int unitStart = start - 1;
+                char last = value[unitStart];
+                int unitBytes;
+
+                if (char.IsLowSurrogate(last))
+                {
+                    // Valid UTF-8 measurement has already rejected an unpaired
+                    // surrogate, so this low surrogate must have a high partner.
+                    unitStart--;
+                    unitBytes = 4;
+                }
+                else if (last <= 0x7F)
+                    unitBytes = 1;
+                else if (last <= 0x7FF)
+                    unitBytes = 2;
+                else
+                    unitBytes = 3;
+
+                if (usedBytes + unitBytes > maximumBytes)
+                    break;
+
+                usedBytes += unitBytes;
+                start = unitStart;
+            }
+
+            return value.Substring(start);
         }
     }
 
@@ -187,8 +271,20 @@ namespace OrbisAI.UI
 
         public void Remove(ulong id)
         {
-            if (_items.Remove(id))
+            ConversationWorkspaceMetadata previous;
+            if (!_items.TryGetValue(id, out previous))
+                return;
+
+            _items.Remove(id);
+            try
+            {
                 Save();
+            }
+            catch
+            {
+                _items[id] = previous;
+                throw;
+            }
         }
 
         private void Set(ConversationWorkspaceMetadata value)
@@ -198,8 +294,21 @@ namespace OrbisAI.UI
             if (!_items.ContainsKey(value.ConversationId) && _items.Count >= MaximumEntries)
                 throw new InvalidDataException("The workspace metadata limit has been reached.");
             value.Folder = NormalizeFolder(value.Folder);
+            ConversationWorkspaceMetadata previous;
+            bool hadPrevious = _items.TryGetValue(value.ConversationId, out previous);
             _items[value.ConversationId] = value;
-            Save();
+            try
+            {
+                Save();
+            }
+            catch
+            {
+                if (hadPrevious)
+                    _items[value.ConversationId] = previous;
+                else
+                    _items.Remove(value.ConversationId);
+                throw;
+            }
         }
 
         private static string NormalizeFolder(string value)
@@ -303,6 +412,7 @@ namespace OrbisAI.UI
     {
         private const string Header = "ORBIPROMPT1";
         private const int MaximumCustomPresets = 40;
+        private const int MaximumLibraryBytes = 256 * 1024;
         private readonly string _path;
         private readonly string _temporary;
         private readonly string _backup;
@@ -351,7 +461,15 @@ namespace OrbisAI.UI
                 BuiltIn = false
             };
             _custom.Add(value);
-            Persist();
+            try
+            {
+                Persist();
+            }
+            catch
+            {
+                _custom.Remove(value);
+                throw;
+            }
             return Copy(value);
         }
 
@@ -362,8 +480,17 @@ namespace OrbisAI.UI
                 return string.Equals(item.Id, id, StringComparison.Ordinal);
             });
             if (index < 0) return false;
+            PromptPreset removed = _custom[index];
             _custom.RemoveAt(index);
-            Persist();
+            try
+            {
+                Persist();
+            }
+            catch
+            {
+                _custom.Insert(index, removed);
+                throw;
+            }
             return true;
         }
 
@@ -401,7 +528,7 @@ namespace OrbisAI.UI
         private void Load()
         {
             if (!File.Exists(_path)) return;
-            if (new FileInfo(_path).Length > 256 * 1024)
+            if (new FileInfo(_path).Length > MaximumLibraryBytes)
                 throw new InvalidDataException("Prompt library exceeds its maximum file size.");
             string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
             if (lines.Length == 0 || lines[0] != Header || lines.Length - 1 > MaximumCustomPresets)
@@ -441,6 +568,8 @@ namespace OrbisAI.UI
                 content.Append(Encode(value.Id)).Append('\t').Append(Encode(value.Name)).Append('\t')
                     .Append(Encode(value.SystemPrompt)).Append('\t').Append(Encode(value.PromptTemplate)).Append('\n');
             byte[] bytes = new UTF8Encoding(false).GetBytes(content.ToString());
+            if (bytes.Length > MaximumLibraryBytes)
+                throw new InvalidDataException("Prompt library exceeds its maximum file size. Remove large presets before adding another.");
             using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes, 0, bytes.Length);
@@ -563,9 +692,11 @@ namespace OrbisAI.UI
             string path = GetPath(conversationId);
             string temporary = path + ".tmp";
             string backup = path + ".bak";
+            // Remove the backup before the live file. If the console loses power
+            // during Clear(), recovery must never resurrect the old draft from .bak.
+            if (File.Exists(backup)) File.Delete(backup);
             if (File.Exists(temporary)) File.Delete(temporary);
             if (File.Exists(path)) File.Delete(path);
-            if (File.Exists(backup)) File.Delete(backup);
         }
 
         private static void Recover(string path, string temporary, string backup)
@@ -633,9 +764,19 @@ namespace OrbisAI.UI
                 value.ElapsedMilliseconds < 0 || value.GeneratedTokens < 0 || value.ResponseCharacters < 0 ||
                 (value.ResponseText ?? string.Empty).Length > 4096)
                 throw new InvalidDataException("Benchmark result is invalid.");
+            List<BenchmarkRunRecord> previous = new List<BenchmarkRunRecord>(_records);
             _records.Add(value);
             while (_records.Count > MaximumRecords) _records.RemoveAt(0);
-            Persist();
+            try
+            {
+                Persist();
+            }
+            catch
+            {
+                _records.Clear();
+                _records.AddRange(previous);
+                throw;
+            }
         }
 
         private void Load()
