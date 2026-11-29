@@ -251,10 +251,15 @@ namespace OrbisAI.UI
         public long GetUsedBytes()
         {
             long total = 0;
-            foreach (string path in Directory.GetFiles(_directory, "*.orba"))
-                total = checked(total + new FileInfo(path).Length);
-            if (File.Exists(_indexPath))
-                total = checked(total + new FileInfo(_indexPath).Length);
+            string[] patterns = { "*.orba", "*.orba.bak", "*.orba.tmp" };
+            foreach (string pattern in patterns)
+                foreach (string path in Directory.GetFiles(_directory, pattern))
+                    total = checked(total + new FileInfo(path).Length);
+
+            string[] indexFiles = { _indexPath, _indexPath + ".bak", _indexPath + ".tmp" };
+            foreach (string path in indexFiles)
+                if (File.Exists(path))
+                    total = checked(total + new FileInfo(path).Length);
             return total;
         }
 
