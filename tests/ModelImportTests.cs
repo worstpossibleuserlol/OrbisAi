@@ -107,6 +107,15 @@ namespace OrbisAI.Storage.Tests
             Assert(ModelImportService.IsInstalledForTest("orbis-lite", dataRoot, out verifiedPath),
                 "installed model checksum and sidecar verify");
             Assert(verifiedPath == result.InstalledPath, "installed path is stable");
+            string sidecarPath = result.InstalledPath + ".orbisai";
+            string validSidecar = File.ReadAllText(sidecarPath, new UTF8Encoding(false));
+            File.WriteAllText(sidecarPath, validSidecar.Replace("size=", "bytes="), new UTF8Encoding(false));
+            Assert(!ModelImportService.IsInstalledForTest("orbis-lite", dataRoot, out verifiedPath),
+                "model sidecars with missing size field names are rejected");
+            File.WriteAllText(sidecarPath, validSidecar, new UTF8Encoding(false));
+            Assert(ModelImportService.IsInstalledForTest("orbis-lite", dataRoot, out verifiedPath),
+                "restored exact sidecar fields pass verification");
+
             ModelImportResult plusResult = importer.ImportForTest("orbis-plus", plusSource, dataRoot, null);
             Assert(File.Exists(plusResult.InstalledPath), "Qwen2.5 GGUF imports with qwen2 architecture");
             rejected = false;
