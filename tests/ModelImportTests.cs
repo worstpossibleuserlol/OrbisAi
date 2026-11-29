@@ -131,6 +131,13 @@ namespace OrbisAI.Storage.Tests
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "Qwen3 assistant rejects a GGUF whose general.file_type is not Q4_K_M");
 
+            string deeplyNested = Path.Combine(root, "deeply-nested-array.gguf");
+            WriteFakeGgufWithNestedArray(deeplyNested, "qwen3", 18);
+            rejected = false;
+            try { importer.ImportForTest("orbis-lite", deeplyNested, Path.Combine(root, "nested-array-data"), null); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "deeply nested unknown GGUF arrays are rejected without recursive stack exhaustion");
+
             string noTemplate = Path.Combine(root, "no-template.gguf");
             WriteFakeGguf(noTemplate, 1024, "qwen3", false);
             rejected = false;
@@ -221,6 +228,42 @@ namespace OrbisAI.Storage.Tests
                     WriteGgufString(writer, "chatml");
                 }
                 writer.Write(new byte[payloadBytes]);
+                long remaining = 16L * 1024L * 1024L - stream.Length;
+                if (remaining > 0)
+                    writer.Write(new byte[checked((int)remaining)]);
+            }
+        }
+
+        private static void WriteFakeGgufWithNestedArray(string path, string architecture, int nestingDepth)
+        {
+            using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.Write))
+            using (BinaryWriter writer = new BinaryWriter(stream))
+            {
+                writer.Write(new byte[] { (byte)'G', (byte)'G', (byte)'U', (byte)'F' });
+                writer.Write((uint)3);
+                writer.Write((ulong)1);
+                writer.Write((ulong)4);
+                WriteGgufString(writer, "general.architecture");
+                writer.Write((uint)8);
+                WriteGgufString(writer, architecture);
+                WriteGgufString(writer, "general.file_type");
+                writer.Write((uint)4);
+                writer.Write((uint)15);
+
+                WriteGgufString(writer, "untrusted.nested_metadata");
+                writer.Write((uint)9);
+                for (int depth = 0; depth < nestingDepth; depth++)
+                {
+                    writer.Write((uint)9);
+                    writer.Write((ulong)1);
+                }
+                writer.Write((uint)0);
+                writer.Write((ulong)1);
+                writer.Write((byte)0);
+
+                WriteGgufString(writer, "tokenizer.chat_template");
+                writer.Write((uint)8);
+                WriteGgufString(writer, "chatml");
                 long remaining = 16L * 1024L * 1024L - stream.Length;
                 if (remaining > 0)
                     writer.Write(new byte[checked((int)remaining)]);
