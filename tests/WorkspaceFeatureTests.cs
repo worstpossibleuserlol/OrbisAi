@@ -259,6 +259,34 @@ namespace OrbisAI.Storage.Tests
             Assert(writeFailed && failureStore.List().Count == 0,
                 "failed benchmark writes roll back the in-memory result");
 
+            string sizeDirectory = Path.Combine(directory, "size-limit");
+            BenchmarkHistoryStore sizeStore = new BenchmarkHistoryStore(sizeDirectory);
+            int savedRecords = 0;
+            bool sizeRejected = false;
+            for (int i = 0; i < 60; i++)
+            {
+                try
+                {
+                    sizeStore.Add(new BenchmarkRunRecord
+                    {
+                        ModelId = "orbis-nano", ElapsedMilliseconds = 1000,
+                        GeneratedTokens = 10, ResponseCharacters = 4096,
+                        ResponseText = new string('\u754C', 4096)
+                    });
+                    savedRecords++;
+                }
+                catch (InvalidDataException)
+                {
+                    sizeRejected = true;
+                    break;
+                }
+            }
+            Assert(sizeRejected && savedRecords > 0,
+                "benchmark store refuses records that would exceed its on-disk size limit");
+            BenchmarkHistoryStore reopenedSizeStore = new BenchmarkHistoryStore(sizeDirectory);
+            Assert(reopenedSizeStore.List().Count == savedRecords,
+                "benchmark history stays readable after rejecting an oversized addition");
+
             string legacyDirectory = Path.Combine(directory, "legacy-v1");
             Directory.CreateDirectory(legacyDirectory);
             string legacyModelId = Convert.ToBase64String(Encoding.UTF8.GetBytes("orbis-nano"));
