@@ -736,7 +736,10 @@ namespace OrbisAI.UI
             if (conversation.Messages.Count > MaxMessages)
                 throw new InvalidDataException("Conversation contains too many messages.");
 
-            int titleBytes = StrictUtf8.GetByteCount(conversation.Title ?? string.Empty);
+            string title = conversation.Title ?? string.Empty;
+            if (title.IndexOf('\0') >= 0)
+                throw new InvalidDataException("Conversation titles cannot contain embedded NUL characters.");
+            int titleBytes = StrictUtf8.GetByteCount(title);
             if (titleBytes > MaxTitleBytes)
                 throw new InvalidDataException("Conversation title exceeds 120 UTF-8 bytes.");
 
@@ -746,7 +749,10 @@ namespace OrbisAI.UI
                 if (message == null || (byte)message.Role > (byte)StoredMessageRole.Assistant)
                     throw new InvalidDataException("Conversation contains an invalid message role.");
 
-                int bytes = StrictUtf8.GetByteCount(message.Text ?? string.Empty);
+                string messageText = message.Text ?? string.Empty;
+                if (messageText.IndexOf('\0') >= 0)
+                    throw new InvalidDataException("Conversation messages cannot contain embedded NUL characters.");
+                int bytes = StrictUtf8.GetByteCount(messageText);
                 total += bytes;
                 if (bytes > MaxMessageBytes || total > MaxTotalTextBytes)
                     throw new InvalidDataException("Conversation text exceeds storage limits.");
