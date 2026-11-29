@@ -230,7 +230,7 @@ int32_t orbisai_engine_load_model(
         }
 
         const char * embedded_template = llama_model_chat_template(engine->model, nullptr);
-        if (embedded_template == nullptr || embedded_template[0] == '\\0') {
+        if (embedded_template == nullptr || embedded_template[0] == '\0') {
             release_model(engine);
             set_error(error_buffer, error_capacity,
                 "This GGUF does not contain a supported default chat template.");
