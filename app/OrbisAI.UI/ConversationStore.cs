@@ -116,8 +116,11 @@ namespace OrbisAI.UI
         public void Save(StoredConversation conversation)
         {
             Validate(conversation);
-            conversation.UpdatedAtUnix = UnixNow();
-            conversation.MessageCount = conversation.Messages.Count;
+            // Keep caller-visible metadata unchanged until the archive replacement
+            // has committed. Encoding or filesystem failures must not mutate the
+            // in-memory conversation timestamp/message count.
+            ulong updatedAtUnix = UnixNow();
+            int messageCount = conversation.Messages.Count;
 
             string target = GetPath(conversation.Id);
             string temporary = target + ".tmp";
@@ -142,9 +145,9 @@ namespace OrbisAI.UI
                 writer.Write(Magic);
                 writer.Write(FormatVersion);
                 writer.Write(conversation.Id);
-                writer.Write(conversation.UpdatedAtUnix);
+                writer.Write(updatedAtUnix);
                 writer.Write((ushort)titleBytes.Length);
-                writer.Write((ushort)conversation.Messages.Count);
+                writer.Write((ushort)messageCount);
                 writer.Write(titleBytes);
 
                 for (int i = 0; i < conversation.Messages.Count; i++)
@@ -188,6 +191,8 @@ namespace OrbisAI.UI
                 File.Move(temporary, target);
             }
 
+            conversation.UpdatedAtUnix = updatedAtUnix;
+            conversation.MessageCount = messageCount;
             _reservedIds.Remove(conversation.Id);
 
             // ORBA is authoritative. If the derived index cannot be updated,
