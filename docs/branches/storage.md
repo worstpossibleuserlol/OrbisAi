@@ -2,40 +2,37 @@
 
 ## Ownership
 
-This branch owns conversation persistence, history indexing, import/export, backup/recovery and storage accounting for user data.
+This branch owns local conversation persistence, history indexing/search, archive import/export, backup recovery and user-data accounting.
 
 It does not own GGUF inference, model download behavior, screen widgets or unrestricted filesystem access.
 
-## Existing baseline
+## Integrated implementation
 
-- Portable C++ and managed C# implementations share the ORBA v1 conversation record layout.
-- The managed `ConversationStore` provides create/list/load/save/rename/delete.
-- Writes use same-directory temporary and backup files with startup recovery.
-- The PS4 adapter mounts a Savedata area configured to 16 MiB.
-- History UI displays stored conversations; listing reads conversation files and reports corrupt entries.
-
-## 2.0.0 work
-
-1. Preserve ORBA v1 reading and define a versioned migration path before changing the binary format.
-2. Add an index for conversation IDs, titles, timestamps and message counts so the UI does not parse every file for every refresh.
-3. Add bounded search over local conversation metadata and message text.
-4. Add explicit export/import with format version, validation and collision handling.
-5. Add user-triggered backup and restore with atomic replacement.
-6. Handle low-space and full-storage cases with clear errors and no partial success.
-7. Verify interrupted-write recovery and backup cleanup on actual Savedata.
-8. Track storage use from actual file metadata; do not display guessed sizes.
-9. Keep large model weights outside the 16 MiB Savedata allocation used for conversations/settings.
-10. Use only documented/supported PS4 application or user-selected storage APIs.
+- The ORBA v1 conversation format remains readable.
+- Managed ConversationStore supports create, list, load, save, rename and delete.
+- Writes use same-directory temporary/backup files and startup recovery to avoid treating an interrupted replacement as a successful save.
+- A checksummed, rebuildable conversation index stores search/list metadata. Missing or corrupt index data can be reconstructed from conversation records.
+- History UI provides search and conversation actions.
+- ORBA archive import validates input and assigns a new conversation ID. Archive export validates the source and refuses overwrite.
+- Storage Center reports actual conversation-file usage rather than a guessed total.
+- Runtime settings use versioned ORBSCFG3 storage while legacy ORBSCFG1/2 settings remain readable.
+- The PS4 conversation/settings area is configured as a 16 MiB Savedata allocation. Model weights are stored separately under the configured model-library root and must not be placed in this small Savedata area.
+- Portable storage, managed conversation and runtime-settings tests passed in the release validation workflow.
 
 ## Data policy
 
-- Conversation and settings data remain local.
-- Never store native pointers, contexts or transient runtime state in conversation records.
-- Never write a model file into Savedata.
-- Do not delete backups until the replacement file is verified.
-- Import must reject malformed, oversized or unsupported records.
-- Export/import must be offline and user initiated.
+- Conversation records and settings remain local.
+- Never persist native pointers, model contexts or other transient runtime state in conversation records.
+- Never write large model weights into Savedata.
+- Do not remove a backup until its replacement is verified.
+- Import/export are offline and user initiated.
+- Use only paths and filesystem APIs supported by the target console environment; do not assume unrestricted HDD or USB access.
 
-## Acceptance criteria
+## Remaining target-console checks
 
-Portable and managed tests cover round-trip compatibility, upgrade/migration, corrupt index repair, search, export/import, duplicate IDs, low-space errors and interrupted replacement. Console validation covers real Savedata mount/unmount and power-loss recovery.
+1. Exercise low-space/full-storage behavior using real PS4 Savedata.
+2. Verify interrupted writes, recovery and backup cleanup after controlled restart/power-loss testing.
+3. Verify the configured external/model-library location is actually mounted and writable on target firmware.
+4. Measure storage use for long conversations and repeated archive operations.
+
+The host and managed tests establish portable behavior. They do not prove Savedata recovery or external-storage mounting on a physical PS4.
