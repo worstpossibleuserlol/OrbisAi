@@ -58,7 +58,9 @@ namespace OrbisAI.UI
         {
             if (string.IsNullOrWhiteSpace(ModelLibraryRoot) || ModelLibraryRoot.Length > 512 ||
                 !Path.IsPathRooted(ModelLibraryRoot) ||
-                ModelLibraryRoot.IndexOf('\n') >= 0 || ModelLibraryRoot.IndexOf('\r') >= 0)
+                ModelLibraryRoot.IndexOf('\0') >= 0 ||
+                ModelLibraryRoot.IndexOf('\n') >= 0 || ModelLibraryRoot.IndexOf('\r') >= 0 ||
+                ModelLibraryRoot.IndexOf('\t') >= 0)
                 error = "Model library root must be an absolute path no longer than 512 characters.";
             else if (ModelCatalog.Find(ModelId) == null)
                 error = "Selected model identifier is not in the model catalog.";
