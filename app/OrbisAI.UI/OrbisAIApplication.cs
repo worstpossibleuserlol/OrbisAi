@@ -2885,7 +2885,6 @@ namespace OrbisAI.UI
                 string error = null;
                 string modelPath = null;
                 bool loaded = false;
-                bool previousUnloaded = false;
                 try
                 {
                     if (!BundledModelVerifier.Verify(applicationRoot, selectedModel,
@@ -2899,20 +2898,10 @@ namespace OrbisAI.UI
                     if (Interlocked.CompareExchange(ref _operationCancellationRequested, 0, 0) != 0)
                         throw new OperationCanceledException("Model verification was cancelled before switching.");
 
-                    if (_inference.IsReady &&
-                        !string.Equals(previouslyLoadedModelId, selectedModel.Id, StringComparison.Ordinal))
-                    {
-                        // Recheck immediately before the destructive step. A stop
-                        // request during hashing must not unload the working model.
-                        if (Interlocked.CompareExchange(ref _operationCancellationRequested, 0, 0) != 0)
-                            throw new OperationCanceledException("Model switching was cancelled.");
-
-                        string unloadError;
-                        if (!_inference.UnloadModel(out unloadError))
-                            throw new InvalidOperationException("Could not switch models safely: " + (unloadError ?? "unload failed."));
-                        previousUnloaded = true;
-                    }
-
+                    // Native LoadModel already performs the checked replacement:
+                    // it refuses a pending cancellation before releasing the old
+                    // model. A separate UnloadModel here created a destructive gap
+                    // where Stop could leave the engine with no working model.
                     loaded = _inference.LoadModel(modelPath, loadSettings,
                         selectedModel.Architecture, out error);
                 }
@@ -2929,7 +2918,7 @@ namespace OrbisAI.UI
                     _modelLoadButton.Text = "Load Selected Model";
                     if (loaded)
                         _loadedModelId = selectedModel.Id;
-                    else if (previousUnloaded || !_inference.IsReady)
+                    else if (!_inference.IsReady)
                         _loadedModelId = null;
 
                     if (operation != _operationId)
