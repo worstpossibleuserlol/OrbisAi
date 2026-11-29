@@ -2091,7 +2091,18 @@ namespace OrbisAI.UI
             catch (Exception error)
             {
                 _storageError = "Conversation storage error: " + error.Message;
-                AddMessageBubble(MessageKind.System, _storageError);
+                if (_currentConversation == null)
+                {
+                    // A failed history index/list should degrade to a session-only
+                    // chat rather than leaving the composer without conversation
+                    // state or silently dropping all prior turns.
+                    _currentConversation = new StoredConversation { Title = "New conversation" };
+                    ClearTranscript();
+                    _chatTitle.Text = _currentConversation.Title;
+                    RenderMessageBubble(MessageKind.Assistant,
+                        "Welcome to OrbisAI. Conversation storage could not be opened, so this chat will remain in memory for this session only.");
+                }
+                RenderMessageBubble(MessageKind.System, _storageError);
             }
         }
 
