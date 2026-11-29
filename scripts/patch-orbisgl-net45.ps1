@@ -1103,7 +1103,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
             }
 '@
 
-Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
+
 
 # Keep the PS4 mouse cursor inside the last addressable pixel on each axis.
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
@@ -1203,6 +1203,13 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/GamepadListener.cs" @'
 
 # Map touchpad X/Y using their distinct hardware dimensions and keep the
 # emulated cursor on-screen rather than one pixel beyond the UI bounds.
+Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
+using OrbisGL.Controls.Events;
+'@ @'
+using System;
+using OrbisGL.Controls.Events;
+'@
+
 Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
                 TouchMax = new Vector2(Constants.MaxTouchX * value, Constants.MaxTouchX * value);
 '@ @'
