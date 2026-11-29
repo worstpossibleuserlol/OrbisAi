@@ -142,7 +142,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
 Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
                     return LastChildFocus.Focus();
 '@ @'
-                    return true;
+                    return true; // LastChildFocus.Focus() already succeeded.
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
