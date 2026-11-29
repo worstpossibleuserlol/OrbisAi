@@ -144,30 +144,62 @@ import sys
 gp4 = Path(sys.argv[1])
 content = gp4.read_text(encoding="utf-8")
 sce_sys = '<dir targ_name="sce_sys">'
-mono_root = '<dir targ_name="mono">'
-mono_dirs = (
-    '<dir targ_name="mono">\\n'
-    '\\t\\t\\t<dir targ_name="4.5" />\\n'
-    '\\t\\t</dir>\\n\\t\\t'
-)
-model_root = '<dir targ_name="models">'
-model_dirs = (
-    '<dir targ_name="models">\\n'
-    '\\t\\t\\t<dir targ_name="nano" />\\n'
-    '\\t\\t\\t<dir targ_name="lite" />\\n'
-    '\\t\\t\\t<dir targ_name="plus" />\\n'
-    '\\t\\t</dir>\\n\\t\\t'
-)
+
+def ensure_directory_tree(text, parent_name, child_names, sibling_marker):
+    opening = f'<dir targ_name="{parent_name}">'
+    self_closing = f'<dir targ_name="{parent_name}" />'
+    child_nodes = ''.join(
+        f'\n\t\t\t<dir targ_name="{child}" />' for child in child_names
+    )
+    nested = opening + child_nodes + '\n\t\t</dir>\n\t\t'
+
+    if self_closing in text:
+        text = text.replace(self_closing, nested.rstrip(), 1)
+        return text
+    if opening not in text:
+        if sibling_marker not in text:
+            raise SystemExit(f"Generated GP4 has no insertion point for {parent_name}.")
+        return text.replace(sibling_marker, nested + sibling_marker, 1)
+
+    # If create-gp4 emitted an empty or incomplete parent node, add only the
+    # missing child nodes before that parent's matching closing tag.
+    parent_start = text.index(opening)
+    token_re = re.compile(r'<dir\b[^>]*>|</dir>')
+    depth = 0
+    close_start = None
+    for match in token_re.finditer(text, parent_start):
+        token = match.group(0)
+        if token == '</dir>':
+            depth -= 1
+            if depth == 0:
+                close_start = match.start()
+                break
+        elif not token.endswith('/>'):
+            depth += 1
+
+    if close_start is None:
+        raise SystemExit(f"Generated GP4 has an unterminated {parent_name} directory node.")
+
+    block = text[parent_start:close_start]
+    missing = [
+        child for child in child_names
+        if f'<dir targ_name="{child}"' not in block
+    ]
+    if missing:
+        addition = ''.join(
+            f'\n\t\t\t<dir targ_name="{child}" />' for child in missing
+        )
+        text = text[:close_start] + addition + '\n\t\t' + text[close_start:]
+    return text
+
 
 if sce_sys not in content:
     raise SystemExit("Generated GP4 has no sce_sys directory node.")
 
-# LibOrbisPkg resolves every file's parent directory from explicit GP4
-# directory nodes. create-gp4 omits nested nodes for Mono and our model tree.
-if mono_root not in content:
-    content = content.replace(sce_sys, mono_dirs + sce_sys, 1)
-if model_root not in content:
-    content = content.replace(sce_sys, model_dirs + sce_sys, 1)
+# LibOrbisPkg resolves every file's parent from explicit GP4 directory nodes;
+# it does not synthesize missing parents from a file's TargetPath.
+content = ensure_directory_tree(content, "mono", ["4.5"], sce_sys)
+content = ensure_directory_tree(content, "models", ["nano", "lite", "plus"], sce_sys)
 
 for required in (
     '<dir targ_name="mono">',
