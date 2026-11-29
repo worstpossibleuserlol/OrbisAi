@@ -661,6 +661,13 @@ int32_t orbisai_engine_generate_stream(
     void * user_data,
     char * error_buffer,
     size_t error_capacity) {
+    // Initialize caller-owned output parameters even when argument
+    // validation rejects the request before generate_internal() is entered.
+    if (output_bytes != nullptr)
+        *output_bytes = 0;
+    if (output_buffer != nullptr && output_capacity > 0)
+        output_buffer[0] = '\0';
+
     if (token_callback == nullptr) {
         set_error(error_buffer, error_capacity, "A token callback is required for streaming generation.");
         return ORBISAI_ENGINE_INVALID_ARGUMENT;
