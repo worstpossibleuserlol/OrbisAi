@@ -2575,6 +2575,10 @@ namespace OrbisAI.UI
                 return;
             }
 
+            // Snapshot the requested settings before background verification starts.
+            // Settings edits made while loading will then apply to the next load.
+            RuntimeInferenceSettings loadSettings = _runtimeSettings.Copy();
+
             _modelLoadButton.Text = "Loading...";
             _modelLoadButton.Enabled = false;
             _modelRuntimeStatus.Text = "Verifying and loading " + selectedModel.DisplayName + " from this app...";
@@ -2604,7 +2608,7 @@ namespace OrbisAI.UI
                         previousUnloaded = true;
                     }
 
-                    loaded = _inference.LoadModel(modelPath, _runtimeSettings.Copy(),
+                    loaded = _inference.LoadModel(modelPath, loadSettings,
                         selectedModel.Architecture, out error);
                 }
                 catch (Exception workerError)
