@@ -46,7 +46,9 @@ namespace OrbisAI.UI
         private const uint ExpectedAbiVersion = 3;
         private const uint RequiredCapabilities = 0x7FU;
         private const int ErrorCapacity = 1024;
-        private const int OutputCapacity = 16 * 1024;
+        // Supports the configured 1024-token output limit without truncating
+        // longer UTF-8/code-heavy responses at the old 16 KiB boundary.
+        private const int OutputCapacity = 256 * 1024;
         private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
         private static readonly Encoding ErrorUtf8 = new UTF8Encoding(false, false);
 
