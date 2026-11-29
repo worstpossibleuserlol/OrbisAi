@@ -126,6 +126,9 @@ namespace OrbisAI.UI
         public void Save(StoredConversation conversation)
         {
             Validate(conversation);
+            // Resolve any interrupted earlier save before starting a replacement;
+            // otherwise a retry could delete the only remaining committed backup.
+            RecoverInterruptedWrites();
             // Keep caller-visible metadata unchanged until the archive replacement
             // has committed. Encoding or filesystem failures must not mutate the
             // in-memory conversation timestamp/message count.
