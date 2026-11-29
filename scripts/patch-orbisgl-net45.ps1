@@ -1363,6 +1363,16 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
 '@
 
 
+# BufferedAmount is the authoritative full/empty discriminator. Pointer equality
+# can mean either empty or completely full after a capacity-sized write.
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+            if (ReadOffset == WriteOffset && ReadLoop >= WriteLoop)
+                return 0;
+'@ @'
+            if (BufferedAmount <= 0)
+                return 0;
+'@
+
 # Ignore impossible touch counts rather than indexing past the two-element SDK array.
 Apply-ExactOrbisGlPatch "OrbisGL/Input/Dualshock/GamepadListener.cs" @'
             int TotalFingers = Dualshock.CurrentData.Touch.Fingers;
@@ -2111,7 +2121,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
                     if (DataBuffer == null)
                         throw new ObjectDisposedException(nameof(RingBuffer));
 
-                    if (BufferedAmount + count < Size)
+                    if (BufferedAmount + count <= Size)
                     {
                         if (WriteOffset >= Size)
                         {
@@ -2147,7 +2157,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
 
             RSemaphore.Wait();
             WSemaphore.Wait();
-            try { return DataBuffer == null || BufferedAmount + count >= Size; }
+            try { return DataBuffer == null || BufferedAmount + count > Size; }
             finally
             {
                 WSemaphore.Release();
