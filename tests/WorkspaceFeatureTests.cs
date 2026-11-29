@@ -108,11 +108,16 @@ namespace OrbisAI.Storage.Tests
         {
             DraftStore store = new DraftStore(directory);
             store.Save(77, "unfinished prompt");
-            DraftSnapshot value = new DraftStore(directory).Load();
+            DraftSnapshot value = new DraftStore(directory).Load(77);
             Assert(value != null && value.ConversationId == 77 && value.Text == "unfinished prompt",
                 "composer draft survives reopening the store");
+            store.Save(88, "another conversation draft");
+            Assert(store.Load(77).Text == "unfinished prompt" &&
+                store.Load(88).Text == "another conversation draft",
+                "drafts remain isolated per conversation");
             store.Save(77, string.Empty);
-            Assert(store.Load() == null, "empty draft clears recovery state");
+            Assert(store.Load(77) == null && store.Load(88) != null,
+                "clearing one conversation draft preserves another conversation draft");
             bool rejected = false;
             try { store.Save(77, new string('x', 17000)); }
             catch (InvalidDataException) { rejected = true; }
