@@ -1159,7 +1159,14 @@ namespace OrbisAI.UI
                         milliseconds += record.ElapsedMilliseconds;
                     }
                     string sample = (recent[0].ResponseText ?? string.Empty).Replace("\r", " ").Replace("\n", " ").Trim();
-                    if (sample.Length > 64) sample = sample.Substring(0, 64) + "…";
+                    if (sample.Length > 64)
+                    {
+                        int previewLength = 64;
+                        if (char.IsHighSurrogate(sample[previewLength - 1]) &&
+                            char.IsLowSurrogate(sample[previewLength]))
+                            previewLength--;
+                        sample = sample.Substring(0, previewLength) + "…";
+                    }
                     lines.Add(name + ": " +
                         (tokens * 1000.0 / Math.Max(1L, milliseconds)).ToString("0.0", CultureInfo.InvariantCulture) +
                         " tokens/s avg (" + recent.Count + " tests) · sample: " +
@@ -1246,14 +1253,19 @@ namespace OrbisAI.UI
                             break;
                         }
 
+                        int sampleLength = response == null ? 0 : Math.Min(4096, response.Length);
+                        if (response != null && sampleLength > 0 && sampleLength < response.Length &&
+                            char.IsHighSurrogate(response[sampleLength - 1]) &&
+                            char.IsLowSurrogate(response[sampleLength]))
+                            sampleLength--;
+
                         BenchmarkRunRecord record = new BenchmarkRunRecord
                         {
                             ModelId = modelId,
                             ElapsedMilliseconds = Math.Max(1L, timer.ElapsedMilliseconds),
                             GeneratedTokens = generatedTokens,
                             ResponseCharacters = response == null ? 0 : response.Length,
-                            ResponseText = response == null ? string.Empty : response.Length > 4096
-                                ? response.Substring(0, 4096) : response
+                            ResponseText = response == null ? string.Empty : response.Substring(0, sampleLength)
                         };
                         _benchmarkHistoryStore.Add(record);
                         successful++;
