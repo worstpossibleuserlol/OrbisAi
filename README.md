@@ -40,15 +40,14 @@ The project is guided by a few practical goals:
 
 OrbisAI is intended to be a self-contained local assistant for a compatible PS4 environment. It is not a cloud-chat client, a remote API wrapper, or a front end that silently forwards prompts to another service.
 
-The repository currently represents an early engineering foundation. Some components can be compiled and tested on a regular development computer, but that does not prove they will work on a PS4. The target console uses a different operating environment and toolchain, so platform-specific work and hardware validation are essential.
+The repository now has an integrated OrbisGL application shell, a native llama.cpp inference bridge, host tests, a PS4 PRX cross-build and an unsigned v1.0.0 PKG validation pipeline. These are meaningful build results, but they do not prove that the application boots or performs inference on a physical PS4. Firmware compatibility, model files and end-to-end console validation remain essential.
 
 OrbisAI does not currently claim to provide:
-- A complete installable PKG.
-- A completed installable PS4 PKG.
-- A real-console-verified llama.cpp runtime and model inference.
-- Bundled model weights.
-- Confirmed inference speed, memory consumption, or thermal behavior on a console.
-- A complete conversation browser or production-ready save system.
+- A signed, physically tested retail-installable PKG. The CI pipeline has produced an unsigned v1.0.0 package and validated its structure.
+- A real-console-verified llama.cpp runtime or local model inference.
+- Bundled Orbis Nano, Orbis Lite or Orbis Plus GGUF weights.
+- Confirmed inference speed, memory consumption or thermal behavior on a PS4.
+- A completed 2.0.0 model importer, storage center or built-in tools suite.
 
 These items are future engineering work, not features that should be assumed to exist.
 
@@ -376,10 +375,10 @@ No. Mandatory account registration or login is not part of the intended applicat
 Normal inference is intended to work offline once the application and model files are installed. Development and initial file acquisition may require a separate internet-connected computer.
 
 ### Is the PS4 version finished?
-No. The repository is still under development. The engine port, complete application, model integration, packaging, and on-console validation remain unfinished.
+No. The repository has a compiled application shell, native PRX build and unsigned v1.0.0 package pipeline. OrbisAI 2.0.0 feature integration, model files, firmware/runtime validation and physical-console tests remain unfinished.
 
 ### Are the model weights included?
-No. The current model manifest describes a candidate; it does not contain the GGUF weights.
+No. The 2.0.0 model manifest lists three candidates, but none of the GGUF weight files is committed to the source repository.
 
 ### Is llama.cpp already running on PS4?
 Not yet verified. The repository pins upstream llama.cpp and contains an integration scaffold, but a working Orbis target has not been demonstrated.
@@ -388,7 +387,7 @@ Not yet verified. The repository pins upstream llama.cpp and contains an integra
 That has not been established. Performance must be measured on the target console with the exact model and settings that will ship.
 
 ### Can I use it with a controller?
-The repository includes a proposed DualShock 4 mapping and portable navigation state. Complete PS4 input integration and the finished interface are still future work.
+The integrated OrbisGL UI includes DualShock 4 navigation, focus links and a PS4 text-entry path, and its managed build passed CI. Full controller, keyboard and TV-safe-area behavior still needs physical-console testing.
 
 ## Project principles
 
