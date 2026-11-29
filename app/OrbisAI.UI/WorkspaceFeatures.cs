@@ -585,6 +585,7 @@ namespace OrbisAI.UI
         public long ElapsedMilliseconds;
         public long GeneratedTokens;
         public int ResponseCharacters;
+        public string ResponseText;
         public double TokensPerSecond
         {
             get { return GeneratedTokens * 1000.0 / Math.Max(1L, ElapsedMilliseconds); }
@@ -593,7 +594,8 @@ namespace OrbisAI.UI
 
     internal sealed class BenchmarkHistoryStore
     {
-        private const string Header = "ORBIBENCH1";
+        private const string Header = "ORBIBENCH2";
+        private const string LegacyHeader = "ORBIBENCH1";
         private const int MaximumRecords = 60;
         private readonly string _path;
         private readonly string _temporary;
@@ -619,7 +621,8 @@ namespace OrbisAI.UI
                 return new BenchmarkRunRecord
                 {
                     ModelId = value.ModelId, ElapsedMilliseconds = value.ElapsedMilliseconds,
-                    GeneratedTokens = value.GeneratedTokens, ResponseCharacters = value.ResponseCharacters
+                    GeneratedTokens = value.GeneratedTokens, ResponseCharacters = value.ResponseCharacters,
+                    ResponseText = value.ResponseText
                 };
             }).ToList().AsReadOnly();
         }
@@ -627,7 +630,8 @@ namespace OrbisAI.UI
         public void Add(BenchmarkRunRecord value)
         {
             if (value == null || ModelCatalog.Find(value.ModelId) == null ||
-                value.ElapsedMilliseconds < 0 || value.GeneratedTokens < 0 || value.ResponseCharacters < 0)
+                value.ElapsedMilliseconds < 0 || value.GeneratedTokens < 0 || value.ResponseCharacters < 0 ||
+                (value.ResponseText ?? string.Empty).Length > 4096)
                 throw new InvalidDataException("Benchmark result is invalid.");
             _records.Add(value);
             while (_records.Count > MaximumRecords) _records.RemoveAt(0);
@@ -637,16 +641,17 @@ namespace OrbisAI.UI
         private void Load()
         {
             if (!File.Exists(_path)) return;
-            if (new FileInfo(_path).Length > 32 * 1024)
+            if (new FileInfo(_path).Length > 512 * 1024)
                 throw new InvalidDataException("Benchmark history exceeds its size limit.");
             string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
-            if (lines.Length == 0 || lines[0] != Header || lines.Length - 1 > MaximumRecords)
+            bool legacy = lines.Length > 0 && lines[0] == LegacyHeader;
+            if (lines.Length == 0 || (!legacy && lines[0] != Header) || lines.Length - 1 > MaximumRecords)
                 throw new InvalidDataException("Benchmark history header or count is invalid.");
             for (int i = 1; i < lines.Length; i++)
             {
                 string[] parts = lines[i].Split('\t');
                 long elapsed, tokens, characters;
-                if (parts.Length != 4 ||
+                if (parts.Length != (legacy ? 4 : 5) ||
                     !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out elapsed) ||
                     !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out tokens) ||
                     !long.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out characters))
@@ -654,10 +659,19 @@ namespace OrbisAI.UI
                 string modelId;
                 try { modelId = Encoding.UTF8.GetString(Convert.FromBase64String(parts[0])); }
                 catch (FormatException) { throw new InvalidDataException("Benchmark model identifier is malformed."); }
+                string response = string.Empty;
+                if (!legacy)
+                {
+                    try { response = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(parts[4])); }
+                    catch (FormatException) { throw new InvalidDataException("Benchmark response sample is malformed."); }
+                    if (response.Length > 4096)
+                        throw new InvalidDataException("Benchmark response sample exceeds its size limit.");
+                }
                 if (ModelCatalog.Find(modelId) == null || elapsed < 0 || tokens < 0 || characters < 0)
                     throw new InvalidDataException("Benchmark history contains unsupported values.");
                 _records.Add(new BenchmarkRunRecord { ModelId = modelId, ElapsedMilliseconds = elapsed,
-                    GeneratedTokens = tokens, ResponseCharacters = (int)Math.Min(int.MaxValue, characters) });
+                    GeneratedTokens = tokens, ResponseCharacters = (int)Math.Min(int.MaxValue, characters),
+                    ResponseText = response });
             }
         }
 
@@ -668,7 +682,8 @@ namespace OrbisAI.UI
                 content.Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(value.ModelId))).Append('\t')
                     .Append(value.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture)).Append('\t')
                     .Append(value.GeneratedTokens.ToString(CultureInfo.InvariantCulture)).Append('\t')
-                    .Append(value.ResponseCharacters.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                    .Append(value.ResponseCharacters.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                    .Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(value.ResponseText ?? string.Empty))).Append('\n');
             byte[] bytes = Encoding.UTF8.GetBytes(content.ToString());
             using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
             {
