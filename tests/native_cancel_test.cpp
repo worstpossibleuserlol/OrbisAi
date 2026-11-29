@@ -1,6 +1,7 @@
 #include "orbisai/native_inference.h"
 
 #include <iostream>
+#include <limits>
 
 int main() {
     OrbisAiEngine * engine = orbisai_engine_create();
@@ -18,6 +19,46 @@ int main() {
         return 1;
     }
     char error[256] = {};
+
+    // The C ABI must reject invalid floating-point values before asking llama.cpp
+    // to load a model. NaN otherwise passes ordinary lower/upper-bound comparisons.
+    OrbisAiEngineOptions invalid_options = options;
+    invalid_options.temperature = std::numeric_limits<float>::quiet_NaN();
+    int32_t invalid_result = orbisai_engine_load_model(
+        engine, "/tmp/orbisai-invalid-options.gguf",
+        &invalid_options, error, sizeof(error));
+    if (invalid_result != ORBISAI_ENGINE_INVALID_ARGUMENT) {
+        std::cerr << "native engine accepted a NaN temperature; result="
+                  << invalid_result << "\\n";
+        orbisai_engine_destroy(engine);
+        return 1;
+    }
+
+    invalid_options = options;
+    invalid_options.top_p = std::numeric_limits<float>::infinity();
+    error[0] = '\\0';
+    invalid_result = orbisai_engine_load_model(
+        engine, "/tmp/orbisai-invalid-options.gguf",
+        &invalid_options, error, sizeof(error));
+    if (invalid_result != ORBISAI_ENGINE_INVALID_ARGUMENT) {
+        std::cerr << "native engine accepted an infinite top-p value; result="
+                  << invalid_result << "\\n";
+        orbisai_engine_destroy(engine);
+        return 1;
+    }
+
+    invalid_options = options;
+    invalid_options.max_new_tokens = invalid_options.context_tokens;
+    error[0] = '\\0';
+    invalid_result = orbisai_engine_load_model(
+        engine, "/tmp/orbisai-invalid-options.gguf",
+        &invalid_options, error, sizeof(error));
+    if (invalid_result != ORBISAI_ENGINE_INVALID_ARGUMENT) {
+        std::cerr << "native engine accepted an output budget equal to its context; result="
+                  << invalid_result << "\\n";
+        orbisai_engine_destroy(engine);
+        return 1;
+    }
 
     // A pending cancellation must not be cleared when the next call enters.
     orbisai_engine_cancel(engine);
