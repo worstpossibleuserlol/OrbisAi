@@ -9,7 +9,7 @@ extern "C" {
 
 typedef struct OrbisAiEngine OrbisAiEngine;
 
-#define ORBISAI_ENGINE_ABI_VERSION 2U
+#define ORBISAI_ENGINE_ABI_VERSION 3U
 
 typedef enum OrbisAiEngineCapability {
     ORBISAI_CAP_STRUCTURED_CHAT = 1U << 0,
@@ -17,7 +17,8 @@ typedef enum OrbisAiEngineCapability {
     ORBISAI_CAP_TOKEN_STREAMING = 1U << 2,
     ORBISAI_CAP_MODEL_ARCHITECTURE = 1U << 3,
     ORBISAI_CAP_CANCELLATION = 1U << 4,
-    ORBISAI_CAP_CHAT_TEMPLATE_VALIDATION = 1U << 5
+    ORBISAI_CAP_CHAT_TEMPLATE_VALIDATION = 1U << 5,
+    ORBISAI_CAP_REPEAT_PENALTY = 1U << 6
 } OrbisAiEngineCapability;
 
 uint32_t orbisai_engine_abi_version(void);
@@ -39,6 +40,8 @@ typedef struct OrbisAiEngineOptions {
     uint32_t context_tokens;
     uint32_t max_new_tokens;
     int32_t top_k;
+    int32_t repeat_last_n;
+    float repeat_penalty;
     float top_p;
     float temperature;
     uint32_t random_seed;
