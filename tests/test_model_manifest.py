@@ -38,6 +38,27 @@ class ModelManifestTests(unittest.TestCase):
         data["models"][0]["install_path"] = "models/../../private.gguf"
         self.assertTrue(any("safe relative path" in e for e in VALIDATOR.validate_manifest(data)))
 
+    def test_rejects_windows_install_path_traversal(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["install_path"] = r"models\\..\\..\\private.gguf"
+        self.assertTrue(any("safe relative path" in e for e in VALIDATOR.validate_manifest(data)))
+
+    def test_rejects_windows_filename_traversal(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["filename"] = r"..\\private.gguf"
+        data["models"][0]["install_path"] = "models/nano/" + data["models"][0]["filename"]
+        self.assertTrue(any("plain .gguf filename" in e for e in VALIDATOR.validate_manifest(data)))
+
+    def test_rejects_unsafe_model_identifier(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["id"] = "../orbis-nano"
+        self.assertTrue(any(".id must contain" in e for e in VALIDATOR.validate_manifest(data)))
+
+    def test_rejects_malformed_repository_path(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["gguf_repository"] = "../../private/model"
+        self.assertTrue(any("owner/repository format" in e for e in VALIDATOR.validate_manifest(data)))
+
     def test_rejects_install_path_filename_mismatch(self):
         data = copy.deepcopy(self.manifest)
         data["models"][0]["install_path"] = "models/nano/another-name.gguf"
