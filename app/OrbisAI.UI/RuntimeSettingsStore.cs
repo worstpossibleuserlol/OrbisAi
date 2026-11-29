@@ -15,7 +15,7 @@ namespace OrbisAI.UI
         public string ModelId;
         public string ModelLibraryRoot;
 
-        public const string DefaultModelLibraryRoot = "/data/OrbisAI";
+        public const string DefaultModelLibraryRoot = "/app0";
 
         public static RuntimeInferenceSettings Defaults()
         {
