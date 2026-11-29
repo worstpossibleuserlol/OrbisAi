@@ -60,6 +60,8 @@ namespace OrbisAI.Storage.Tests
             Assert(settings.MaxNewTokens == 192, "default output limit");
             Assert(settings.ModelId == "orbis-nano", "default selected model");
             Assert(settings.TopK == 40, "default top-k");
+            Assert(Math.Abs(settings.RepeatPenalty - 1.1f) < 0.0001f, "default repeat penalty");
+            Assert(settings.RepeatLastN == 64, "default repeat penalty window");
             Assert(settings.ModelLibraryRoot == RuntimeInferenceSettings.DefaultModelLibraryRoot,
                 "default model library root");
 
@@ -69,6 +71,8 @@ namespace OrbisAI.Storage.Tests
             settings.Temperature = 0.65f;
             settings.TopP = 0.92f;
             settings.TopK = 64;
+            settings.RepeatPenalty = 1.25f;
+            settings.RepeatLastN = 128;
             settings.ModelId = "orbis-lite";
             settings.ModelLibraryRoot = Path.Combine(Path.GetTempPath(), "orbisai-external-models");
             settingsStore.Save(settings);
@@ -82,6 +86,8 @@ namespace OrbisAI.Storage.Tests
             Assert(Math.Abs(loaded.Temperature - 0.65f) < 0.0001f, "temperature round trip");
             Assert(Math.Abs(loaded.TopP - 0.92f) < 0.0001f, "top-p round trip");
             Assert(loaded.TopK == 64, "top-k round trip");
+            Assert(Math.Abs(loaded.RepeatPenalty - 1.25f) < 0.0001f, "repeat penalty round trip");
+            Assert(loaded.RepeatLastN == 128, "repeat window round trip");
 
             RuntimeInferenceSettings invalid = loaded.Copy();
             invalid.Threads = 0;
@@ -107,6 +113,18 @@ namespace OrbisAI.Storage.Tests
             try { settingsStore.Save(invalid); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "invalid top-k must be rejected");
+            invalid = loaded.Copy();
+            invalid.RepeatPenalty = 0.5f;
+            rejected = false;
+            try { settingsStore.Save(invalid); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "out-of-range repeat penalty must be rejected");
+            invalid = loaded.Copy();
+            invalid.RepeatLastN = -1;
+            rejected = false;
+            try { settingsStore.Save(invalid); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "negative repeat window must be rejected");
 
             string path = Path.Combine(directory, "runtime.cfg");
             string backup = path + ".bak";
@@ -136,6 +154,17 @@ namespace OrbisAI.Storage.Tests
             loaded = settingsStore.Load();
             Assert(loaded.ModelId == "orbis-plus" && loaded.TopK == 40,
                 "ORBSCFG3 migration supplies the default top-k value");
+
+            File.WriteAllText(path, string.Join("\n", new[]
+            {
+                "ORBSCFG4", "threads=6", "context_tokens=1024", "max_new_tokens=256",
+                "temperature=0.65", "top_p=0.92", "model_id=orbis-plus", "top_k=72",
+                "model_library_root=" + RuntimeInferenceSettings.DefaultModelLibraryRoot
+            }) + "\n", new UTF8Encoding(false));
+            loaded = settingsStore.Load();
+            Assert(loaded.TopK == 72 && loaded.RepeatLastN == 64 &&
+                Math.Abs(loaded.RepeatPenalty - 1.1f) < 0.0001f,
+                "ORBSCFG4 migration preserves top-k and defaults new repeat controls");
 
             File.WriteAllText(path, string.Join("\n", new[]
             {
