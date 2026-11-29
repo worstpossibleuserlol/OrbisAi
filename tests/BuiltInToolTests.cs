@@ -59,7 +59,7 @@ namespace OrbisAI.Storage.Tests
             const string originalToolOutput = "A long tool result must stay intact when it is wrapped for the TV display.";
             toolResult.Set(originalToolOutput);
             string wrappedToolOutput = toolResult.GetDisplayText(12);
-            Assert(wrappedToolOutput.Contains("\\n"),
+            Assert(wrappedToolOutput.Contains("\n"),
                 "long tool output is wrapped for its result panel");
             Assert(toolResult.GetPromptText() == originalToolOutput,
                 "Use Result retains the exact unwrapped tool output");
