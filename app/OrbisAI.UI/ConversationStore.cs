@@ -49,6 +49,7 @@ namespace OrbisAI.UI
         private static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
         private readonly string _directory;
         private readonly string _indexPath;
+        private readonly HashSet<ulong> _reservedIds = new HashSet<ulong>();
         private readonly List<string> _indexWarnings = new List<string>();
 
         public ConversationStore(string directory)
@@ -65,9 +66,12 @@ namespace OrbisAI.UI
 
         public StoredConversation Create(string title)
         {
-            ulong id = (ulong)DateTime.UtcNow.Ticks;
-            while (File.Exists(GetPath(id)))
-                id++;
+            ulong id;
+            do
+            {
+                id = BitConverter.ToUInt64(Guid.NewGuid().ToByteArray(), 0);
+            }
+            while (id == 0 || File.Exists(GetPath(id)) || !_reservedIds.Add(id));
 
             return new StoredConversation
             {
@@ -174,6 +178,8 @@ namespace OrbisAI.UI
                 File.Move(temporary, target);
             }
 
+            _reservedIds.Remove(conversation.Id);
+
             // ORBA is authoritative. If the derived index cannot be updated,
             // discard it so the next List() call rebuilds rather than serving stale data.
             UpdateIndexEntry(conversation);
@@ -186,6 +192,7 @@ namespace OrbisAI.UI
                 return false;
 
             File.Delete(path);
+            _reservedIds.Remove(id);
             RemoveIndexEntry(id);
             return true;
         }
