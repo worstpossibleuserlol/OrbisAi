@@ -1,18 +1,20 @@
 #include "orbisai/native_inference.h"
 
+#include <cassert>
 #include <iostream>
 
 int main() {
     OrbisAiEngine * null_engine = nullptr;
     char architecture[64] = {};
-    char error[128] = {};
+    char null_error[128] = {};
     size_t formatted_bytes = 0;
     assert(orbisai_engine_unload_model(null_engine) == ORBISAI_ENGINE_INVALID_ARGUMENT);
     assert(orbisai_engine_get_model_architecture(
-        null_engine, architecture, sizeof(architecture), error, sizeof(error)) == ORBISAI_ENGINE_INVALID_ARGUMENT);
+        null_engine, architecture, sizeof(architecture), error, sizeof(null_error)) == ORBISAI_ENGINE_INVALID_ARGUMENT);
     assert(orbisai_engine_format_chat(
         null_engine, nullptr, 0, architecture, sizeof(architecture),
-        &formatted_bytes, error, sizeof(error)) == ORBISAI_ENGINE_INVALID_ARGUMENT);
+        &formatted_bytes, null_error, sizeof(null_error)) == ORBISAI_ENGINE_INVALID_ARGUMENT);
+    assert(orbisai_engine_is_ready(null_engine) == 0);
 
     OrbisAiEngine * engine = orbisai_engine_create();
     if (engine == nullptr) {
