@@ -9,6 +9,11 @@ extern "C" {
 
 typedef struct OrbisAiEngine OrbisAiEngine;
 
+typedef struct OrbisAiChatMessage {
+    const char * role;
+    const char * content;
+} OrbisAiChatMessage;
+
 typedef struct OrbisAiEngineOptions {
     int32_t threads;
     uint32_t context_tokens;
@@ -28,7 +33,9 @@ typedef enum OrbisAiEngineResult {
     ORBISAI_ENGINE_DECODE_FAILED = -5,
     ORBISAI_ENGINE_OUTPUT_TOO_SMALL = -6,
     ORBISAI_ENGINE_CANCELLED = -7,
-    ORBISAI_ENGINE_INTERNAL_ERROR = -8
+    ORBISAI_ENGINE_INTERNAL_ERROR = -8,
+    ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE = -9,
+    ORBISAI_ENGINE_MODEL_INFO_FAILED = -10
 } OrbisAiEngineResult;
 
 OrbisAiEngineOptions orbisai_engine_default_options(void);
@@ -45,6 +52,25 @@ int32_t orbisai_engine_load_model(
 int32_t orbisai_engine_generate(
     OrbisAiEngine * engine,
     const char * formatted_prompt,
+    char * output_buffer,
+    size_t output_capacity,
+    size_t * output_bytes,
+    char * error_buffer,
+    size_t error_capacity);
+
+int32_t orbisai_engine_unload_model(OrbisAiEngine * engine);
+
+int32_t orbisai_engine_get_model_architecture(
+    OrbisAiEngine * engine,
+    char * architecture_buffer,
+    size_t architecture_capacity,
+    char * error_buffer,
+    size_t error_capacity);
+
+int32_t orbisai_engine_format_chat(
+    OrbisAiEngine * engine,
+    const OrbisAiChatMessage * messages,
+    size_t message_count,
     char * output_buffer,
     size_t output_capacity,
     size_t * output_bytes,

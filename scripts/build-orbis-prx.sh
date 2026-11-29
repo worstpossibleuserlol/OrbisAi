@@ -98,7 +98,7 @@ fi
 
 file "$ELF" "$OELF" "$PRX"
 readelf -h "$ELF"
-readelf -Ws "$ELF" | grep -E 'orbisai_engine_(create|load_model|generate|cancel|is_ready)' || {
+readelf -Ws "$ELF" | grep -E 'orbisai_engine_(create|load_model|unload_model|get_model_architecture|format_chat|generate|cancel|is_ready)' || {
     echo "Native inference exports are missing from the linked ELF." >&2
     exit 1
 }

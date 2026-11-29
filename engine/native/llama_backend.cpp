@@ -242,6 +242,130 @@ int32_t orbisai_engine_load_model(
     }
 }
 
+int32_t orbisai_engine_unload_model(OrbisAiEngine * engine) {
+    if (engine == nullptr)
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    release_model(engine);
+    engine->cancelled.store(false, std::memory_order_relaxed);
+    return ORBISAI_ENGINE_OK;
+}
+
+int32_t orbisai_engine_get_model_architecture(
+    OrbisAiEngine * engine,
+    char * architecture_buffer,
+    size_t architecture_capacity,
+    char * error_buffer,
+    size_t error_capacity) {
+
+    if (engine == nullptr || architecture_buffer == nullptr || architecture_capacity == 0) {
+        set_error(error_buffer, error_capacity, "An engine and architecture output buffer are required.");
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+    }
+
+    architecture_buffer[0] = '\0';
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    if (engine->model == nullptr) {
+        set_error(error_buffer, error_capacity, "No local model is loaded.");
+        return ORBISAI_ENGINE_NOT_READY;
+    }
+
+    const int32_t length = llama_model_meta_val_str(
+        engine->model, "general.architecture", architecture_buffer, architecture_capacity);
+    if (length <= 0 || static_cast<size_t>(length) >= architecture_capacity) {
+        architecture_buffer[0] = '\0';
+        set_error(error_buffer, error_capacity, "The GGUF file does not expose a valid general.architecture value.");
+        return ORBISAI_ENGINE_MODEL_INFO_FAILED;
+    }
+
+    if (error_buffer != nullptr && error_capacity > 0)
+        error_buffer[0] = '\0';
+    return ORBISAI_ENGINE_OK;
+}
+
+int32_t orbisai_engine_format_chat(
+    OrbisAiEngine * engine,
+    const OrbisAiChatMessage * messages,
+    size_t message_count,
+    char * output_buffer,
+    size_t output_capacity,
+    size_t * output_bytes,
+    char * error_buffer,
+    size_t error_capacity) {
+
+    if (output_bytes != nullptr)
+        *output_bytes = 0;
+    if (output_buffer != nullptr && output_capacity > 0)
+        output_buffer[0] = '\0';
+
+    if (engine == nullptr || messages == nullptr || message_count == 0 ||
+        message_count > 128 || output_buffer == nullptr || output_capacity == 0 ||
+        output_bytes == nullptr) {
+        set_error(error_buffer, error_capacity, "A loaded engine, 1-128 chat messages and an output buffer are required.");
+        return ORBISAI_ENGINE_INVALID_ARGUMENT;
+    }
+
+    std::lock_guard<std::mutex> lock(engine->mutex);
+    if (engine->model == nullptr) {
+        set_error(error_buffer, error_capacity, "No local model is loaded.");
+        return ORBISAI_ENGINE_NOT_READY;
+    }
+
+    const char * chat_template = llama_model_chat_template(engine->model, nullptr);
+    if (chat_template == nullptr || chat_template[0] == '\0') {
+        set_error(error_buffer, error_capacity, "This GGUF model does not contain a default chat template.");
+        return ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE;
+    }
+
+    std::vector<llama_chat_message> native_messages;
+    native_messages.reserve(message_count);
+    for (size_t index = 0; index < message_count; ++index) {
+        const char * role = messages[index].role;
+        const char * content = messages[index].content;
+        if (role == nullptr || content == nullptr ||
+            (std::strcmp(role, "system") != 0 &&
+             std::strcmp(role, "user") != 0 &&
+             std::strcmp(role, "assistant") != 0)) {
+            set_error(error_buffer, error_capacity, "Chat messages must use system, user or assistant roles and non-null content.");
+            return ORBISAI_ENGINE_INVALID_ARGUMENT;
+        }
+
+        native_messages.push_back({ role, content });
+    }
+
+    // llama.cpp applies the exact template stored in this model's GGUF metadata.
+    // Unsupported Jinja constructs are rejected by llama.cpp; no ChatML fallback is used.
+    const int32_t required = llama_chat_apply_template(
+        chat_template, native_messages.data(), native_messages.size(), true, nullptr, 0);
+    if (required <= 0) {
+        set_error(error_buffer, error_capacity, "llama.cpp could not apply this model's GGUF chat template.");
+        return ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE;
+    }
+
+    *output_bytes = static_cast<size_t>(required);
+    if (static_cast<size_t>(required) >= output_capacity) {
+        set_error(error_buffer, error_capacity, "The formatted prompt buffer is too small.");
+        return ORBISAI_ENGINE_OUTPUT_TOO_SMALL;
+    }
+
+    const int32_t written = llama_chat_apply_template(
+        chat_template, native_messages.data(), native_messages.size(), true,
+        output_buffer, static_cast<int32_t>(output_capacity));
+    if (written != required || written < 0 ||
+        static_cast<size_t>(written) >= output_capacity) {
+        output_buffer[0] = '\0';
+        *output_bytes = 0;
+        set_error(error_buffer, error_capacity, "The model chat template could not be formatted into the output buffer.");
+        return ORBISAI_ENGINE_UNSUPPORTED_TEMPLATE;
+    }
+
+    output_buffer[written] = '\0';
+    if (error_buffer != nullptr && error_capacity > 0)
+        error_buffer[0] = '\0';
+    return ORBISAI_ENGINE_OK;
+}
+
 int32_t orbisai_engine_generate(
     OrbisAiEngine * engine,
     const char * formatted_prompt,
