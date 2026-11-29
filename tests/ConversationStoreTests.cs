@@ -204,6 +204,17 @@ namespace OrbisAI.Storage.Tests
             {
                 Directory.CreateDirectory(root);
                 ConversationStore store = new ConversationStore(root);
+                bool invalidTitleRejected = false;
+                try { store.Create("invalid" + '\0' + "title"); }
+                catch (InvalidDataException) { invalidTitleRejected = true; }
+                Assert(invalidTitleRejected,
+                    "conversation creation rejects embedded NUL before reserving an ID");
+                invalidTitleRejected = false;
+                try { store.Create("multi-line\\ntitle"); }
+                catch (InvalidDataException) { invalidTitleRejected = true; }
+                Assert(invalidTitleRejected,
+                    "conversation creation rejects multi-line titles before reserving an ID");
+
                 Assert(ConversationStore.CanAppendTurn(ConversationStore.MaxMessages - 2),
                     "a complete user/assistant turn fits at the final two message slots");
                 Assert(!ConversationStore.CanAppendTurn(ConversationStore.MaxMessages - 1),
