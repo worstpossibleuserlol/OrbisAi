@@ -37,7 +37,7 @@ namespace OrbisAI.UI
     {
         private const ushort FormatVersion = 1;
         private const int MaxTitleBytes = 120;
-        private const int MaxMessages = 512;
+        internal const int MaxMessages = 512;
         private const int MaxMessageBytes = 256 * 1024;
         private const int MaxTotalTextBytes = 2 * 1024 * 1024;
 
