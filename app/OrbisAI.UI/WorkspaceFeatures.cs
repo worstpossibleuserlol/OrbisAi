@@ -318,6 +318,11 @@ namespace OrbisAI.UI
             if (folder.Length > 40 || folder.IndexOf('\n') >= 0 || folder.IndexOf('\r') >= 0 ||
                 folder.IndexOf('\t') >= 0)
                 throw new InvalidDataException("Folder names must be 40 characters or fewer and cannot contain line breaks.");
+            try { new UTF8Encoding(false, true).GetByteCount(folder); }
+            catch (EncoderFallbackException)
+            {
+                throw new InvalidDataException("Folder names must contain valid Unicode text.");
+            }
             return folder;
         }
 
@@ -394,7 +399,7 @@ namespace OrbisAI.UI
 
         private void AtomicWrite(string value)
         {
-            byte[] bytes = new UTF8Encoding(false).GetBytes(value);
+            byte[] bytes = new UTF8Encoding(false, true).GetBytes(value);
             using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 stream.Write(bytes, 0, bytes.Length);
@@ -469,6 +474,17 @@ namespace OrbisAI.UI
                 throw new InvalidDataException("Assistant instructions must be 1–2048 characters.");
             if (cleanTemplate.Length > 4096)
                 throw new InvalidDataException("Prompt templates are limited to 4096 characters.");
+            try
+            {
+                UTF8Encoding strictUtf8 = new UTF8Encoding(false, true);
+                strictUtf8.GetByteCount(cleanName);
+                strictUtf8.GetByteCount(cleanSystem);
+                strictUtf8.GetByteCount(cleanTemplate);
+            }
+            catch (EncoderFallbackException)
+            {
+                throw new InvalidDataException("Prompt presets must contain valid Unicode text.");
+            }
             if (_custom.Count >= MaximumCustomPresets)
                 throw new InvalidDataException("The custom prompt limit has been reached.");
 
@@ -596,7 +612,7 @@ namespace OrbisAI.UI
             foreach (PromptPreset value in _custom)
                 content.Append(Encode(value.Id)).Append('\t').Append(Encode(value.Name)).Append('\t')
                     .Append(Encode(value.SystemPrompt)).Append('\t').Append(Encode(value.PromptTemplate)).Append('\n');
-            byte[] bytes = new UTF8Encoding(false).GetBytes(content.ToString());
+            byte[] bytes = new UTF8Encoding(false, true).GetBytes(content.ToString());
             if (bytes.Length > MaximumLibraryBytes)
                 throw new InvalidDataException("Prompt library exceeds its maximum file size. Remove large presets before adding another.");
             using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -819,6 +835,16 @@ namespace OrbisAI.UI
                 value.ElapsedMilliseconds < 0 || value.GeneratedTokens < 0 || value.ResponseCharacters < 0 ||
                 (value.ResponseText ?? string.Empty).Length > 4096)
                 throw new InvalidDataException("Benchmark result is invalid.");
+            try
+            {
+                UTF8Encoding strictUtf8 = new UTF8Encoding(false, true);
+                strictUtf8.GetByteCount(value.ModelId);
+                strictUtf8.GetByteCount(value.ResponseText ?? string.Empty);
+            }
+            catch (EncoderFallbackException)
+            {
+                throw new InvalidDataException("Benchmark results must contain valid Unicode text.");
+            }
             List<BenchmarkRunRecord> previous = new List<BenchmarkRunRecord>(_records);
             _records.Add(value);
             while (_records.Count > MaximumRecords) _records.RemoveAt(0);
@@ -886,7 +912,7 @@ namespace OrbisAI.UI
                     .Append(value.GeneratedTokens.ToString(CultureInfo.InvariantCulture)).Append('\t')
                     .Append(value.ResponseCharacters.ToString(CultureInfo.InvariantCulture)).Append('\t')
                     .Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(value.ResponseText ?? string.Empty))).Append('\n');
-            byte[] bytes = Encoding.UTF8.GetBytes(content.ToString());
+            byte[] bytes = new UTF8Encoding(false, true).GetBytes(content.ToString());
             if (bytes.Length > MaximumHistoryBytes)
                 throw new InvalidDataException("Benchmark history exceeds its maximum file size. Remove older results before adding another.");
             using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
