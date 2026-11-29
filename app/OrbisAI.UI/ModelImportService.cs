@@ -185,19 +185,15 @@ namespace OrbisAI.UI
 
                 WriteMetadata(metadataStaging, model, sourceInfo.Length, digest);
 
-                if (File.Exists(destination))
-                    File.Move(destination, backup);
-                if (File.Exists(metadata))
-                    File.Move(metadata, metadataBackup);
-
                 try
                 {
+                    if (File.Exists(destination))
+                        File.Move(destination, backup);
+                    if (File.Exists(metadata))
+                        File.Move(metadata, metadataBackup);
+
                     File.Move(staging, destination);
                     File.Move(metadataStaging, metadata);
-                    if (File.Exists(backup))
-                        File.Delete(backup);
-                    if (File.Exists(metadataBackup))
-                        File.Delete(metadataBackup);
                 }
                 catch
                 {
@@ -211,6 +207,14 @@ namespace OrbisAI.UI
                         File.Move(metadataBackup, metadata);
                     throw;
                 }
+
+                // The two new files are now committed. Backup cleanup is
+                // housekeeping only: a cleanup error must not delete the valid
+                // newly imported model or attempt an impossible rollback.
+                try { if (File.Exists(backup)) File.Delete(backup); }
+                catch { }
+                try { if (File.Exists(metadataBackup)) File.Delete(metadataBackup); }
+                catch { }
 
                 return new ModelImportResult
                 {
