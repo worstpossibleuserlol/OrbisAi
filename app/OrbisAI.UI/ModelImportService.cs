@@ -280,11 +280,15 @@ namespace OrbisAI.UI
                     lines[2] != "architecture=" + model.Architecture)
                     return false;
 
-                long expectedLength;
-                if (!long.TryParse(lines[3].Substring(lines[3].IndexOf('=') + 1),
-                    NumberStyles.Integer, CultureInfo.InvariantCulture, out expectedLength))
+                if (!lines[3].StartsWith("size=", StringComparison.Ordinal) ||
+                    !lines[4].StartsWith("sha256=", StringComparison.Ordinal))
                     return false;
-                string expectedHash = lines[4].Substring(lines[4].IndexOf('=') + 1);
+                long expectedLength;
+                if (!long.TryParse(lines[3].Substring("size=".Length),
+                    NumberStyles.None, CultureInfo.InvariantCulture, out expectedLength) ||
+                    expectedLength <= 0)
+                    return false;
+                string expectedHash = lines[4].Substring("sha256=".Length);
                 FileInfo info = new FileInfo(path);
                 if (info.Length != expectedLength || !IsSha256(expectedHash))
                     return false;
