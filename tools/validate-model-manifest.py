@@ -61,6 +61,13 @@ def validate_manifest(data: Any) -> list[str]:
             if path_value in paths:
                 errors.append(f"duplicate install_path: {path_value}")
             paths.add(path_value)
+            filename = model.get("filename")
+            if isinstance(filename, str) and filename and model_path.name != filename:
+                errors.append(f"{where}.install_path filename must match filename")
+
+        filename = model.get("filename")
+        if isinstance(filename, str) and (not filename.endswith(".gguf") or pathlib.PurePosixPath(filename).name != filename):
+            errors.append(f"{where}.filename must be a plain .gguf filename")
 
         if model.get("format") != "gguf":
             errors.append(f"{where}.format must be gguf")
@@ -91,7 +98,7 @@ def validate_manifest(data: Any) -> list[str]:
         ):
             errors.append(f"{where}.sha256 must be null or a 64-character hexadecimal digest")
 
-        if model.get("included_in_repository") not in (True, False):
+        if not isinstance(model.get("included_in_repository"), bool):
             errors.append(f"{where}.included_in_repository must be a boolean")
 
     if data.get("default_model") not in ids:
@@ -108,7 +115,8 @@ def validate_manifest(data: Any) -> list[str]:
             )
         low = budget.get("target_installed_total_min_mb")
         high = budget.get("target_installed_total_max_mb")
-        if not isinstance(low, int) or not isinstance(high, int) or low <= 0 or high < low:
+        integer_values = (low, high)
+        if any(not isinstance(value, int) or isinstance(value, bool) for value in integer_values) or low <= 0 or high < low:
             errors.append("storage_budget target range is invalid")
 
     return errors
