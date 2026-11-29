@@ -11,12 +11,12 @@ It consumes runtime, storage and built-in-tool contracts. It must not invoke lla
 - The design target is a 1920×1080, 16:9 landscape television layout with a 48 px safe margin and readable chat typography.
 - The application includes Chat, History, Models, Storage, Tools, Diagnostics, Settings and About surfaces.
 - Chat includes the conversation view and composer, with generation/stop states and a model identity selector.
-- Model Center connects to the three catalog identities and displays import/validation/runtime availability rather than treating catalog presence as proof that a file is installed.
+- Model Center selects among three GGUF models already bundled under /app0/models. It has no model-import field, file picker or import/remove buttons; the runtime verifies and loads the selected packaged file.
 - History includes search and conversation actions. Storage Center connects to conversation archive import/export and reports measured conversation-file usage.
 - Tools exposes a deterministic calculator and local-model-assisted writing, summarization, translation and code explanation.
 - Diagnostics reports local engine, selected/loaded model, settings and storage status.
 - Controller focus links are wired for the sidebar pages and core actions. The UI includes a PS4 text-entry path and a neutral Local profile fallback where a verified PS4 profile name/avatar is unavailable.
-- The supplied OrbisAI logo is embedded in the managed UI and the package workflow generates the PS4 launcher icon from it.
+- The supplied OrbisAI logo is embedded in the managed UI and the package workflow generates the PS4 launcher icon from it. The default bundled model loads automatically after startup.
 
 ## Controller and TV requirements
 
