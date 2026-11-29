@@ -1,0 +1,634 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace OrbisAI.UI
+{
+    internal static class ConversationContextBuilder
+    {
+        private const int ApproximateCharactersPerToken = 3;
+        private const int NativeMaximumMessages = 128;
+
+        public static IList<InferenceMessage> Build(IList<StoredMessage> source,
+            string currentPrompt, uint contextTokens, string systemPrompt, out string error)
+        {
+            error = null;
+            string prompt = currentPrompt ?? string.Empty;
+            string system = string.IsNullOrWhiteSpace(systemPrompt)
+                ? "You are OrbisAI, a helpful offline assistant. Answer clearly and honestly. Do not claim to access the internet or remote services. If unsure, say so."
+                : systemPrompt.Trim();
+
+            int budget;
+            try { budget = checked((int)contextTokens * ApproximateCharactersPerToken); }
+            catch (OverflowException) { error = "The configured context is outside the supported range."; return null; }
+
+            int used = system.Length + prompt.Length + 64;
+            if (used >= budget)
+            {
+                error = "This prompt and assistant instructions are too long for the configured context. Shorten them or increase Context Tokens.";
+                return null;
+            }
+
+            List<InferenceMessage> recent = new List<InferenceMessage>();
+            int remaining = budget - used;
+            if (source != null)
+            {
+                for (int index = source.Count - 1; index >= 0 && recent.Count < NativeMaximumMessages - 2; index--)
+                {
+                    StoredMessage message = source[index];
+                    if (message == null || message.Role == StoredMessageRole.System)
+                        continue;
+
+                    string content = message.Text ?? string.Empty;
+                    if (content.Length == 0)
+                        continue;
+                    if (remaining <= 0)
+                        break;
+
+                    if (content.Length > remaining)
+                    {
+                        // Preserve the newest end of the most recent message instead
+                        // of discarding all preceding context at the first large turn.
+                        content = content.Substring(content.Length - remaining);
+                        remaining = 0;
+                    }
+                    else
+                    {
+                        remaining -= content.Length;
+                    }
+
+                    recent.Add(new InferenceMessage
+                    {
+                        Role = message.Role == StoredMessageRole.User ? "user" : "assistant",
+                        Content = content
+                    });
+                    if (remaining == 0)
+                        break;
+                }
+            }
+
+            recent.Reverse();
+            List<InferenceMessage> result = new List<InferenceMessage>();
+            result.Add(new InferenceMessage { Role = "system", Content = system });
+            result.AddRange(recent);
+            result.Add(new InferenceMessage { Role = "user", Content = prompt });
+            return result;
+        }
+    }
+
+    internal sealed class ConversationWorkspaceMetadata
+    {
+        public ulong ConversationId;
+        public bool Pinned;
+        public string Folder;
+    }
+
+    internal sealed class WorkspaceMetadataStore
+    {
+        private const string Header = "ORBIMETA1";
+        private const int MaximumEntries = 10000;
+        private readonly string _path;
+        private readonly string _temporary;
+        private readonly string _backup;
+        private readonly Dictionary<ulong, ConversationWorkspaceMetadata> _items =
+            new Dictionary<ulong, ConversationWorkspaceMetadata>();
+
+        public WorkspaceMetadataStore(string directory)
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+                throw new ArgumentException("A workspace metadata directory is required.", "directory");
+            Directory.CreateDirectory(directory);
+            _path = Path.Combine(directory, "conversation-meta.dat");
+            _temporary = _path + ".tmp";
+            _backup = _path + ".bak";
+            Recover();
+            Load();
+        }
+
+        public ConversationWorkspaceMetadata Get(ulong id)
+        {
+            ConversationWorkspaceMetadata value;
+            if (_items.TryGetValue(id, out value))
+                return new ConversationWorkspaceMetadata { ConversationId = id, Pinned = value.Pinned, Folder = value.Folder };
+            return new ConversationWorkspaceMetadata { ConversationId = id, Folder = string.Empty };
+        }
+
+        public void SetPinned(ulong id, bool pinned)
+        {
+            ConversationWorkspaceMetadata value = Get(id);
+            value.Pinned = pinned;
+            Set(value);
+        }
+
+        public void SetFolder(ulong id, string folder)
+        {
+            ConversationWorkspaceMetadata value = Get(id);
+            value.Folder = NormalizeFolder(folder);
+            Set(value);
+        }
+
+        public void Remove(ulong id)
+        {
+            if (_items.Remove(id))
+                Save();
+        }
+
+        private void Set(ConversationWorkspaceMetadata value)
+        {
+            if (value == null || value.ConversationId == 0)
+                throw new ArgumentException("A valid conversation identifier is required.", "value");
+            if (!_items.ContainsKey(value.ConversationId) && _items.Count >= MaximumEntries)
+                throw new InvalidDataException("The workspace metadata limit has been reached.");
+            value.Folder = NormalizeFolder(value.Folder);
+            _items[value.ConversationId] = value;
+            Save();
+        }
+
+        private static string NormalizeFolder(string value)
+        {
+            string folder = (value ?? string.Empty).Trim();
+            if (folder.Length > 40 || folder.IndexOf('\n') >= 0 || folder.IndexOf('\r') >= 0 ||
+                folder.IndexOf('\t') >= 0)
+                throw new InvalidDataException("Folder names must be 40 characters or fewer and cannot contain line breaks.");
+            return folder;
+        }
+
+        private void Load()
+        {
+            if (!File.Exists(_path))
+                return;
+            FileInfo info = new FileInfo(_path);
+            if (info.Length > 2 * 1024 * 1024)
+                throw new InvalidDataException("Conversation metadata file exceeds its size limit.");
+            string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
+            if (lines.Length == 0 || lines[0] != Header || lines.Length - 1 > MaximumEntries)
+                throw new InvalidDataException("Conversation metadata header or entry count is invalid.");
+            for (int index = 1; index < lines.Length; index++)
+            {
+                string[] parts = lines[index].Split('\t');
+                ulong id;
+                if (parts.Length != 3 ||
+                    !ulong.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out id) ||
+                    id == 0 || (parts[1] != "0" && parts[1] != "1"))
+                    throw new InvalidDataException("Conversation metadata contains an invalid record.");
+                string folder;
+                try { folder = Encoding.UTF8.GetString(Convert.FromBase64String(parts[2])); }
+                catch (FormatException) { throw new InvalidDataException("Conversation folder metadata is malformed."); }
+                folder = NormalizeFolder(folder);
+                _items[id] = new ConversationWorkspaceMetadata
+                {
+                    ConversationId = id,
+                    Pinned = parts[1] == "1",
+                    Folder = folder
+                };
+            }
+        }
+
+        private void Save()
+        {
+            List<ulong> ids = _items.Keys.ToList();
+            ids.Sort();
+            StringBuilder text = new StringBuilder(Header).Append('\n');
+            foreach (ulong id in ids)
+            {
+                ConversationWorkspaceMetadata value = _items[id];
+                string folder = Convert.ToBase64String(Encoding.UTF8.GetBytes(value.Folder ?? string.Empty));
+                text.Append(id.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                    .Append(value.Pinned ? "1" : "0").Append('\t').Append(folder).Append('\n');
+            }
+            AtomicWrite(text.ToString());
+        }
+
+        private void Recover()
+        {
+            if (File.Exists(_backup))
+            {
+                if (File.Exists(_path)) File.Delete(_backup);
+                else File.Move(_backup, _path);
+            }
+            if (File.Exists(_temporary)) File.Delete(_temporary);
+        }
+
+        private void AtomicWrite(string value)
+        {
+            byte[] bytes = new UTF8Encoding(false).GetBytes(value);
+            using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(true);
+            }
+            if (File.Exists(_backup)) File.Delete(_backup);
+            if (File.Exists(_path)) File.Move(_path, _backup);
+            try
+            {
+                File.Move(_temporary, _path);
+                if (File.Exists(_backup)) File.Delete(_backup);
+            }
+            catch
+            {
+                if (!File.Exists(_path) && File.Exists(_backup)) File.Move(_backup, _path);
+                throw;
+            }
+        }
+    }
+
+    internal sealed class PromptPreset
+    {
+        public string Id;
+        public string Name;
+        public string SystemPrompt;
+        public string PromptTemplate;
+        public bool BuiltIn;
+    }
+
+    internal sealed class PromptLibraryStore
+    {
+        private const string Header = "ORBIPROMPT1";
+        private const int MaximumCustomPresets = 40;
+        private readonly string _path;
+        private readonly string _temporary;
+        private readonly string _backup;
+        private readonly List<PromptPreset> _custom = new List<PromptPreset>();
+
+        public PromptLibraryStore(string directory)
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+                throw new ArgumentException("A prompt library directory is required.", "directory");
+            Directory.CreateDirectory(directory);
+            _path = Path.Combine(directory, "prompt-library.dat");
+            _temporary = _path + ".tmp";
+            _backup = _path + ".bak";
+            Recover();
+            Load();
+        }
+
+        public IList<PromptPreset> List()
+        {
+            List<PromptPreset> result = BuiltIns();
+            result.AddRange(_custom.Select(Copy));
+            return result.AsReadOnly();
+        }
+
+        public PromptPreset Save(string name, string systemPrompt, string promptTemplate)
+        {
+            string cleanName = (name ?? string.Empty).Trim();
+            string cleanSystem = (systemPrompt ?? string.Empty).Trim();
+            string cleanTemplate = promptTemplate ?? string.Empty;
+            if (cleanName.Length == 0 || cleanName.Length > 40 ||
+                cleanName.IndexOf('\n') >= 0 || cleanName.IndexOf('\r') >= 0)
+                throw new InvalidDataException("Preset names must be 1–40 characters without line breaks.");
+            if (cleanSystem.Length == 0 || cleanSystem.Length > 2048)
+                throw new InvalidDataException("Assistant instructions must be 1–2048 characters.");
+            if (cleanTemplate.Length > 4096)
+                throw new InvalidDataException("Prompt templates are limited to 4096 characters.");
+            if (_custom.Count >= MaximumCustomPresets)
+                throw new InvalidDataException("The custom prompt limit has been reached.");
+
+            PromptPreset value = new PromptPreset
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = cleanName,
+                SystemPrompt = cleanSystem,
+                PromptTemplate = cleanTemplate,
+                BuiltIn = false
+            };
+            _custom.Add(value);
+            Persist();
+            return Copy(value);
+        }
+
+        public bool Delete(string id)
+        {
+            int index = _custom.FindIndex(delegate(PromptPreset item)
+            {
+                return string.Equals(item.Id, id, StringComparison.Ordinal);
+            });
+            if (index < 0) return false;
+            _custom.RemoveAt(index);
+            Persist();
+            return true;
+        }
+
+        private static List<PromptPreset> BuiltIns()
+        {
+            return new List<PromptPreset>
+            {
+                new PromptPreset { Id = "balanced", Name = "Balanced Assistant",
+                    SystemPrompt = "You are OrbisAI, a helpful offline assistant. Answer clearly and honestly. Do not claim to access the internet or remote services. If unsure, say so.",
+                    PromptTemplate = string.Empty, BuiltIn = true },
+                new PromptPreset { Id = "concise", Name = "Concise",
+                    SystemPrompt = "You are a concise assistant. Give direct answers, keep explanations focused, and include important caveats. You run offline and must not claim internet access.",
+                    PromptTemplate = string.Empty, BuiltIn = true },
+                new PromptPreset { Id = "tutor", Name = "Patient Tutor",
+                    SystemPrompt = "You are a patient tutor. Explain concepts step by step in age-appropriate language, check assumptions, and use a simple example when useful. You run offline and must be honest about uncertainty.",
+                    PromptTemplate = string.Empty, BuiltIn = true },
+                new PromptPreset { Id = "code-reviewer", Name = "Code Reviewer",
+                    SystemPrompt = "You are a careful code reviewer. Prioritize correctness, security, maintainability and tests. Identify evidence versus assumptions. Never claim code was run unless it was actually run.",
+                    PromptTemplate = string.Empty, BuiltIn = true },
+                new PromptPreset { Id = "writing-partner", Name = "Writing Partner",
+                    SystemPrompt = "You are a writing partner. Preserve the author's intent and facts, improve clarity, and explain meaningful edits briefly. Do not invent missing details.",
+                    PromptTemplate = string.Empty, BuiltIn = true }
+            };
+        }
+
+        private static PromptPreset Copy(PromptPreset value)
+        {
+            return new PromptPreset
+            {
+                Id = value.Id, Name = value.Name, SystemPrompt = value.SystemPrompt,
+                PromptTemplate = value.PromptTemplate, BuiltIn = value.BuiltIn
+            };
+        }
+
+        private void Load()
+        {
+            if (!File.Exists(_path)) return;
+            if (new FileInfo(_path).Length > 256 * 1024)
+                throw new InvalidDataException("Prompt library exceeds its maximum file size.");
+            string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
+            if (lines.Length == 0 || lines[0] != Header || lines.Length - 1 > MaximumCustomPresets)
+                throw new InvalidDataException("Prompt library header or entry count is invalid.");
+            for (int index = 1; index < lines.Length; index++)
+            {
+                string[] parts = lines[index].Split('\t');
+                if (parts.Length != 4)
+                    throw new InvalidDataException("Prompt library contains an invalid record.");
+                try
+                {
+                    PromptPreset value = new PromptPreset
+                    {
+                        Id = Decode(parts[0]), Name = Decode(parts[1]),
+                        SystemPrompt = Decode(parts[2]), PromptTemplate = Decode(parts[3]),
+                        BuiltIn = false
+                    };
+                    if (value.Id.Length != 32 || value.Name.Length == 0 ||
+                        value.Name.Length > 40 || value.SystemPrompt.Length == 0 ||
+                        value.SystemPrompt.Length > 2048 || value.PromptTemplate.Length > 4096)
+                        throw new InvalidDataException("Prompt library record exceeds its field limits.");
+                    _custom.Add(value);
+                }
+                catch (FormatException) { throw new InvalidDataException("Prompt library record is not valid Base64."); }
+            }
+        }
+
+        private static string Decode(string value)
+        {
+            return new UTF8Encoding(false, true).GetString(Convert.FromBase64String(value));
+        }
+
+        private void Persist()
+        {
+            StringBuilder content = new StringBuilder(Header).Append('\n');
+            foreach (PromptPreset value in _custom)
+                content.Append(Encode(value.Id)).Append('\t').Append(Encode(value.Name)).Append('\t')
+                    .Append(Encode(value.SystemPrompt)).Append('\t').Append(Encode(value.PromptTemplate)).Append('\n');
+            byte[] bytes = new UTF8Encoding(false).GetBytes(content.ToString());
+            using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(true);
+            }
+            if (File.Exists(_backup)) File.Delete(_backup);
+            if (File.Exists(_path)) File.Move(_path, _backup);
+            try
+            {
+                File.Move(_temporary, _path);
+                if (File.Exists(_backup)) File.Delete(_backup);
+            }
+            catch
+            {
+                if (!File.Exists(_path) && File.Exists(_backup)) File.Move(_backup, _path);
+                throw;
+            }
+        }
+
+        private static string Encode(string value)
+        {
+            return Convert.ToBase64String(Encoding.UTF8.GetBytes(value ?? string.Empty));
+        }
+
+        private void Recover()
+        {
+            if (File.Exists(_backup))
+            {
+                if (File.Exists(_path)) File.Delete(_backup);
+                else File.Move(_backup, _path);
+            }
+            if (File.Exists(_temporary)) File.Delete(_temporary);
+        }
+    }
+
+    internal sealed class DraftSnapshot
+    {
+        public ulong ConversationId;
+        public string Text;
+    }
+
+    internal sealed class DraftStore
+    {
+        private const string Header = "ORBIDRAFT1";
+        private const int MaximumDraftBytes = 16 * 1024;
+        private readonly string _path;
+        private readonly string _temporary;
+        private readonly string _backup;
+
+        public DraftStore(string directory)
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+                throw new ArgumentException("A draft directory is required.", "directory");
+            Directory.CreateDirectory(directory);
+            _path = Path.Combine(directory, "composer-draft.dat");
+            _temporary = _path + ".tmp";
+            _backup = _path + ".bak";
+            Recover();
+        }
+
+        public DraftSnapshot Load()
+        {
+            if (!File.Exists(_path)) return null;
+            if (new FileInfo(_path).Length > MaximumDraftBytes * 2)
+                throw new InvalidDataException("Saved draft exceeds its maximum size.");
+            string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
+            ulong id;
+            if (lines.Length != 3 || lines[0] != Header ||
+                !ulong.TryParse(lines[1], NumberStyles.None, CultureInfo.InvariantCulture, out id))
+                throw new InvalidDataException("Saved draft is malformed.");
+            byte[] bytes;
+            try { bytes = Convert.FromBase64String(lines[2]); }
+            catch (FormatException) { throw new InvalidDataException("Saved draft text is malformed."); }
+            if (bytes.Length > MaximumDraftBytes)
+                throw new InvalidDataException("Saved draft exceeds its maximum size.");
+            return new DraftSnapshot { ConversationId = id, Text = new UTF8Encoding(false, true).GetString(bytes) };
+        }
+
+        public void Save(ulong conversationId, string text)
+        {
+            string value = text ?? string.Empty;
+            byte[] raw = new UTF8Encoding(false, true).GetBytes(value);
+            if (raw.Length > MaximumDraftBytes)
+                throw new InvalidDataException("Drafts are limited to 16 KiB of UTF-8 text.");
+            if (raw.Length == 0) { Clear(); return; }
+            string content = Header + "\n" + conversationId.ToString(CultureInfo.InvariantCulture) +
+                "\n" + Convert.ToBase64String(raw) + "\n";
+            byte[] bytes = Encoding.UTF8.GetBytes(content);
+            using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(true);
+            }
+            if (File.Exists(_backup)) File.Delete(_backup);
+            if (File.Exists(_path)) File.Move(_path, _backup);
+            try
+            {
+                File.Move(_temporary, _path);
+                if (File.Exists(_backup)) File.Delete(_backup);
+            }
+            catch
+            {
+                if (!File.Exists(_path) && File.Exists(_backup)) File.Move(_backup, _path);
+                throw;
+            }
+        }
+
+        public void Clear()
+        {
+            if (File.Exists(_temporary)) File.Delete(_temporary);
+            if (File.Exists(_path)) File.Delete(_path);
+            if (File.Exists(_backup)) File.Delete(_backup);
+        }
+
+        private void Recover()
+        {
+            if (File.Exists(_backup))
+            {
+                if (File.Exists(_path)) File.Delete(_backup);
+                else File.Move(_backup, _path);
+            }
+            if (File.Exists(_temporary)) File.Delete(_temporary);
+        }
+    }
+
+    internal sealed class BenchmarkRunRecord
+    {
+        public string ModelId;
+        public long ElapsedMilliseconds;
+        public long GeneratedTokens;
+        public int ResponseCharacters;
+        public double TokensPerSecond
+        {
+            get { return GeneratedTokens * 1000.0 / Math.Max(1L, ElapsedMilliseconds); }
+        }
+    }
+
+    internal sealed class BenchmarkHistoryStore
+    {
+        private const string Header = "ORBIBENCH1";
+        private const int MaximumRecords = 60;
+        private readonly string _path;
+        private readonly string _temporary;
+        private readonly string _backup;
+        private readonly List<BenchmarkRunRecord> _records = new List<BenchmarkRunRecord>();
+
+        public BenchmarkHistoryStore(string directory)
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+                throw new ArgumentException("A benchmark history directory is required.", "directory");
+            Directory.CreateDirectory(directory);
+            _path = Path.Combine(directory, "benchmark-history.dat");
+            _temporary = _path + ".tmp";
+            _backup = _path + ".bak";
+            Recover();
+            Load();
+        }
+
+        public IList<BenchmarkRunRecord> List()
+        {
+            return _records.Select(delegate(BenchmarkRunRecord value)
+            {
+                return new BenchmarkRunRecord
+                {
+                    ModelId = value.ModelId, ElapsedMilliseconds = value.ElapsedMilliseconds,
+                    GeneratedTokens = value.GeneratedTokens, ResponseCharacters = value.ResponseCharacters
+                };
+            }).ToList().AsReadOnly();
+        }
+
+        public void Add(BenchmarkRunRecord value)
+        {
+            if (value == null || ModelCatalog.Find(value.ModelId) == null ||
+                value.ElapsedMilliseconds < 0 || value.GeneratedTokens < 0 || value.ResponseCharacters < 0)
+                throw new InvalidDataException("Benchmark result is invalid.");
+            _records.Add(value);
+            while (_records.Count > MaximumRecords) _records.RemoveAt(0);
+            Persist();
+        }
+
+        private void Load()
+        {
+            if (!File.Exists(_path)) return;
+            if (new FileInfo(_path).Length > 32 * 1024)
+                throw new InvalidDataException("Benchmark history exceeds its size limit.");
+            string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
+            if (lines.Length == 0 || lines[0] != Header || lines.Length - 1 > MaximumRecords)
+                throw new InvalidDataException("Benchmark history header or count is invalid.");
+            for (int i = 1; i < lines.Length; i++)
+            {
+                string[] parts = lines[i].Split('\t');
+                long elapsed, tokens, characters;
+                if (parts.Length != 4 ||
+                    !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out elapsed) ||
+                    !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out tokens) ||
+                    !long.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out characters))
+                    throw new InvalidDataException("Benchmark history contains an invalid record.");
+                string modelId;
+                try { modelId = Encoding.UTF8.GetString(Convert.FromBase64String(parts[0])); }
+                catch (FormatException) { throw new InvalidDataException("Benchmark model identifier is malformed."); }
+                if (ModelCatalog.Find(modelId) == null || elapsed < 0 || tokens < 0 || characters < 0)
+                    throw new InvalidDataException("Benchmark history contains unsupported values.");
+                _records.Add(new BenchmarkRunRecord { ModelId = modelId, ElapsedMilliseconds = elapsed,
+                    GeneratedTokens = tokens, ResponseCharacters = (int)Math.Min(int.MaxValue, characters) });
+            }
+        }
+
+        private void Persist()
+        {
+            StringBuilder content = new StringBuilder(Header).Append('\n');
+            foreach (BenchmarkRunRecord value in _records)
+                content.Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(value.ModelId))).Append('\t')
+                    .Append(value.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                    .Append(value.GeneratedTokens.ToString(CultureInfo.InvariantCulture)).Append('\t')
+                    .Append(value.ResponseCharacters.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            byte[] bytes = Encoding.UTF8.GetBytes(content.ToString());
+            using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(true);
+            }
+            if (File.Exists(_backup)) File.Delete(_backup);
+            if (File.Exists(_path)) File.Move(_path, _backup);
+            try
+            {
+                File.Move(_temporary, _path);
+                if (File.Exists(_backup)) File.Delete(_backup);
+            }
+            catch
+            {
+                if (!File.Exists(_path) && File.Exists(_backup)) File.Move(_backup, _path);
+                throw;
+            }
+        }
+
+        private void Recover()
+        {
+            if (File.Exists(_backup))
+            {
+                if (File.Exists(_path)) File.Delete(_backup);
+                else File.Move(_backup, _path);
+            }
+            if (File.Exists(_temporary)) File.Delete(_temporary);
+        }
+    }
+}
