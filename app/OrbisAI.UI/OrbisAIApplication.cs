@@ -2690,78 +2690,9 @@ namespace OrbisAI.UI
                 if (warnings.Count > 0)
                     _historySummary.Text += "  •  " + warnings.Count + " unreadable file(s)";
                 _historySummary.Text = WrapText(_historySummary.Text, 128);
+                // UpdateHistoryMetadataControls builds the complete selection-aware
+                // controller graph. Do not overwrite it with a second legacy graph.
                 UpdateHistoryMetadataControls(_selectedHistoryId);
-                if (_historyButtons.Count > 0)
-                    _historyButtons[0].Links = new ControlLink
-                    {
-                        Up = _historySearchBox,
-                        Down = _historyButtons.Count > 1 ? _historyButtons[1] : _historyOpenButton,
-                        Right = _historyOpenButton
-                    };
-                for (int i = 1; i < _historyButtons.Count; i++)
-                {
-                    _historyButtons[i].Links = new ControlLink
-                    {
-                        Up = _historyButtons[i - 1],
-                        Down = i + 1 < _historyButtons.Count ? _historyButtons[i + 1] : _historyOpenButton,
-                        Right = _historyOpenButton
-                    };
-                }
-
-                _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels,
-                    Right = _historySearchBox };
-                _historySearchBox.Links = new ControlLink
-                {
-                    Left = _navHistory,
-                    Right = _historySearchButton,
-                    Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton
-                };
-                _historySearchButton.Links = new ControlLink
-                {
-                    Left = _historySearchBox,
-                    Right = _historyClearSearchButton,
-                    Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton
-                };
-                _historyClearSearchButton.Links = new ControlLink
-                {
-                    Left = _historySearchButton,
-                    Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton
-                };
-
-                _historyOpenButton.Links = new ControlLink
-                {
-                    Up = _historyButtons.Count > 0 ? (Control)_historyButtons[_historyButtons.Count - 1] : _historySearchBox,
-                    Right = _historyRenameButton
-                };
-                _historyDeleteButton.Links = new ControlLink
-                {
-                    Left = _historyRenameButton,
-                    Right = _historyBackButton,
-                    Up = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : _historySearchBox,
-                    Down = _historyPinButton
-                };
-                _historyBackButton.Links = new ControlLink
-                {
-                    Left = _historyDeleteButton,
-                    Up = _historyOpenButton,
-                    Down = _historyFolderBox
-                };
-                _historyPinButton.Links = new ControlLink
-                {
-                    Left = _historyDeleteButton,
-                    Right = _historyFolderBox,
-                    Up = _historyDeleteButton,
-                    Down = _historyFolderBox
-                };
-                _historyFolderBox.Links = new ControlLink
-                {
-                    Left = _historyPinButton,
-                    Right = _historyFolderSaveButton,
-                    Up = _historyBackButton
-                };
-                _historyFolderSaveButton.Links = new ControlLink { Left = _historyFolderBox, Right = _historyPreviousButton, Up = _historyPinButton };
-                _historyPreviousButton.Links = new ControlLink { Left = _historyFolderSaveButton, Right = _historyNextButton, Up = _historyPinButton };
-                _historyNextButton.Links = new ControlLink { Left = _historyPreviousButton, Up = _historyPinButton };
             }
             catch (Exception error)
             {
