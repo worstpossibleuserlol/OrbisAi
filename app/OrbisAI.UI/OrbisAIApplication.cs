@@ -76,6 +76,7 @@ namespace OrbisAI.UI
         private TextBox _modelSourcePathBox;
         private Button _modelLoadButton;
         private Button _modelImportButton;
+        private Button _modelRemoveButton;
         private Label _selectedModelLabel;
         private string _selectedModelId = "orbis-nano";
         private Label _modelRuntimeStatus;
@@ -510,6 +511,8 @@ namespace OrbisAI.UI
 
             _modelImportButton = AddButton(model, "Import & Load", 1110, 270, 280, 62, true,
                 delegate { BeginModelImport(); });
+            _modelRemoveButton = AddButton(model, "Remove Installed", 1110, 344, 280, 56, false,
+                delegate { BeginModelRemove(); });
 
             nano.Links = new ControlLink { Right = lite, Down = _modelPathBox, Left = _navModels };
             lite.Links = new ControlLink { Left = nano, Right = plus, Down = _modelPathBox };
@@ -517,7 +520,8 @@ namespace OrbisAI.UI
             _modelPathBox.Links = new ControlLink { Up = nano, Right = _modelLoadButton, Down = _modelSourcePathBox };
             _modelLoadButton.Links = new ControlLink { Left = _modelPathBox, Down = _modelImportButton };
             _modelSourcePathBox.Links = new ControlLink { Up = _modelPathBox, Right = _modelImportButton };
-            _modelImportButton.Links = new ControlLink { Left = _modelSourcePathBox, Up = _modelLoadButton, Down = _navSettings };
+            _modelImportButton.Links = new ControlLink { Left = _modelSourcePathBox, Up = _modelLoadButton, Down = _modelRemoveButton };
+            _modelRemoveButton.Links = new ControlLink { Left = _modelSourcePathBox, Up = _modelImportButton, Down = _navSettings };
 
             Panel runtime = AddPanel(_modelsPage, 28, 590, 1436, 160, Canvas, 1.5f);
             AddText(runtime, "RUNTIME STATUS", 26, 18, 16, Accent);
@@ -1404,6 +1408,29 @@ namespace OrbisAI.UI
             result.Append(currentPrompt ?? string.Empty);
             result.Append("\n<|im_end|>\n<|im_start|>assistant\n");
             return result.ToString();
+        }
+
+        private void BeginModelRemove()
+        {
+            if (_inferenceBusy)
+            {
+                _modelRuntimeStatus.Text = "Another local operation is still running.";
+                return;
+            }
+
+            if (_inference != null && _inference.IsReady)
+            {
+                _modelRuntimeStatus.Text = "Close and reopen OrbisAI to unload the active model before removing installed weights.";
+                return;
+            }
+
+            bool removed = ModelImportService.RemoveInstalledModel(_selectedModelId, "/data/OrbisAI");
+            ModelDefinition selected = ModelCatalog.Find(_selectedModelId);
+            _modelRuntimeStatus.Text = removed
+                ? (selected == null ? "Installed model removed." : selected.DisplayName + " removed from local storage.")
+                : "No installed model file was found for this assistant.";
+            if (selected != null)
+                _modelPathBox.Text = Path.Combine("/data/OrbisAI", selected.RelativeInstallPath);
         }
 
         private void BeginModelImport()

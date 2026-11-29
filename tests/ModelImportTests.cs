@@ -61,6 +61,10 @@ namespace OrbisAI.Storage.Tests
             Assert(rejected, "a verified installed model cannot be silently overwritten");
             Assert(ByteArraysEqual(original, File.ReadAllBytes(result.InstalledPath)),
                 "a rejected replacement leaves the previous verified model intact");
+            Assert(ModelImportService.RemoveInstalledModel("orbis-lite", dataRoot),
+                "remove helper removes a model and its verification sidecar");
+            Assert(!ModelImportService.IsInstalled("orbis-lite", dataRoot, out verifiedPath),
+                "removed model is no longer reported as installed");
 
             string bad = Path.Combine(root, "bad.gguf");
             File.WriteAllBytes(bad, new byte[64]);
