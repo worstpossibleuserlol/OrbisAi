@@ -190,6 +190,13 @@ namespace OrbisAI.Storage.Tests
             {
                 Directory.CreateDirectory(root);
                 ConversationStore store = new ConversationStore(root);
+                HashSet<ulong> pendingConversationIds = new HashSet<ulong>();
+                for (int i = 0; i < 256; i++)
+                {
+                    StoredConversation pending = store.Create("Pending " + i.ToString());
+                    Assert(pendingConversationIds.Add(pending.Id),
+                        "new unsaved conversations must always receive unique IDs");
+                }
                 StoredConversation conversation = store.Create("Controller and UI test");
                 conversation.Messages.Add(new StoredMessage
                 {
