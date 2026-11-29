@@ -1042,35 +1042,89 @@ namespace OrbisAI.UI
 
             foreach (string paragraph in paragraphs)
             {
-                string[] words = paragraph.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                if (words.Length == 0)
+                if (paragraph.Length == 0)
                 {
                     lines.Add(string.Empty);
                     continue;
                 }
 
+                List<string> tokens = new List<string>();
+                StringBuilder token = new StringBuilder();
+                bool tokenIsWhitespace = false;
+                bool hasToken = false;
+                TextElementEnumerator sourceElements = StringInfo.GetTextElementEnumerator(paragraph);
+                while (sourceElements.MoveNext())
+                {
+                    string element = sourceElements.GetTextElement();
+                    bool isWhitespace = element.Length > 0 && char.IsWhiteSpace(element[0]);
+                    if (hasToken && isWhitespace != tokenIsWhitespace)
+                    {
+                        tokens.Add(token.ToString());
+                        token.Length = 0;
+                        hasToken = false;
+                    }
+
+                    if (!hasToken)
+                    {
+                        tokenIsWhitespace = isWhitespace;
+                        hasToken = true;
+                    }
+                    token.Append(element);
+                }
+                if (hasToken)
+                    tokens.Add(token.ToString());
+
                 StringBuilder line = new StringBuilder();
                 int lineWidth = 0;
-                foreach (string word in words)
+                foreach (string part in tokens)
                 {
-                    int wordWidth = GetDisplayWidth(word);
-                    if (lineWidth > 0 && (wordWidth > maxColumns || lineWidth + 1 + wordWidth > maxColumns))
+                    if (part.Length > 0 && char.IsWhiteSpace(part[0]))
+                    {
+                        TextElementEnumerator whitespace = StringInfo.GetTextElementEnumerator(part);
+                        while (whitespace.MoveNext())
+                        {
+                            string element = whitespace.GetTextElement();
+                            if (element == "\t")
+                            {
+                                // Expand tabs to four-column stops so code indentation
+                                // survives the renderer's text layout.
+                                int spaces = 4 - (lineWidth % 4);
+                                if (lineWidth > 0 && lineWidth + spaces > maxColumns)
+                                {
+                                    lines.Add(line.ToString());
+                                    line.Length = 0;
+                                    lineWidth = 0;
+                                }
+                                line.Append(' ', spaces);
+                                lineWidth += spaces;
+                                continue;
+                            }
+
+                            int whitespaceWidth = GetElementWidth(element);
+                            if (lineWidth > 0 && lineWidth + whitespaceWidth > maxColumns)
+                            {
+                                lines.Add(line.ToString());
+                                line.Length = 0;
+                                lineWidth = 0;
+                            }
+                            line.Append(element);
+                            lineWidth += whitespaceWidth;
+                        }
+                        continue;
+                    }
+
+                    int partWidth = GetDisplayWidth(part);
+                    if (lineWidth > 0 && lineWidth + partWidth > maxColumns)
                     {
                         lines.Add(line.ToString());
                         line.Length = 0;
                         lineWidth = 0;
                     }
 
-                    if (lineWidth > 0)
+                    TextElementEnumerator wordElements = StringInfo.GetTextElementEnumerator(part);
+                    while (wordElements.MoveNext())
                     {
-                        line.Append(' ');
-                        lineWidth++;
-                    }
-
-                    TextElementEnumerator elements = StringInfo.GetTextElementEnumerator(word);
-                    while (elements.MoveNext())
-                    {
-                        string element = elements.GetTextElement();
+                        string element = wordElements.GetTextElement();
                         int elementWidth = GetElementWidth(element);
                         if (lineWidth > 0 && lineWidth + elementWidth > maxColumns)
                         {
