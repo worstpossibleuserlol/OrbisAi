@@ -318,8 +318,8 @@ namespace OrbisAI.Storage.Tests
             store.Add(mutableInput);
             mutableInput.ModelId = "orbis-plus";
             mutableInput.ResponseText = "mutated after save";
-            Assert(store.List()[0].ResponseText == "snapshot" &&
-                store.List()[0].ModelId == "orbis-nano",
+            Assert(store.List()[2].ResponseText == "snapshot" &&
+                store.List()[2].ModelId == "orbis-nano",
                 "benchmark history stores an independent snapshot of caller-owned records");
             bool invalidUnicodeRejected = false;
             try
