@@ -49,7 +49,9 @@ def validate_model_entry(model: dict) -> None:
     if not isinstance(install_path, str) or not install_path:
         raise ValueError("Model install_path must be a safe relative path.")
     install = PurePosixPath(install_path)
-    if (install.is_absolute() or ".." in install.parts or "." in install.parts or
+    install_segments = install_path.split("/")
+    if (install.is_absolute() or
+            any(segment in ("", ".", "..") for segment in install_segments) or
             "\\" in install_path or ":" in install_path or
             any(ord(character) < 32 for character in install_path) or
             install.name != filename or install.parts[:1] != ("models",)):
