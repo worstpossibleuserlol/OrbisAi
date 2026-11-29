@@ -1876,20 +1876,158 @@ namespace OrbisAI.UI
 
         private void UpdateHistoryMetadataControls(ulong id)
         {
-            if (_historyPinButton == null || _historyFolderBox == null) return;
-            if (id == 0 || _workspaceMetadataStore == null)
+            bool hasSelection = id != 0;
+            bool hasMetadata = hasSelection && _workspaceMetadataStore != null;
+
+            if (_historyOpenButton != null) _historyOpenButton.Enabled = hasSelection;
+            if (_historyRenameButton != null) _historyRenameButton.Enabled = hasSelection;
+            if (_historyDeleteButton != null) _historyDeleteButton.Enabled = hasSelection;
+            if (_historyPinButton != null) _historyPinButton.Enabled = hasMetadata;
+            if (_historyFolderBox != null) _historyFolderBox.Enabled = hasMetadata;
+            if (_historyFolderSaveButton != null) _historyFolderSaveButton.Enabled = hasMetadata;
+
+            if (!hasMetadata)
             {
-                _historyPinButton.Text = "Pin Conversation";
-                _historyFolderBox.Text = string.Empty;
-                _historyPinButton.Enabled = false;
-                _historyFolderSaveButton.Enabled = false;
-                return;
+                if (_historyPinButton != null) _historyPinButton.Text = "Pin Conversation";
+                if (_historyFolderBox != null) _historyFolderBox.Text = string.Empty;
             }
-            ConversationWorkspaceMetadata metadata = _workspaceMetadataStore.Get(id);
-            _historyPinButton.Enabled = true;
-            _historyFolderSaveButton.Enabled = true;
-            _historyPinButton.Text = metadata.Pinned ? "Unpin Conversation" : "Pin Conversation";
-            _historyFolderBox.Text = metadata.Folder ?? string.Empty;
+            else
+            {
+                ConversationWorkspaceMetadata metadata = _workspaceMetadataStore.Get(id);
+                _historyPinButton.Text = metadata.Pinned ? "Unpin Conversation" : "Pin Conversation";
+                _historyFolderBox.Text = metadata.Folder ?? string.Empty;
+            }
+
+            // Rebuild the complete focus graph whenever selection changes. With
+            // no selected item, no visible control navigates into disabled actions.
+            Control firstEntry = _historyButtons.Count > 0
+                ? (Control)_historyButtons[0] : (Control)_historySearchBox;
+            Control lastEntry = _historyButtons.Count > 0
+                ? (Control)_historyButtons[_historyButtons.Count - 1] : (Control)_historySearchBox;
+            Control entryTarget = hasSelection
+                ? (Control)_historyOpenButton : (Control)_historyBackButton;
+
+            if (_historySearchBox != null)
+                _historySearchBox.Links = new ControlLink
+                {
+                    Left = _navHistory,
+                    Right = _historySearchButton,
+                    Down = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : entryTarget
+                };
+            if (_historySearchButton != null)
+                _historySearchButton.Links = new ControlLink
+                {
+                    Left = _historySearchBox,
+                    Right = _historyClearSearchButton,
+                    Down = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : entryTarget
+                };
+            if (_historyClearSearchButton != null)
+                _historyClearSearchButton.Links = new ControlLink
+                {
+                    Left = _historySearchButton,
+                    Down = _historyButtons.Count > 0 ? (Control)_historyButtons[0] : entryTarget
+                };
+
+            for (int index = 0; index < _historyButtons.Count; index++)
+            {
+                _historyButtons[index].Links = new ControlLink
+                {
+                    Left = index == 0 ? (Control)_historySearchBox : _historyButtons[index - 1],
+                    Up = index == 0 ? (Control)_historySearchBox : _historyButtons[index - 1],
+                    Down = index + 1 < _historyButtons.Count
+                        ? (Control)_historyButtons[index + 1] : entryTarget,
+                    Right = entryTarget
+                };
+            }
+
+            if (_historyOpenButton != null)
+                _historyOpenButton.Links = new ControlLink
+                {
+                    Left = _navHistory,
+                    Up = lastEntry,
+                    Right = _historyRenameButton,
+                    Down = _historyDeleteButton
+                };
+            if (_historyRenameButton != null)
+                _historyRenameButton.Links = new ControlLink
+                {
+                    Left = _historyOpenButton,
+                    Up = _historyOpenButton,
+                    Right = _historyDeleteButton,
+                    Down = _historyBackButton
+                };
+            if (_historyDeleteButton != null)
+                _historyDeleteButton.Links = new ControlLink
+                {
+                    Left = _historyRenameButton,
+                    Up = _historyRenameButton,
+                    Right = _historyBackButton,
+                    Down = hasMetadata ? (Control)_historyPinButton : (Control)_historyBackButton
+                };
+
+            Control paginationEntry = _historyNextButton != null && _historyNextButton.Enabled
+                ? (Control)_historyNextButton
+                : _historyPreviousButton != null && _historyPreviousButton.Enabled
+                    ? (Control)_historyPreviousButton : (Control)_navHistory;
+
+            if (_historyBackButton != null)
+                _historyBackButton.Links = new ControlLink
+                {
+                    Left = hasSelection ? (Control)_historyDeleteButton : (Control)_navHistory,
+                    Up = hasSelection ? (Control)_historyOpenButton : lastEntry,
+                    Down = hasMetadata ? (Control)_historyPinButton : paginationEntry
+                };
+
+            if (hasMetadata)
+            {
+                _historyPinButton.Links = new ControlLink
+                {
+                    Left = _historyDeleteButton,
+                    Right = _historyFolderBox,
+                    Up = _historyDeleteButton,
+                    Down = _historyFolderBox
+                };
+                _historyFolderBox.Links = new ControlLink
+                {
+                    Left = _historyPinButton,
+                    Right = _historyFolderSaveButton,
+                    Up = _historyBackButton
+                };
+                _historyFolderSaveButton.Links = new ControlLink
+                {
+                    Left = _historyFolderBox,
+                    Right = _historyPreviousButton,
+                    Up = _historyPinButton
+                };
+                _historyPreviousButton.Links = new ControlLink
+                {
+                    Left = _historyFolderSaveButton,
+                    Right = _historyNextButton,
+                    Up = _historyPinButton
+                };
+                _historyNextButton.Links = new ControlLink
+                {
+                    Left = _historyPreviousButton,
+                    Up = _historyPinButton
+                };
+            }
+            else
+            {
+                if (_historyPreviousButton != null)
+                    _historyPreviousButton.Links = new ControlLink
+                    {
+                        Left = _historyBackButton,
+                        Right = _historyNextButton,
+                        Up = _historyBackButton
+                    };
+                if (_historyNextButton != null)
+                    _historyNextButton.Links = new ControlLink
+                    {
+                        Left = _historyPreviousButton != null && _historyPreviousButton.Enabled
+                            ? (Control)_historyPreviousButton : (Control)_historyBackButton,
+                        Up = _historyBackButton
+                    };
+            }
         }
 
         private void ToggleSelectedConversationPin()
@@ -2401,6 +2539,7 @@ namespace OrbisAI.UI
             _selectedHistoryId = 0;
             if (_historyPreviousButton != null) _historyPreviousButton.Enabled = false;
             if (_historyNextButton != null) _historyNextButton.Enabled = false;
+            UpdateHistoryMetadataControls(0);
 
             if (_conversationStore == null)
             {

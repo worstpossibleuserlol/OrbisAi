@@ -321,11 +321,32 @@ namespace OrbisAI.UI
             if (!path.StartsWith(prefix, StringComparison.Ordinal))
                 throw new InvalidDataException("The model removal path escapes the configured data directory.");
 
-            bool existed = File.Exists(path) || File.Exists(path + ".orbisai");
+            string metadata = path + ".orbisai";
+            string backup = path + ".bak";
+            string metadataBackup = metadata + ".bak";
+            string staging = path + ".importing";
+            string metadataStaging = metadata + ".tmp";
+
+            bool existed = File.Exists(path) || File.Exists(metadata) ||
+                File.Exists(backup) || File.Exists(metadataBackup) ||
+                File.Exists(staging) || File.Exists(metadataStaging);
+
+            // Backups are recovery sources. Remove them before the live pair so
+            // a later import recovery pass cannot resurrect an explicitly removed model.
+            if (File.Exists(backup))
+                File.Delete(backup);
+            if (File.Exists(metadataBackup))
+                File.Delete(metadataBackup);
+
             if (File.Exists(path))
                 File.Delete(path);
-            if (File.Exists(path + ".orbisai"))
-                File.Delete(path + ".orbisai");
+            if (File.Exists(metadata))
+                File.Delete(metadata);
+            if (File.Exists(staging))
+                File.Delete(staging);
+            if (File.Exists(metadataStaging))
+                File.Delete(metadataStaging);
+
             return existed;
         }
 

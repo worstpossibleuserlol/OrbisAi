@@ -165,8 +165,25 @@ namespace OrbisAI.Storage.Tests
             Assert(rejected, "a verified installed model cannot be silently overwritten");
             Assert(ByteArraysEqual(original, File.ReadAllBytes(result.InstalledPath)),
                 "a rejected replacement leaves the previous verified model intact");
+
+            // Simulate leftovers from an interrupted import/backup cleanup.
+            // Removal must clear recovery sources before deleting the live pair.
+            string modelBackup = result.InstalledPath + ".bak";
+            string metadataBackup = result.InstalledPath + ".orbisai.bak";
+            string staging = result.InstalledPath + ".importing";
+            string metadataStaging = result.InstalledPath + ".orbisai.tmp";
+            File.Copy(result.InstalledPath, modelBackup, true);
+            File.WriteAllText(metadataBackup, "stale sidecar backup", new UTF8Encoding(false));
+            File.WriteAllBytes(staging, new byte[] { 1, 2, 3 });
+            File.WriteAllText(metadataStaging, "unfinished sidecar", new UTF8Encoding(false));
+
             Assert(ModelImportService.RemoveInstalledModel("orbis-lite", dataRoot),
-                "remove helper removes a model and its verification sidecar");
+                "remove helper removes the model and all import transaction artifacts");
+            Assert(!File.Exists(result.InstalledPath) &&
+                !File.Exists(result.InstalledPath + ".orbisai") &&
+                !File.Exists(modelBackup) && !File.Exists(metadataBackup) &&
+                !File.Exists(staging) && !File.Exists(metadataStaging),
+                "removed model cannot be restored by stale import recovery files");
             Assert(!ModelImportService.IsInstalledForTest("orbis-lite", dataRoot, out verifiedPath),
                 "removed model is no longer reported as installed");
 
