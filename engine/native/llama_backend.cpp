@@ -365,6 +365,7 @@ int32_t orbisai_engine_format_chat(
         return ORBISAI_ENGINE_NOT_READY;
     }
 
+    try {
     const char * chat_template = llama_model_chat_template(engine->model, nullptr);
     if (chat_template == nullptr || chat_template[0] == '\0') {
         set_error(error_buffer, error_capacity, "This GGUF model does not contain a default chat template.");
@@ -417,6 +418,23 @@ int32_t orbisai_engine_format_chat(
     if (error_buffer != nullptr && error_capacity > 0)
         error_buffer[0] = '\0';
     return ORBISAI_ENGINE_OK;
+    }
+    catch (const std::exception & error) {
+        if (output_buffer != nullptr && output_capacity > 0)
+            output_buffer[0] = '\0';
+        if (output_bytes != nullptr)
+            *output_bytes = 0;
+        set_error(error_buffer, error_capacity, error.what());
+        return ORBISAI_ENGINE_INTERNAL_ERROR;
+    }
+    catch (...) {
+        if (output_buffer != nullptr && output_capacity > 0)
+            output_buffer[0] = '\0';
+        if (output_bytes != nullptr)
+            *output_bytes = 0;
+        set_error(error_buffer, error_capacity, "Unexpected error while formatting the local conversation.");
+        return ORBISAI_ENGINE_INTERNAL_ERROR;
+    }
 }
 
 static int32_t generate_internal(
