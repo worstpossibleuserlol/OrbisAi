@@ -78,6 +78,12 @@ namespace OrbisAI.Storage.Tests
             store = new WorkspaceMetadataStore(directory);
             value = store.Get(12);
             Assert(value.Pinned && value.Folder == "Research", "pin and folder metadata persist after reopening");
+            string metadataPath = Path.Combine(directory, "conversation-meta.dat");
+            File.Move(metadataPath, metadataPath + ".bak");
+            store = new WorkspaceMetadataStore(directory);
+            value = store.Get(12);
+            Assert(value.Pinned && value.Folder == "Research" && !File.Exists(metadataPath + ".bak"),
+                "metadata store recovers a previous complete backup after an interrupted replacement");
             store.SetPinned(12, false);
             Assert(!store.Get(12).Pinned, "pin state can be toggled off");
             bool rejected = false;
@@ -112,6 +118,11 @@ namespace OrbisAI.Storage.Tests
             DraftSnapshot value = new DraftStore(directory).Load(77);
             Assert(value != null && value.ConversationId == 77 && value.Text == "unfinished prompt",
                 "composer draft survives reopening the store");
+            string draftPath = Path.Combine(directory, "composer-draft-77.dat");
+            File.Move(draftPath, draftPath + ".bak");
+            value = new DraftStore(directory).Load(77);
+            Assert(value != null && value.Text == "unfinished prompt" && !File.Exists(draftPath + ".bak"),
+                "draft store restores its backup after an interrupted replacement");
             store.Save(88, "another conversation draft");
             Assert(store.Load(77).Text == "unfinished prompt" &&
                 store.Load(88).Text == "another conversation draft",
