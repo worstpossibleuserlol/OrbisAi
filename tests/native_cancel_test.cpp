@@ -19,6 +19,16 @@ int main() {
         return 1;
     }
     char error[256] = {};
+    char stale_architecture[32] = "stale-architecture";
+    int32_t invalid_architecture_result = orbisai_engine_get_model_architecture(
+        nullptr, stale_architecture, sizeof(stale_architecture), error, sizeof(error));
+    if (invalid_architecture_result != ORBISAI_ENGINE_INVALID_ARGUMENT ||
+        stale_architecture[0] != '\0') {
+        std::cerr << "invalid architecture query did not clear its output buffer\\n";
+        orbisai_engine_destroy(engine);
+        return 1;
+    }
+
     char stale_stream_output[16] = "stale";
     size_t stale_stream_length = 123;
     int32_t invalid_stream_result = orbisai_engine_generate_stream(
