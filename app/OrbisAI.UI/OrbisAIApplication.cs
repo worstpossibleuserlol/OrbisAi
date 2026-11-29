@@ -457,7 +457,7 @@ namespace OrbisAI.UI
             Panel pageHeader = AddPanel(_chatPage, 18, 18, 1456, 82, SurfaceRaised, 1.6f);
             _chatTitle = AddText(pageHeader, "New conversation", 24, 22, 28, TextPrimary);
             _runtimeStatus = AddText(pageHeader,
-                _inference != null && _inference.IsReady ? "Ready" : "Choose a model to begin",
+                _inference != null && _inference.IsReady ? "Ready" : "Starting bundled Orbis Nano...",
                 24, 56, 14, TextMuted);
 
             _chatTranscript = AddPanel(_chatPage, 18, 116, 1456, 530, Canvas, 1.5f);
@@ -482,7 +482,7 @@ namespace OrbisAI.UI
                 26, 817, 14, TextMuted);
 
             RenderMessageBubble(MessageKind.Assistant,
-                "Welcome to OrbisAI. Start a conversation or choose a local model to begin.");
+                "Welcome to OrbisAI. Your bundled local model is starting. You can switch assistants in Model Center.");
         }
 
         private void BuildHistoryPage()
@@ -588,6 +588,12 @@ namespace OrbisAI.UI
 
         private void SelectModel(string modelId)
         {
+            if (_inferenceBusy)
+            {
+                _modelRuntimeStatus.Text = "Please wait for the current model operation to finish before switching.";
+                return;
+            }
+
             ModelDefinition model = ModelCatalog.Find(modelId);
             if (model == null)
                 return;
@@ -1904,9 +1910,10 @@ namespace OrbisAI.UI
                         return;
                     }
 
-                    _modelRuntimeStatus.Text = loaded
-                        ? selectedModel.DisplayName + " READY  •  RUNNING LOCALLY"
-                        : "Could not load " + selectedModel.DisplayName + ": " + (error ?? "Unknown model error.");
+                    if (loaded)
+                        UpdateRuntimeStatus();
+                    else
+                        _modelRuntimeStatus.Text = "Could not load " + selectedModel.DisplayName + ": " + (error ?? "Unknown model error.");
                     _runtimeStatus.Text = loaded ? "Ready · " + selectedModel.DisplayName : "Model unavailable";
                     _sendButton.Text = "Send";
                     UpdateDiagnostics();
