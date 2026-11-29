@@ -70,6 +70,12 @@ class ModelManifestTests(unittest.TestCase):
         data["models"][0]["sha256"] = "a" * 64
         self.assertEqual([], VALIDATOR.validate_manifest(data))
 
+    def test_qwen3_uses_balanced_recommended_quantization(self):
+        lite = next(item for item in self.manifest["models"] if item["id"] == "orbis-lite")
+        self.assertEqual("Q4_K_M", lite["quantization"])
+        self.assertEqual("Qwen3-0.6B-Q4_K_M.gguf", lite["filename"])
+        self.assertEqual("models/lite/Qwen3-0.6B-Q4_K_M.gguf", lite["install_path"])
+
     def test_all_model_weights_are_external(self):
         self.assertTrue(all(not item["included_in_repository"] for item in self.manifest["models"]))
 

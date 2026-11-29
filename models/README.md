@@ -5,10 +5,14 @@ The application presents three local assistant identities. The labels Orbis Nano
 | Assistant | Base model | GGUF quantization | Listed GGUF size |
 |---|---|---|---:|
 | Orbis Nano | HuggingFaceTB/SmolLM2-360M-Instruct | Q4_K_M | about 271 MB |
-| Orbis Lite | Qwen/Qwen3-0.6B | Q4_0 | about 469 MB |
+| Orbis Lite | Qwen/Qwen3-0.6B | Q4_K_M | about 484 MB |
 | Orbis Plus | Qwen/Qwen2.5-1.5B-Instruct | Q4_K_M | about 986 MB |
 
-These figures are estimates taken from the currently listed GGUF artifacts, not final download measurements. Together they total about 1,726 MB before the application, runtime, temporary import space, cache and backups. The planned total-install ceiling of 2,000 MB is therefore not yet demonstrated.
+These figures are estimates taken from the currently listed GGUF artifacts, not final download measurements. Together they total about 1,741 MB before the application, runtime, temporary import space, cache and backups. The planned total-install ceiling of 2,000 MB is therefore not yet demonstrated.
+
+## Quantization selection
+
+Orbis Lite uses Q4_K_M rather than the legacy Q4_0 candidate. The Qwen3 GGUF catalog labels Q4_0 as a legacy quantization with very high quality loss and recommends Q4_K_M as the balanced option. The estimated increase is about 15 MB; confirm actual file byte size when importing.
 
 ## Integrity and licensing
 

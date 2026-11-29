@@ -4,8 +4,8 @@
   "storage_budget": {
     "target_installed_total_min_mb": 1600,
     "target_installed_total_max_mb": 2000,
-    "estimated_model_weights_total_mb": 1726,
-    "notes": "The three candidate GGUF sizes total about 1,726 MB before the application, runtime, caches and backups. The 2.0 GB installed-size target is therefore provisional and must be measured; it may need a quantization or scope adjustment."
+    "estimated_model_weights_total_mb": 1741,
+    "notes": "The three candidate GGUF sizes total about 1,741 MB before the application, runtime, caches, temporary imports and backups. The 2,000 MB installed-size ceiling is provisional and must be measured; it may need a quantization or scope adjustment."
   },
   "models": [
     {
@@ -39,11 +39,11 @@
       "license_source": "https://huggingface.co/Qwen/Qwen3-0.6B",
       "architecture": "qwen3",
       "format": "gguf",
-      "filename": "Qwen3-0.6B-Q4_0.gguf",
-      "install_path": "models/lite/Qwen3-0.6B-Q4_0.gguf",
+      "filename": "Qwen3-0.6B-Q4_K_M.gguf",
+      "install_path": "models/lite/Qwen3-0.6B-Q4_K_M.gguf",
       "parameter_count": 600000000,
-      "quantization": "Q4_0",
-      "approximate_size_mb": 469,
+      "quantization": "Q4_K_M",
+      "approximate_size_mb": 484,
       "license": "Apache-2.0",
       "prompt_template_source": "gguf-metadata",
       "network_required_at_runtime": false,
