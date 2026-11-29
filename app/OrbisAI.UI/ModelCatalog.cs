@@ -61,4 +61,16 @@ namespace OrbisAI.UI
             return null;
         }
     }
+    internal static class ModelCatalog
+    {
+        public static IList<ModelDefinition> All
+        {
+            get { return ModelDefinition.All; }
+        }
+
+        public static ModelDefinition Find(string id)
+        {
+            return ModelDefinition.Find(id);
+        }
+    }
 }
