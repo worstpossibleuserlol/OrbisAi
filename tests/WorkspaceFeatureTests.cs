@@ -368,8 +368,8 @@ namespace OrbisAI.Storage.Tests
             string path = Path.Combine(directory, "active-assistant.dat");
             File.Move(path, path + ".bak");
             store = new ActiveAssistantStore(directory);
-            Assert(store.Load() == "code-reviewer",
-                "active assistant preference restores the previous committed backup");
+            Assert(store.Load() == "0123456789abcdef0123456789abcdef",
+                "active assistant preference restores the most recent committed backup");
 
             bool rejected = false;
             try { store.Save("../invalid"); }
