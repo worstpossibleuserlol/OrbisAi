@@ -2914,6 +2914,16 @@ namespace OrbisAI.UI
                 _currentConversation = null;
                 if (!CreateNewConversation())
                 {
+                    // CreateNewConversation returns before cancelling when the
+                    // replacement archive cannot be reserved. Invalidate the
+                    // deleted chat's worker here so a late completion cannot
+                    // appear in the cleared conversation view.
+                    try { CancelActiveOperation(true); }
+                    catch (Exception cancelError)
+                    {
+                        Debugger.Log(0, "OrbisAI", "Inference cancellation after conversation deletion failed: " + cancelError + Environment.NewLine);
+                    }
+
                     _storageError = "The conversation was deleted. A new conversation could not be created. " +
                         (_storageError ?? string.Empty);
                     ClearTranscript();
