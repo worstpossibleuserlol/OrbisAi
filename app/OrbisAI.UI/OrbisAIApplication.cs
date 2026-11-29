@@ -303,13 +303,13 @@ namespace OrbisAI.UI
 
         private void BuildHeader()
         {
-            Panel header = AddPanel(_root, 48, 24, 1824, 96, Header, 1.6f);
+            Panel header = AddPanel(_root, 48, 48, 1824, 72, Header, 1.6f);
             // The embedded logo is drawn at x=64 in screen coordinates.
             // Keep the wordmark clear of it inside this header panel.
-            AddText(header, "OrbisAI", 106, 12, 36, TextPrimary);
-            AddText(header, "YOUR PRIVATE AI WORKSPACE", 108, 57, 14, TextMuted);
+            AddText(header, "OrbisAI", 106, 8, 36, TextPrimary);
+            AddText(header, "YOUR PRIVATE AI WORKSPACE", 108, 47, 13, TextMuted);
 
-            _modelSelectorButton = AddButton(header, "Select model", 1550, 16, 245, 64, false,
+            _modelSelectorButton = AddButton(header, "Select model", 1550, 4, 245, 64, false,
                 delegate { ShowPage(UiPage.Models); });
         }
 
@@ -762,7 +762,7 @@ namespace OrbisAI.UI
                         logo.Width = 58;
                         logo.Height = 58;
                         logo.RefreshVertex();
-                        logo.Position = new Vector2(64, 43);
+                        logo.Position = new Vector2(64, 55);
                         AddObject(logo);
                     }
                 }
