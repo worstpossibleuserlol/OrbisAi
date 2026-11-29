@@ -293,26 +293,27 @@ namespace OrbisAI.UI
         private void BuildHeader()
         {
             Panel header = AddPanel(_root, 48, 24, 1824, 96, Header, 1.6f);
-            AddText(header, "OrbisAI", 150, 12, 36, TextPrimary);
-            AddText(header, "LOCAL INTELLIGENCE  /  PLAYSTATION 4", 152, 57, 16, TextMuted);
+            AddText(header, "OrbisAI", 34, 12, 36, TextPrimary);
+            AddText(header, "YOUR PRIVATE AI WORKSPACE", 36, 57, 14, TextMuted);
 
-            Panel state = AddPanel(header, 1390, 16, 405, 64, SurfaceRaised, 1.6f);
-            AddText(state, "OFFLINE UI BUILD", 22, 8, 18, Accent);
-            AddText(state, "NO LOGIN  •  NO API KEY  •  NO CLOUD", 22, 34, 13, TextMuted);
+            Button modelSelector = AddButton(header, "Select model", 1550, 16, 245, 64, false,
+                delegate { ShowPage(UiPage.Models); });
+            modelSelector.Links = new ControlLink { Left = _navChat, Down = _promptBox };
         }
 
         private void BuildSidebar()
         {
             _sidebar = AddPanel(_root, 48, 145, 300, 880, Surface, 1.7f);
-            AddText(_sidebar, "WORKSPACE", 24, 25, 17, TextMuted);
+            AddText(_sidebar, "MENU", 24, 24, 14, TextMuted);
 
-            _navChat = AddButton(_sidebar, "New Chat", 20, 78, 260, 70, true, delegate { CreateNewConversation(); });
-            _navHistory = AddButton(_sidebar, "Chat History", 20, 162, 260, 70, false, delegate { ShowPage(UiPage.History); });
-            _navModels = AddButton(_sidebar, "Model Center", 20, 246, 260, 70, false, delegate { ShowPage(UiPage.Models); });
-            _navSettings = AddButton(_sidebar, "Settings", 20, 330, 260, 70, false, delegate { ShowPage(UiPage.Settings); });
-            _navAbout = AddButton(_sidebar, "About OrbisAI", 20, 414, 260, 70, false, delegate { ShowPage(UiPage.About); });
-            _navExit = AddButton(_sidebar, "Exit OrbisAI", 20, 746, 260, 70, false, delegate { ShowExitConfirmation(); });
+            _navChat = AddButton(_sidebar, "New chat", 16, 64, 268, 62, true, delegate { CreateNewConversation(); });
+            _navHistory = AddButton(_sidebar, "Conversations", 16, 138, 268, 62, false, delegate { ShowPage(UiPage.History); });
+            _navModels = AddButton(_sidebar, "Models", 16, 212, 268, 62, false, delegate { ShowPage(UiPage.Models); });
+            _navSettings = AddButton(_sidebar, "Settings", 16, 286, 268, 62, false, delegate { ShowPage(UiPage.Settings); });
+            _navAbout = AddButton(_sidebar, "About", 16, 360, 268, 62, false, delegate { ShowPage(UiPage.About); });
 
+            AddText(_sidebar, "LOCAL • CONTROLLER READY", 22, 660, 13, TextMuted);
+            _navExit = AddButton(_sidebar, "Exit OrbisAI", 16, 746, 268, 62, false, delegate { ShowExitConfirmation(); });
         }
 
         private void BuildNavigationLinks()
@@ -344,19 +345,17 @@ namespace OrbisAI.UI
         {
             _chatPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
 
-            Panel pageHeader = AddPanel(_chatPage, 18, 18, 1456, 94, SurfaceRaised, 1.6f);
-            _chatTitle = AddText(pageHeader, "New conversation", 24, 13, 28, TextPrimary);
+            Panel pageHeader = AddPanel(_chatPage, 18, 18, 1456, 82, SurfaceRaised, 1.6f);
+            _chatTitle = AddText(pageHeader, "New conversation", 24, 22, 28, TextPrimary);
             _runtimeStatus = AddText(pageHeader,
-                _inferenceInitializationError ?? "NATIVE ENGINE READY  •  NO MODEL LOADED",
-                24, 53, 16, TextMuted);
-            AddText(pageHeader, "SMOLLM2 135M  •  MODEL CANDIDATE", 980, 31, 16, Accent);
+                _inferenceInitializationError ?? "Ready when you are",
+                24, 56, 14, TextMuted);
 
-            _chatTranscript = AddPanel(_chatPage, 18, 128, 1456, 518, Canvas, 1.5f);
+            _chatTranscript = AddPanel(_chatPage, 18, 116, 1456, 530, Canvas, 1.5f);
             _chatTranscript.AllowScroll = true;
-            _chatTranscript.ScrollBarWidth = 12;
+            _chatTranscript.ScrollBarWidth = 8;
 
             Panel composerPanel = AddPanel(_chatPage, 18, 662, 1456, 132, SurfaceRaised, 1.6f);
-            AddText(composerPanel, "MESSAGE", 24, 10, 13, TextMuted);
 
             _promptBox = new TextBox(1180, 25);
             _promptBox.Position = new Vector2(22, 49);
@@ -370,14 +369,13 @@ namespace OrbisAI.UI
             _promptBox.Links = new ControlLink { Left = _navChat, Right = _sendButton, Up = _navChat, Down = _sendButton };
             _sendButton.Links = new ControlLink { Left = _promptBox, Right = _navHistory, Up = _promptBox, Down = _promptBox };
 
-            AddText(_chatPage,
-                "CROSS  SELECT     CIRCLE  BACK     SQUARE  STOP     TRIANGLE  NEW CHAT     OPTIONS  SETTINGS",
-                26, 817, 15, TextMuted);
+            AddText(_chatPage, "CROSS  SELECT     CIRCLE  BACK     OPTIONS  SETTINGS",
+                26, 817, 14, TextMuted);
 
             RenderMessageBubble(MessageKind.Assistant,
-                "Welcome to OrbisAI. Your conversations stay on this console. Load a local GGUF model in Model Center to start chatting.");
+                "Welcome to OrbisAI. Your conversations stay on this console. Load a local model in Models to start chatting.");
             RenderMessageBubble(MessageKind.System,
-                _inferenceInitializationError ?? "Native inference module initialized. No model is loaded yet; no prompt is sent to a server.");
+                _inferenceInitializationError ?? "No model is loaded yet. Choose a local model to begin.");
         }
 
         private void BuildHistoryPage()
