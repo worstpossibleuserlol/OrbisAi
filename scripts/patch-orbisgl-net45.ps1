@@ -888,92 +888,26 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
 '@
 
 Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
-        private unsafe void UpdateText()
-        {
-            IntPtr resultBuffer = Marshal.AllocHGlobal(16);
-            try
-            {
-                Marshal.Copy(new byte[16], 0, resultBuffer, 16);
-                var result = (OrbisImeDialogResult*)resultBuffer.ToPointer();
-                if (sceImeDialogGetResult(result) != Constants.ORBIS_OK)
-                    return;
-
-                if (result->endstatus == OrbisImeDialogEndStatus.ORBIS_IME_DIALOG_END_STATUS_USER_CANCELED ||
-                    result->endstatus == OrbisImeDialogEndStatus.ORBIS_IME_DIALOG_END_STATUS_ABORTED)
-                    return;
-
-                List<byte> bytes = new List<byte>();
-                ushort* buffer = (ushort*)this.Buffer.ToPointer();
-                while (*buffer != 0)
-                {
-                    ushort current = *buffer++;
-                    bytes.Add((byte)(current & 0xFF));
-                    bytes.Add((byte)((current >> 8) & 0xFF));
-                }
-
-                CurrentText = Encoding.Unicode.GetString(bytes.ToArray(), 0, bytes.Count);
-                CurrentAccumulator = string.Empty;
-                CaretPosition = CurrentText.Length;
-                SelectionLength = 0;
-
-                OnCaretMove?.Invoke(this, EventArgs.Empty);
-                OnTextChanged?.Invoke(this, EventArgs.Empty);
-                OnComplete?.Invoke(this, EventArgs.Empty);
-            }
-            finally
-            {
-                try { sceImeDialogTerm(); }
-                finally { Marshal.FreeHGlobal(resultBuffer); }
-            }
-        }
-'@ @'
-        private unsafe void UpdateText()
-        {
-            IntPtr resultBuffer = Marshal.AllocHGlobal(16);
-            string text = null;
-            bool completed = false;
-            try
-            {
-                Marshal.Copy(new byte[16], 0, resultBuffer, 16);
-                var result = (OrbisImeDialogResult*)resultBuffer.ToPointer();
-                if (sceImeDialogGetResult(result) != Constants.ORBIS_OK)
-                    return;
-
-                if (result->endstatus != OrbisImeDialogEndStatus.ORBIS_IME_DIALOG_END_STATUS_OK)
-                    return;
-
-                List<byte> bytes = new List<byte>();
-                ushort* buffer = (ushort*)this.Buffer.ToPointer();
-                while (*buffer != 0)
-                {
-                    ushort current = *buffer++;
-                    bytes.Add((byte)(current & 0xFF));
-                    bytes.Add((byte)((current >> 8) & 0xFF));
-                }
-
-                text = Encoding.Unicode.GetString(bytes.ToArray(), 0, bytes.Count);
-                completed = true;
-            }
-            finally
-            {
-                // Finish the native dialog before invoking managed change handlers.
-                // This permits a handler to safely open another OSK immediately.
-                try { sceImeDialogTerm(); }
-                finally { Marshal.FreeHGlobal(resultBuffer); }
-            }
-
-            if (!completed)
+            if (sceImeDialogGetResult(pResult) != Constants.ORBIS_OK)
                 return;
+'@ @'
+            if (sceImeDialogGetResult(pResult) != Constants.ORBIS_OK)
+            {
+                try { sceImeDialogTerm(); }
+                finally { Marshal.FreeHGlobal(pResultBuff); }
+                return;
+            }
+'@
 
-            CurrentText = text;
-            CurrentAccumulator = string.Empty;
-            CaretPosition = CurrentText.Length;
-            SelectionLength = 0;
-
-            OnCaretMove?.Invoke(this, EventArgs.Empty);
-            OnTextChanged?.Invoke(this, EventArgs.Empty);
-            OnComplete?.Invoke(this, EventArgs.Empty);
-        }
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
+            sceImeDialogTerm();
+'@ @'
+            try { sceImeDialogTerm(); }
+            catch
+            {
+                Marshal.FreeHGlobal(pResultBuff);
+                throw;
+            }
 '@
 
 # Release all input devices and render objects when the OrbisGL application is disposed.
