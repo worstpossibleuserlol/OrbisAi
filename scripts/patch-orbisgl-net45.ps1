@@ -198,7 +198,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.Properties.cs" @'
 '@
 
 # Switch a focused text box when a physical keyboard connects or disconnects.
-# Preserve the text, selection, caret and unfinished combining sequence.
+# Preserve visible text, selection and caret; reset backend-specific composition.
 Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
         public override void Draw(long Tick)
         {
@@ -216,7 +216,6 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
                 return;
 
             string currentText = Text ?? string.Empty;
-            string accumulator = TypeWriter == null ? string.Empty : TypeWriter.CurrentAccumulator;
             int caret = Math.Max(0, Math.Min(SelectionStart, currentText.Length));
             int selection = Math.Max(0, Math.Min(SelectionLength, currentText.Length - caret));
 
@@ -236,7 +235,7 @@ Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
             TypeWriter.OnTextChanged += TypeWriter_OnTextChanged;
             TypeWriter.OnCaretMove += TypeWriter_OnCaretMove;
             TypeWriter.CurrentText = currentText;
-            TypeWriter.CurrentAccumulator = accumulator;
+            TypeWriter.CurrentAccumulator = string.Empty;
             TypeWriter.SelectionLength = selection;
             TypeWriter.CaretPosition = caret;
 
