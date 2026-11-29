@@ -819,7 +819,10 @@ namespace OrbisAI.UI
             }
 
             if (File.Exists(backup)) File.Delete(backup);
-            if (File.Exists(temporary)) File.Delete(temporary);
+            // A stale temp file is never authoritative; failure to remove it
+            // must not keep the live draft or clear tombstone around.
+            try { if (File.Exists(temporary)) File.Delete(temporary); }
+            catch { }
             if (File.Exists(path)) File.Delete(path);
 
             // This is the final commit step. If marker deletion fails, the next
@@ -835,7 +838,10 @@ namespace OrbisAI.UI
                 // A persisted clear intent takes precedence over backup recovery.
                 if (File.Exists(path)) File.Delete(path);
                 if (File.Exists(backup)) File.Delete(backup);
-                if (File.Exists(temporary)) File.Delete(temporary);
+                // Temp data is never loaded. A locked stale temp cannot block
+                // successful recovery of a committed clear operation.
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch { }
                 File.Delete(clearIntent);
                 return;
             }
