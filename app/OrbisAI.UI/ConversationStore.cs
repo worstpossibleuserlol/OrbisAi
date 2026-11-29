@@ -170,7 +170,6 @@ namespace OrbisAI.UI
                 try
                 {
                     File.Move(temporary, target);
-                    File.Delete(backup);
                 }
                 catch
                 {
@@ -178,6 +177,11 @@ namespace OrbisAI.UI
                         File.Move(backup, target);
                     throw;
                 }
+
+                // A committed ORBA record remains authoritative if obsolete
+                // backup cleanup fails after the atomic rename.
+                try { if (File.Exists(backup)) File.Delete(backup); }
+                catch { }
             }
             else
             {
@@ -642,8 +646,6 @@ namespace OrbisAI.UI
                 try
                 {
                     File.Move(temporary, _indexPath);
-                    if (File.Exists(backup))
-                        File.Delete(backup);
                 }
                 catch
                 {
@@ -651,6 +653,11 @@ namespace OrbisAI.UI
                         File.Move(backup, _indexPath);
                     throw;
                 }
+
+                // The index is derived data; failed backup cleanup must not turn
+                // a successful index replacement into a failed conversation save.
+                try { if (File.Exists(backup)) File.Delete(backup); }
+                catch { }
             }
             finally
             {
@@ -687,9 +694,14 @@ namespace OrbisAI.UI
             {
                 string target = backup.Substring(0, backup.Length - 4);
                 if (File.Exists(target))
-                    File.Delete(backup);
+                {
+                    try { File.Delete(backup); }
+                    catch { }
+                }
                 else
+                {
                     File.Move(backup, target);
+                }
             }
 
             foreach (string temporary in Directory.GetFiles(_directory, "*.orba.tmp"))
