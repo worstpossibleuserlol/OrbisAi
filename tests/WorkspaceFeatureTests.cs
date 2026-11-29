@@ -29,6 +29,7 @@ namespace OrbisAI.Storage.Tests
             RunMarkdownTests();
             RunMetadataTests(Path.Combine(root, "metadata"));
             RunPromptTests(Path.Combine(root, "prompts"));
+            RunActiveAssistantTests(Path.Combine(root, "active-assistant"));
             RunDraftTests(Path.Combine(root, "drafts"));
             RunBenchmarkTests(Path.Combine(root, "benchmarks"));
             Console.WriteLine("Workspace feature tests passed (" + _assertions + " assertions).");
@@ -351,6 +352,38 @@ namespace OrbisAI.Storage.Tests
             try { new PromptLibraryStore(duplicateDirectory); }
             catch (InvalidDataException) { duplicateRejected = true; }
             Assert(duplicateRejected, "duplicate prompt preset identifiers are rejected");
+        }
+
+        private static void RunActiveAssistantTests(string directory)
+        {
+            ActiveAssistantStore store = new ActiveAssistantStore(directory);
+            Assert(store.Load() == "balanced",
+                "active assistant defaults to Balanced Assistant when no preference exists");
+
+            store.Save("code-reviewer");
+            Assert(new ActiveAssistantStore(directory).Load() == "code-reviewer",
+                "selected built-in assistant persists after reopening the store");
+
+            store.Save("0123456789abcdef0123456789abcdef");
+            string path = Path.Combine(directory, "active-assistant.dat");
+            File.Move(path, path + ".bak");
+            store = new ActiveAssistantStore(directory);
+            Assert(store.Load() == "code-reviewer",
+                "active assistant preference restores the previous committed backup");
+
+            bool rejected = false;
+            try { store.Save("../invalid"); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "active assistant identifiers reject path traversal");
+
+            string malformedDirectory = Path.Combine(directory, "malformed");
+            Directory.CreateDirectory(malformedDirectory);
+            File.WriteAllText(Path.Combine(malformedDirectory, "active-assistant.dat"),
+                "ORBIACTIVE1\n../../outside\n", new UTF8Encoding(false));
+            rejected = false;
+            try { new ActiveAssistantStore(malformedDirectory).Load(); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "malformed active assistant preferences are rejected");
         }
 
         private static void RunDraftTests(string directory)
