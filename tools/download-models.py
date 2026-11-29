@@ -41,6 +41,7 @@ def validate_model_entry(model: dict) -> None:
     filename = model.get("filename")
     if (not isinstance(filename, str) or not filename.endswith(".gguf") or
             filename in (".gguf", ".", "..") or "/" in filename or "\\" in filename or
+            ":" in filename or any(ord(character) < 32 for character in filename) or
             Path(filename).name != filename):
         raise ValueError("Model filename must be a plain .gguf filename without path separators.")
 
@@ -128,6 +129,7 @@ def download_model(
         )
 
     partial = destination.with_name(destination.name + ".partial")
+    promoted = False
     if partial.exists():
         partial.unlink()
 
@@ -182,6 +184,7 @@ def download_model(
             )
 
         os.replace(str(partial), str(destination))
+        promoted = True
         if not verify_model_file(model, destination):
             raise IOError("The promoted model file failed its post-download verification.")
         return destination
@@ -190,6 +193,14 @@ def download_model(
             partial.unlink()
         except FileNotFoundError:
             pass
+        if promoted:
+            # Only remove a file created by this attempt, and only when it
+            # fails its pinned verification. A pre-existing file is untouched.
+            try:
+                if destination.exists() and not verify_model_file(model, destination):
+                    destination.unlink()
+            except OSError:
+                pass
         raise
 
 
