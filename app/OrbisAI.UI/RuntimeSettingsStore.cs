@@ -250,8 +250,10 @@ namespace OrbisAI.UI
                 }
             }
 
-            if (File.Exists(_temporaryPath))
-                File.Delete(_temporaryPath);
+            // A committed runtime.cfg remains authoritative. A stale temp file
+            // is not needed for recovery and must not disable settings loading.
+            try { if (File.Exists(_temporaryPath)) File.Delete(_temporaryPath); }
+            catch { }
         }
 
         private static bool TryReadInt(string line, string key, out int value)
