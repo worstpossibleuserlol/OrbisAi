@@ -688,6 +688,102 @@ namespace OrbisAI.UI
         }
     }
 
+    internal sealed class ActiveAssistantStore
+    {
+        private const string Header = "ORBIACTIVE1";
+        private readonly string _path;
+        private readonly string _temporary;
+        private readonly string _backup;
+
+        public ActiveAssistantStore(string directory)
+        {
+            if (string.IsNullOrWhiteSpace(directory))
+                throw new ArgumentException("An assistant preference directory is required.", "directory");
+            Directory.CreateDirectory(directory);
+            _path = Path.Combine(directory, "active-assistant.dat");
+            _temporary = _path + ".tmp";
+            _backup = _path + ".bak";
+            Recover();
+        }
+
+        public string Load()
+        {
+            if (!File.Exists(_path))
+                return "balanced";
+            if (new FileInfo(_path).Length > 256)
+                throw new InvalidDataException("Active assistant preference exceeds its size limit.");
+
+            string[] lines = File.ReadAllLines(_path, new UTF8Encoding(false, true));
+            if (lines.Length != 2 || lines[0] != Header || !IsValidId(lines[1]))
+                throw new InvalidDataException("Active assistant preference is malformed.");
+            return lines[1];
+        }
+
+        public void Save(string presetId)
+        {
+            if (!IsValidId(presetId))
+                throw new InvalidDataException("Active assistant identifier is invalid.");
+
+            byte[] bytes = new UTF8Encoding(false, true).GetBytes(Header + "\n" + presetId + "\n");
+            using (FileStream stream = new FileStream(_temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(true);
+            }
+
+            if (File.Exists(_backup))
+                File.Delete(_backup);
+            if (File.Exists(_path))
+                File.Move(_path, _backup);
+
+            try
+            {
+                File.Move(_temporary, _path);
+            }
+            catch
+            {
+                if (!File.Exists(_path) && File.Exists(_backup))
+                    File.Move(_backup, _path);
+                throw;
+            }
+
+            try { if (File.Exists(_backup)) File.Delete(_backup); }
+            catch { }
+        }
+
+        private static bool IsValidId(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length > 64)
+                return false;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'))
+                    return false;
+            }
+            return true;
+        }
+
+        private void Recover()
+        {
+            if (File.Exists(_backup))
+            {
+                if (File.Exists(_path))
+                {
+                    try { File.Delete(_backup); }
+                    catch { }
+                }
+                else
+                {
+                    File.Move(_backup, _path);
+                }
+            }
+
+            try { if (File.Exists(_temporary)) File.Delete(_temporary); }
+            catch { }
+        }
+    }
+
     internal sealed class DraftSnapshot
     {
         public ulong ConversationId;
