@@ -29,6 +29,19 @@ int main() {
         return 1;
     }
 
+    const OrbisAiChatMessage unloaded_message = { "user", "hello" };
+    char stale_prompt_output[64] = "stale prompt";
+    size_t stale_prompt_length = 456;
+    int32_t unloaded_format_result = orbisai_engine_format_chat(
+        engine, &unloaded_message, 1, stale_prompt_output, sizeof(stale_prompt_output),
+        &stale_prompt_length, error, sizeof(error));
+    if (unloaded_format_result != ORBISAI_ENGINE_NOT_READY ||
+        stale_prompt_length != 0 || stale_prompt_output[0] != '\0') {
+        std::cerr << "format_chat did not clear output when no model was loaded\\n";
+        orbisai_engine_destroy(engine);
+        return 1;
+    }
+
     char stale_stream_output[16] = "stale";
     size_t stale_stream_length = 123;
     int32_t invalid_stream_result = orbisai_engine_generate_stream(
