@@ -115,6 +115,7 @@ namespace OrbisAI.UI
         private Button _navSettings;
         private Button _navAbout;
         private Button _profileButton;
+        private Button _modelSelectorButton;
         private Button _profileSettingsButton;
         private Button _profileExitButton;
         private Button _profileCloseButton;
@@ -308,7 +309,7 @@ namespace OrbisAI.UI
             AddText(header, "OrbisAI", 106, 12, 36, TextPrimary);
             AddText(header, "YOUR PRIVATE AI WORKSPACE", 108, 57, 14, TextMuted);
 
-            AddButton(header, "Select model", 1550, 16, 245, 64, false,
+            _modelSelectorButton = AddButton(header, "Select model", 1550, 16, 245, 64, false,
                 delegate { ShowPage(UiPage.Models); });
         }
 
@@ -344,7 +345,7 @@ namespace OrbisAI.UI
                     if (result != 0)
                         result = UserService.GetInitialUser(out userId);
 
-                    if (result == 0)
+                    if (result == 0 && userId >= 0)
                     {
                         _hasActivePs4User = true;
                         return "PS4 user";
@@ -361,15 +362,16 @@ namespace OrbisAI.UI
 
         private void BuildNavigationLinks()
         {
-            _navChat.Links = new ControlLink { Up = _profileButton, Down = _navHistory, Right = _promptBox };
+            _navChat.Links = new ControlLink { Up = _profileButton, Down = _navHistory, Right = _modelSelectorButton };
             _navHistory.Links = new ControlLink { Up = _navChat, Down = _navModels,
                 Right = _historySearchBox };
             _navModels.Links = new ControlLink { Up = _navHistory, Down = _navSettings, Right = _modelPathBox };
             _navSettings.Links = new ControlLink { Up = _navModels, Down = _navAbout, Right = _threadsBox };
             _navAbout.Links = new ControlLink { Up = _navSettings, Down = _profileButton };
             _profileButton.Links = new ControlLink { Up = _navAbout, Down = _navChat };
+            _modelSelectorButton.Links = new ControlLink { Left = _navChat, Down = _promptBox };
             _historyBackButton.Links = new ControlLink { Left = _navHistory, Up = _navHistory, Down = _navChat };
-            _promptBox.Links = new ControlLink { Left = _navChat, Right = _sendButton, Up = _navChat, Down = _sendButton };
+            _promptBox.Links = new ControlLink { Left = _modelSelectorButton, Right = _sendButton, Up = _modelSelectorButton, Down = _sendButton };
             _sendButton.Links = new ControlLink { Left = _promptBox, Right = _navHistory, Up = _promptBox, Down = _promptBox };
             _historySearchBox.Links = new ControlLink { Left = _navHistory, Right = _historySearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
             _historySearchButton.Links = new ControlLink { Left = _historySearchBox, Right = _historyClearSearchButton, Down = _historyButtons.Count > 0 ? _historyButtons[0] : _historyOpenButton };
@@ -409,7 +411,7 @@ namespace OrbisAI.UI
             composerPanel.AddChild(_promptBox);
 
             _sendButton = AddButton(composerPanel, "Send", 1220, 40, 190, 68, true, SubmitPrompt);
-            _promptBox.Links = new ControlLink { Left = _navChat, Right = _sendButton, Up = _navChat, Down = _sendButton };
+            _promptBox.Links = new ControlLink { Left = _modelSelectorButton, Right = _sendButton, Up = _modelSelectorButton, Down = _sendButton };
             _sendButton.Links = new ControlLink { Left = _promptBox, Right = _navHistory, Up = _promptBox, Down = _promptBox };
 
             AddText(_chatPage, "CROSS  SELECT     CIRCLE  BACK     OPTIONS  SETTINGS",
@@ -1509,13 +1511,13 @@ namespace OrbisAI.UI
                     break;
             }
 
-            string wrapped = WrapText(text, 78);
+            string wrapped = WrapText(text, 74);
             int lineCount = wrapped.Split(new[] { '\n' }, StringSplitOptions.None).Length;
-            int height = Math.Max(90, 58 + lineCount * 30);
+            int height = Math.Max(100, 64 + lineCount * 36);
 
             Panel bubble = AddPanel(_chatTranscript, x, _messageY, width, height, background, 1.7f);
-            AddText(bubble, role, 22, 12, 13, kind == MessageKind.System ? Accent : TextMuted);
-            AddText(bubble, wrapped, 22, 38, 21, foreground);
+            AddText(bubble, role, 22, 14, 14, kind == MessageKind.System ? Accent : TextMuted);
+            AddText(bubble, wrapped, 22, 42, 24, foreground);
 
             _messageY += height + 16;
             _messageCount++;
@@ -1596,10 +1598,14 @@ namespace OrbisAI.UI
             }
             else if (args.Button.HasFlag(OrbisPadButton.Triangle))
             {
+                if (_profileOverlay.Visible)
+                    HideProfileMenu();
                 CreateNewConversation();
             }
             else if (args.Button.HasFlag(OrbisPadButton.Options))
             {
+                if (_profileOverlay.Visible)
+                    HideProfileMenu();
                 ShowPage(UiPage.Settings);
             }
             else if (args.Button.HasFlag(OrbisPadButton.Square))
