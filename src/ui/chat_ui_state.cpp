@@ -7,6 +7,7 @@ void applyControllerAction(ChatUiState& state, ControllerAction action) noexcept
     // Clamp stale view state before applying a new navigation action.
     if (state.message_count == 0) {
         state.selected_message = 0;
+        state.composer_focused = true;
     } else if (state.selected_message >= state.message_count) {
         state.selected_message = state.message_count - 1;
     }
