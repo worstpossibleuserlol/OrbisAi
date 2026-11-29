@@ -17,11 +17,11 @@
 
 **OrbisAI** is an experimental AI assistant project intended to run directly on a PlayStation 4 console. Its central goal is simple: provide a small, local language model that can answer prompts without depending on a hosted AI service.
 
-The project is designed around local execution. The intended runtime does not require an API key, account login, cloud inference endpoint, or internet connection to generate a response. Model files and conversation data are intended to remain on the console or on storage selected by the user.
+The project is designed around local execution. The intended runtime does not require an API key, account login, cloud inference endpoint, or internet connection to generate a response. All three GGUF model files are packaged inside the same OrbisAI PKG under /app0/models; the app verifies the selected model and loads it directly without an import step or separate model installer. Conversations and settings remain local.
 
 OrbisAI is being developed with the constraints of console hardware in mind. The initial direction favors a compact model, conservative CPU settings, bounded memory use, and a controller-friendly interface rather than assuming that desktop-class resources are available.
 
-> **Development status:** source commit `f08143c5204029c401c1dda4a047bf5ec5e7564f` passed the complete release validation ([run #46233525335](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525335)) and final unsigned package workflow ([run #46233525375](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46233525375)). All three pinned GGUF files were downloaded and hash-verified, then passed host-side llama.cpp load, chat-template formatting, generation, cancellation/reset and unload. The managed regression suite passed (14 built-in-tool, 37 model-import/path, and 66 conversation/settings assertions). The [OrbisAI_2.0.0.pkg](https://raw.githubusercontent.com/worstpossibleuserlol/OrbisAi/orbisai-pkg-artifacts/.ci-artifacts/package/OrbisAI_2.0.0.pkg) is published (85,131,264 bytes; SHA-256 `f9cfc46a8561bb5ba190247b213ce0bac732cf988ea3b4e34ec88e08556fb392`). It is unsigned. These host and build checks do not prove PS4 installation, launch, firmware compatibility, PRX loading on console, on-console inference or performance; model weights are not bundled.
+> **Bundled-build status:** the release branch now contains a single-PKG packaging path that downloads the three pinned GGUF files, verifies their exact sizes and SHA-256 values, stages them under /app0/models, and publishes the resulting unsigned PKG as a GitHub Release asset. The previous 85 MiB package did not include model weights and is superseded by this bundled build target. The new package must pass its updated CI run before it is considered built. A green CI run still cannot prove PS4 installation, firmware compatibility, native PRX loading, on-console inference or performance.
 
 ## Project goals
 
@@ -83,9 +83,9 @@ The engine branch is intended to keep platform-specific configuration separate f
 
 The OrbisAI 2.0.0 model catalog defines three local assistant identities: **Orbis Nano** (SmolLM2 360M Instruct), **Orbis Lite** (Qwen3 0.6B), and **Orbis Plus** (Qwen2.5 1.5B Instruct). Each uses Q4_K_M. The manifest and managed catalog pin the exact GGUF repository revision, filename, byte size and LFS SHA-256 for each artifact.
 
-The weights remain separate binary assets and are not included in the source repository or PKG. Their combined exact size is 1,740,859,392 bytes (about 1,741 MB decimal), before application/runtime overhead. The 1.6–2.0 GB total-install target remains provisional and must be measured on a physical console.
+The three GGUF weights are not stored in Git history. The packaging workflow downloads them from immutable pinned source revisions, verifies exact byte sizes and SHA-256 values, and bundles all three inside the same PKG under /app0/models. The weights alone total 1,740,859,392 bytes (about 1.62 GiB); the final package size is recorded only after the bundled build completes.
 
-Each exact pinned GGUF has now been downloaded, SHA-256 verified and smoke-tested with llama.cpp on a host. For use on a PS4, the file still must be copied to a supported target filesystem, imported, loaded by the target PRX and tested on the physical console. Host artifact identity and host inference do not establish PS4 runtime compatibility.
+Each exact pinned GGUF has been downloaded, SHA-256 verified and smoke-tested with llama.cpp on a host. The bundled app verifies the selected file from /app0/models and loads it through the native PRX. A successful host test does not establish that the PRX or model will run within the memory/performance limits of a physical PS4.
 3. Record a checksum so the file can be verified.
 4. Confirm that the selected engine build can load that file.
 5. Measure memory use and generation speed on the target console.
@@ -119,7 +119,7 @@ The branch also references [Ps4-UI](https://github.com/d4v1-sudo/Ps4-UI) as visu
 
 The supplied logo source is stored at `assets/orbisai-logo.jpg.base64` and embedded into the C# application. CI also generates and validates the package-ready 512×512 `sce_sys/icon0.png` asset from that exact logo.
 
-The managed application includes a local conversation store, a PS4 Savedata adapter, history management, model import/load controls, the native llama.cpp P/Invoke backend, offline tools, archive import/export, diagnostics and settings. The native PRX cross-build, managed application and regression suite pass CI. All three externally pinned GGUFs also passed host load/template/generation/cancellation-reset/unload smoke tests; the app does not fetch them at runtime. Model Center now stores a configurable model-library root in ORBSCFG3 settings (and migrates ORBSCFG1/2), routes import/remove/load through that root, and verifies the pinned installed-model sidecar before loading. A custom folder must already be mounted and writable; OrbisAI does not mount USB storage itself. PRX loading under Mono and real-weight inference on physical PS4 hardware remain unverified.
+The managed application includes a local conversation store, PS4 Savedata, history management, a bundled-model selector/loader, the native llama.cpp P/Invoke backend, offline tools, conversation archive import/export, diagnostics and settings. The shipped app project does not include a model-import workflow. Model Center selects one of the three model files already located in /app0/models; the runtime hashes the file before native loading. Orbis Nano loads automatically on startup; Lite and Plus can be selected and loaded from the same package. Only one model is resident in memory at a time. Physical PS4 PRX loading and inference remain unverified.
 
 OrbisGL's PS4 route depends on a Mono runtime integration. The related PS4-OpenOrbis-Mono README reports tests on firmware 6.72 and 9.00 only; this does not establish compatibility with firmware 14.00. An unsigned 2.0.0 PKG is available from CI; physical-console installation and testing are still required. See docs/orbisgl-integration.md and docs/ui-attributions.md.
 
@@ -154,7 +154,7 @@ The managed store writes per-conversation ORBA files, uses same-directory tempor
 | `docs/` | Architecture, workflow, release and hardware validation documentation |
 | `.github/workflows/` | Automated host, managed, PRX and final PKG workflows |
 
-The application UI now includes Chat, Conversations, Models, Storage, Tools, Diagnostics, Settings and About. The interface uses a 1920×1080 16:9 landscape design target and DualShock 4 navigation. Actual TV overscan and focus behavior still require physical-console validation.
+The application UI includes Chat, Conversations, bundled Models, Storage, Tools, Diagnostics, Settings and About. The 1920×1080 16:9 landscape layout is designed for DualShock 4 navigation. Actual TV overscan, frame pacing and focus behavior still require physical-console validation.
 
 ## Development branches
 
@@ -234,9 +234,9 @@ The eventual application should feel like a straightforward console utility rath
 
 The current application provides these local-only surfaces:
 
-1. Chat with a local model after its GGUF file has been imported and loaded.
+1. Chat with a bundled local model; Orbis Nano is loaded automatically after startup.
 2. Browse, search, open, rename and delete locally saved conversations.
-3. Import and export ORBA conversation archives through a user-entered path on mounted storage.
+3. Import and export ORBA conversation archives through a user-entered path on mounted storage; this is chat-history backup/restore, not model installation.
 4. Select Orbis Nano, Orbis Lite or Orbis Plus and load one model at a time.
 5. Use a deterministic offline calculator without loading a model.
 6. Run summarization, translation, writing assistance and code explanation through the active local model.
