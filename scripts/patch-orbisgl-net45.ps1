@@ -2218,4 +2218,74 @@ Apply-ExactOrbisGlPatch "OrbisGL/GL2D/SpriteAtlas2D.cs" @'
             }
 '@
 
+
+# If a WAV is malformed, close the reader created by Open() and clear parser
+# state so later operations cannot accidentally reuse offsets from an old file.
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+        public override void Open(Stream File)
+        {
+            File.Position = 0;
+            Stream = new BinaryReader(File);
+            ParseHeader();
+            base.Open(File);
+        }
+'@ @'
+        public override void Open(Stream File)
+        {
+            if (File == null)
+                throw new ArgumentNullException(nameof(File));
+            if (!File.CanRead || !File.CanSeek)
+                throw new NotSupportedException("WAV input must be a readable, seekable stream.");
+
+            Stream = new BinaryReader(File);
+            Header = default(WAVRIFFHEADER);
+            Format = default(FORMATCHUNK);
+            List = null;
+            Cue = null;
+            Fact = null;
+            DataOffset = 0;
+            DataSize = 0;
+
+            try
+            {
+                File.Position = 0;
+                ParseHeader();
+                base.Open(File);
+            }
+            catch
+            {
+                try { Stream.Dispose(); }
+                finally
+                {
+                    Stream = null;
+                    Format = default(FORMATCHUNK);
+                    DataOffset = 0;
+                    DataSize = 0;
+                }
+                throw;
+            }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
+        public override void Dispose()
+        {
+            Stream?.Dispose();
+            base.Dispose();
+        }
+'@ @'
+        public override void Dispose()
+        {
+            try { base.Dispose(); }
+            finally
+            {
+                if (Stream != null)
+                {
+                    Stream.Dispose();
+                    Stream = null;
+                }
+            }
+        }
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
