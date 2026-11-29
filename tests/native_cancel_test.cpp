@@ -19,6 +19,18 @@ int main() {
         return 1;
     }
     char error[256] = {};
+    char stale_stream_output[16] = "stale";
+    size_t stale_stream_length = 123;
+    int32_t invalid_stream_result = orbisai_engine_generate_stream(
+        engine, "prompt", stale_stream_output, sizeof(stale_stream_output),
+        &stale_stream_length, nullptr, nullptr, error, sizeof(error));
+    if (invalid_stream_result != ORBISAI_ENGINE_INVALID_ARGUMENT ||
+        stale_stream_length != 0 || stale_stream_output[0] != '\0') {
+        std::cerr << "invalid streaming call did not clear output parameters\\n";
+        orbisai_engine_destroy(engine);
+        return 1;
+    }
+
 
     // The C ABI must reject invalid floating-point values before asking llama.cpp
     // to load a model. NaN otherwise passes ordinary lower/upper-bound comparisons.
