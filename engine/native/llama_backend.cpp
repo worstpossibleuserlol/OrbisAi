@@ -310,12 +310,13 @@ int32_t orbisai_engine_get_model_architecture(
     char * error_buffer,
     size_t error_capacity) {
 
+    if (architecture_buffer != nullptr && architecture_capacity > 0)
+        architecture_buffer[0] = '\0';
+
     if (engine == nullptr || architecture_buffer == nullptr || architecture_capacity == 0) {
         set_error(error_buffer, error_capacity, "An engine and architecture output buffer are required.");
         return ORBISAI_ENGINE_INVALID_ARGUMENT;
     }
-
-    architecture_buffer[0] = '\0';
     std::lock_guard<std::mutex> lock(engine->mutex);
     if (engine->model == nullptr) {
         set_error(error_buffer, error_capacity, "No local model is loaded.");
