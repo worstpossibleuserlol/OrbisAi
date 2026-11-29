@@ -55,6 +55,9 @@ jobs:
       - name: Validate offline model manifest
         run: python3 tools/validate-model-manifest.py
 
+      - name: Run model catalog unit tests
+        run: python3 -m unittest discover -s tests -p 'test_model_manifest.py' -v
+
       - name: Run portable conversation storage tests
         run: sh scripts/run-storage-tests.sh
 
