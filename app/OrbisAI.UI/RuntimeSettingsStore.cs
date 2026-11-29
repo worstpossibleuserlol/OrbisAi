@@ -214,7 +214,6 @@ namespace OrbisAI.UI
                 try
                 {
                     File.Move(_temporaryPath, _path);
-                    File.Delete(_backupPath);
                 }
                 catch
                 {
@@ -222,6 +221,11 @@ namespace OrbisAI.UI
                         File.Move(_backupPath, _path);
                     throw;
                 }
+
+                // The settings file is committed after the rename. Failure to
+                // remove its old backup must not leave memory/disk settings split.
+                try { if (File.Exists(_backupPath)) File.Delete(_backupPath); }
+                catch { }
             }
             else
             {
@@ -234,9 +238,14 @@ namespace OrbisAI.UI
             if (File.Exists(_backupPath))
             {
                 if (File.Exists(_path))
-                    File.Delete(_backupPath);
+                {
+                    try { File.Delete(_backupPath); }
+                    catch { }
+                }
                 else
+                {
                     File.Move(_backupPath, _path);
+                }
             }
 
             if (File.Exists(_temporaryPath))
