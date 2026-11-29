@@ -296,9 +296,8 @@ namespace OrbisAI.UI
             AddText(header, "OrbisAI", 34, 12, 36, TextPrimary);
             AddText(header, "YOUR PRIVATE AI WORKSPACE", 36, 57, 14, TextMuted);
 
-            Button modelSelector = AddButton(header, "Select model", 1550, 16, 245, 64, false,
+            AddButton(header, "Select model", 1550, 16, 245, 64, false,
                 delegate { ShowPage(UiPage.Models); });
-            modelSelector.Links = new ControlLink { Left = _navChat, Down = _promptBox };
         }
 
         private void BuildSidebar()
