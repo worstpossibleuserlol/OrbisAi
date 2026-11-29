@@ -355,12 +355,19 @@ namespace OrbisAI.UI
                 {
                     _runtimeSettings = _settingsStore.Load();
                     _selectedModelId = _runtimeSettings.ModelId;
-                    _runtimeSettings.ModelLibraryRoot = GetApplicationRoot();
                 }
                 catch (Exception settingsError)
                 {
                     _runtimeSettings = RuntimeInferenceSettings.Defaults();
                     _storageError = "Saved settings were invalid; defaults are active: " + settingsError.Message;
+                }
+
+                // Resolving /app0 is independent of reading the persisted settings.
+                // A path lookup failure must not discard otherwise valid preferences.
+                try { _runtimeSettings.ModelLibraryRoot = GetApplicationRoot(); }
+                catch (Exception rootError)
+                {
+                    RecordStorageWarning("The bundled model directory could not be resolved: " + rootError.Message);
                 }
 
                 string workspaceDirectory = _ps4Storage.WorkspaceDirectory;
@@ -736,9 +743,22 @@ namespace OrbisAI.UI
             if (model == null)
                 return;
 
+            string applicationRoot;
+            try
+            {
+                applicationRoot = GetApplicationRoot();
+                if (string.IsNullOrWhiteSpace(applicationRoot))
+                    throw new IOException("The installed application directory is unavailable.");
+            }
+            catch (Exception rootError)
+            {
+                _modelRuntimeStatus.Text = "Could not resolve bundled model directory: " + rootError.Message;
+                return;
+            }
+
             _selectedModelId = model.Id;
             _runtimeSettings.ModelId = model.Id;
-            _runtimeSettings.ModelLibraryRoot = GetApplicationRoot();
+            _runtimeSettings.ModelLibraryRoot = applicationRoot;
 
             IList<ModelDefinition> definitions = ModelCatalog.All;
             for (int i = 0; i < _modelChoiceButtons.Count && i < definitions.Count; i++)
@@ -1343,6 +1363,19 @@ namespace OrbisAI.UI
                 return;
             }
 
+            string modelLibraryRoot;
+            try
+            {
+                modelLibraryRoot = _runtimeSettings.ModelLibraryRoot;
+                if (string.IsNullOrWhiteSpace(modelLibraryRoot))
+                    modelLibraryRoot = GetApplicationRoot();
+            }
+            catch (Exception rootError)
+            {
+                _settingsStatus.Text = "Could not resolve the model library directory: " + rootError.Message;
+                return;
+            }
+
             RuntimeInferenceSettings candidate = new RuntimeInferenceSettings
             {
                 Threads = threads,
@@ -1354,7 +1387,7 @@ namespace OrbisAI.UI
                 RepeatPenalty = repeatPenalty,
                 RepeatLastN = repeatLastN,
                 ModelId = _selectedModelId,
-                ModelLibraryRoot = _runtimeSettings.ModelLibraryRoot ?? GetApplicationRoot()
+                ModelLibraryRoot = modelLibraryRoot
             };
 
             string validationError;
