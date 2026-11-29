@@ -51,8 +51,8 @@ function Apply-ExactOrbisGlPatch([string]$RelativePath, [string]$Old, [string]$N
     $usesCrLf = $raw.Contains($crlf)
     $normalized = $raw.Replace($crlf, $lf)
     $trimChars = [char[]]@([char]13, [char]10)
-    $oldText = $Old.Trim($trimChars)
-    $newText = $New.Trim($trimChars)
+    $oldText = $Old.Replace($crlf, $lf).Trim($trimChars)
+    $newText = $New.Replace($crlf, $lf).Trim($trimChars)
     $oldCount = [regex]::Matches($normalized, [regex]::Escape($oldText)).Count
     $newCount = [regex]::Matches($normalized, [regex]::Escape($newText)).Count
 
