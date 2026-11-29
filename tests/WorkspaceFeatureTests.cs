@@ -25,6 +25,7 @@ namespace OrbisAI.Storage.Tests
             RunHistorySelectionTests();
             RunRuntimeSettingsTests();
             RunStreamingUtf8DecoderTests();
+            RunConversationSaveStatusTests();
             RunNativeResponseTextTests();
             RunMarkdownTests();
             RunMetadataTests(Path.Combine(root, "metadata"));
@@ -189,6 +190,20 @@ namespace OrbisAI.Storage.Tests
             try { new StreamingUtf8Decoder().Decode(new byte[] { 0xFF }, true); }
             catch (DecoderFallbackException) { rejected = true; }
             Assert(rejected, "stream decoder rejects malformed UTF-8 instead of silently corrupting output");
+        }
+
+        private static void RunConversationSaveStatusTests()
+        {
+            Assert(ConversationSaveStatus.Format("Ready", null) == "Ready",
+                "normal chat status is unchanged without a transcript save error");
+            Assert(ConversationSaveStatus.Format("Thinking…", "Autosave failed: disk full") ==
+                "Thinking… · conversation changes not saved",
+                "active generation visibly warns when transcript persistence has failed");
+            Assert(ConversationSaveStatus.Format("Ready", "Prompt Library save failed") == "Ready",
+                "unrelated workspace warnings do not masquerade as transcript save failures");
+            Assert(ConversationSaveStatus.Format(null, "Autosave failed: disk full") ==
+                " · conversation changes not saved",
+                "save warning formatting is null-safe");
         }
 
         private static void RunNativeResponseTextTests()

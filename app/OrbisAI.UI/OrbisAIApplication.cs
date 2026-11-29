@@ -2754,7 +2754,10 @@ namespace OrbisAI.UI
             catch (Exception error)
             {
                 _storageError = "Autosave failed: " + error.Message;
+                if (_runtimeStatus != null)
+                    _runtimeStatus.Text = ConversationSaveStatus.Format("Conversation updated", _storageError);
                 Debugger.Log(0, "OrbisAI", _storageError + Environment.NewLine);
+                UpdateDiagnostics();
             }
         }
 
@@ -2943,7 +2946,7 @@ namespace OrbisAI.UI
             ClearSavedDraft();
             // ClearSavedDraft updates its cache only after disk deletion succeeds.
             // Leave the old cache intact on failure so the next autosave retries it.
-            _runtimeStatus.Text = "Thinking…";
+            _runtimeStatus.Text = ConversationSaveStatus.Format("Thinking…", _storageError);
             _sendButton.Text = "Stop";
             _inferenceBusy = true;
             int operation = Interlocked.Increment(ref _operationId);
@@ -3004,7 +3007,7 @@ namespace OrbisAI.UI
                     if (succeeded)
                     {
                         FinishAssistantStream(response, true);
-                        _runtimeStatus.Text = "Ready";
+                        _runtimeStatus.Text = ConversationSaveStatus.Format("Ready", _storageError);
                     }
                     else
                     {
@@ -3015,8 +3018,9 @@ namespace OrbisAI.UI
 
                         AddMessageBubble(MessageKind.System, error ??
                             "Local generation failed. No network request was made.");
-                        _runtimeStatus.Text = error != null && error.IndexOf("cancel", StringComparison.OrdinalIgnoreCase) >= 0
-                            ? "Generation stopped" : "Couldn't generate a response";
+                        _runtimeStatus.Text = ConversationSaveStatus.Format(
+                            error != null && error.IndexOf("cancel", StringComparison.OrdinalIgnoreCase) >= 0
+                                ? "Generation stopped" : "Couldn't generate a response", _storageError);
                     }
                     UpdateDiagnostics();
                 });
@@ -3035,7 +3039,7 @@ namespace OrbisAI.UI
                 FinishAssistantStream("The local inference worker could not start.", false);
                 AddMessageBubble(MessageKind.System,
                     "Could not start local generation: " + startError.Message);
-                _runtimeStatus.Text = "Could not start generation";
+                _runtimeStatus.Text = ConversationSaveStatus.Format("Could not start generation", _storageError);
                 UpdateDiagnostics();
             }
         }

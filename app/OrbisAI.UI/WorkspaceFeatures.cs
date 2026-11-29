@@ -1163,6 +1163,18 @@ namespace OrbisAI.UI
         }
     }
 
+    internal static class ConversationSaveStatus
+    {
+        public static string Format(string status, string storageError)
+        {
+            string value = status ?? string.Empty;
+            if (storageError != null &&
+                storageError.StartsWith("Autosave failed:", StringComparison.Ordinal))
+                return value + " · conversation changes not saved";
+            return value;
+        }
+    }
+
     internal sealed class ToolResultState
     {
         private string _rawText = string.Empty;
