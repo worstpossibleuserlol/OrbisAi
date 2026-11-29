@@ -12,9 +12,9 @@ The script creates and validates the 512×512 `package/sce_sys/icon0.png` asset.
 
 ## OrbisAI 2.0.0 package
 
-The final package workflow is `.github/workflows/orbisai-final-package.yml`. On the integrated build commit `8e75b951cb19a1d2fdcfa8caece1a34de424b08c`, all three jobs completed successfully:
+The final package workflow is `.github/workflows/orbisai-final-package.yml`. On release commit `ea3a3a09e76e3ad169684b873bf6e4fb8f394fca`, all three jobs completed successfully:
 
-- [Managed OrbisGL application and tests](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46227782670).
+- [Managed OrbisGL application and storage/tool regression tests](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46229841750).
 - Native llama.cpp PRX cross-compilation using the pinned OpenOrbis SDK.
 - Assembly of the PS4 PKG using the PS4-OpenOrbis-Mono 2.0 template and pinned LibOrbisPkg build.
 
@@ -24,12 +24,12 @@ The final package workflow is `.github/workflows/orbisai-final-package.yml`. On 
 | --- | --- |
 | File name | `OrbisAI_2.0.0.pkg` |
 | Size | 85,131,264 bytes (81.19 MiB) |
-| SHA-256 (previous integrated artifact) | `ab42256026fc47679282471871b2a9d12beaf5e76da67adb2c2deb5da88114ea` |
+| SHA-256 | `58baaf6a3857f7f6c8acb9a5a988352777b8d8c3fe708aa5e7a087217161fb3e` |
 | Title ID | `ORBI26001` |
 | Content ID | `IV0000-ORBI26001_00-ORBISAI000000000` |
 | Package type | Unsigned PS4 PKG |
 
-The release branch also integrates the local Storage Center (ORBA import/export), offline Tools page, Diagnostics page and persisted selected-model preference. A fresh package is generated after these latest source changes; its size and SHA-256 must be taken from the latest successful release-branch workflow rather than copied from the earlier artifact.
+The release branch also integrates the local Storage Center (ORBA import/export), offline Tools page, Diagnostics page and persisted selected-model preference. The published package was rebuilt from the final source commit named above. The managed storage/tool regression suite, host/model/native validation, PS4-configured app compilation, OpenOrbis PRX cross-build and final PKG assembly all passed.
 
 ## Model files and first-run setup
 

@@ -10,7 +10,7 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] Local conversation archive import/export and storage usage reporting are implemented.
 - [x] Offline calculator and model-assisted prompt tools are implemented.
 - [x] Release branch integration completed by PR #1; follow-up UI/storage/tool work is being integrated directly.
-- [ ] Release-branch CI must pass on the final commit after every source change.
+- [x] Release-branch CI passed on final source commit `ea3a3a09e76e3ad169684b873bf6e4fb8f394fca` ([validation](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46229841741), [final package](https://github.com/worstpossibleuserlol/OrbisAi/actions/runs/46229841750)).
 - [x] No real GGUF weight files are committed; the PRX is a required native runtime binary packaged separately.
 
 ## Model catalog and files
@@ -64,14 +64,14 @@ This checklist distinguishes source implementation, CI validation and physical-c
 
 ## Build and device release gate
 
-- [x] Model manifest validation and model import regression tests passed on the prior integrated feature commit.
-- [x] Portable conversation/storage and controller tests passed on the prior integrated feature commit.
-- [x] Native llama.cpp host bridge and cancellation regression tests passed on the prior integrated feature commit.
-- [x] Managed OrbisGL build and managed storage tests passed on the prior integrated feature commit.
-- [x] OpenOrbis native PRX cross-build passed on the prior integrated feature commit.
-- [x] Unsigned `OrbisAI_2.0.0.pkg` assembled and its PKG header/size validated on the prior integrated feature commit.
-- [ ] Re-run all of the above against the current final release commit after the latest tools/storage/UI changes.
-- [ ] Record final PKG SHA-256 and required package metadata for the final commit.
+- [x] Model manifest validation and managed model-import regression tests passed on final release validation.
+- [x] Portable conversation/storage and controller tests passed on final release validation; managed archive import/export and runtime settings tests also passed.
+- [x] Native llama.cpp host bridge and cancellation regression tests passed on final release validation.
+- [x] Managed OrbisGL build and managed storage/tool regression tests passed on final release validation.
+- [x] OpenOrbis native PRX cross-build passed on final package workflow.
+- [x] Unsigned `OrbisAI_2.0.0.pkg` assembled, header/size validated and published on final package workflow (85,131,264 bytes; SHA-256 `58baaf6a3857f7f6c8acb9a5a988352777b8d8c3fe708aa5e7a087217161fb3e`).
+- [x] Re-ran the complete CI validation and package workflows against source commit `ea3a3a09e76e3ad169684b873bf6e4fb8f394fca`.
+- [x] Record final PKG SHA-256, size, Title ID and Content ID in `package/README.md`.
 - [ ] Install and launch the PKG on a physical PS4.
 - [ ] Verify Mono bootstrap and native PRX loading on the declared firmware.
 - [ ] Complete local inference with all three exact models on hardware.
