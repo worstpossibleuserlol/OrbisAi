@@ -29,3 +29,888 @@ elseif ($content.Contains($old)) {
 else {
     throw "Could not find the exact pinned ImageSharp line. Refusing to apply an unreviewed patch."
 }
+
+
+# Apply narrow, revision-pinned fixes to the read-only OrbisGL submodule.
+$orbisGl = Join-Path $repoRoot "third_party/OrbisGL"
+$orbisGlRevision = (& git -C $orbisGl rev-parse HEAD).Trim()
+$expectedOrbisGl = "3f871971ffdc4c32d9b6739269d780f62830ce44"
+if ($orbisGlRevision -ne $expectedOrbisGl) {
+    throw "Unexpected OrbisGL revision $orbisGlRevision; expected $expectedOrbisGl. Review the UI compatibility patches before use."
+}
+
+function Apply-ExactOrbisGlPatch([string]$RelativePath, [string]$Old, [string]$New) {
+    $target = Join-Path $orbisGl $RelativePath
+    if (-not (Test-Path $target)) {
+        throw "Pinned OrbisGL source was not found: $target"
+    }
+
+    $raw = [System.IO.File]::ReadAllText($target)
+    $crlf = [string][char]13 + [string][char]10
+    $lf = [string][char]10
+    $usesCrLf = $raw.Contains($crlf)
+    $normalized = $raw.Replace($crlf, $lf)
+    $oldText = $Old.Trim([char]13, [char]10)
+    $newText = $New.Trim([char]13, [char]10)
+    $oldCount = [regex]::Matches($normalized, [regex]::Escape($oldText)).Count
+    $newCount = [regex]::Matches($normalized, [regex]::Escape($newText)).Count
+
+    if ($oldCount -eq 0 -and $newCount -eq 1) {
+        Write-Host "OrbisGL patch already applied: $RelativePath"
+        return
+    }
+    if ($oldCount -ne 1 -or $newCount -ne 0) {
+        throw "OrbisGL patch anchor mismatch in $RelativePath (old=$oldCount, new=$newCount). Refusing an unsafe edit."
+    }
+
+    $normalized = $normalized.Replace($oldText, $newText)
+    if ($usesCrLf) {
+        $normalized = $normalized.Replace($lf, $crlf)
+    }
+    [System.IO.File]::WriteAllText($target, $normalized, [System.Text.UTF8Encoding]::new($false))
+    Write-Host "Applied OrbisGL patch: $RelativePath"
+}
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.Properties.cs" @'
+                if (Visible == value)
+                    return;
+'@ @'
+                if (_Visible == value)
+                    return;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.Properties.cs" @'
+                GLObject.Width = (int)Size.X;
+                GLObject.Height = (int)Size.Y;
+
+                _Size = value;
+'@ @'
+                GLObject.Width = (int)value.X;
+                GLObject.Height = (int)value.Y;
+
+                _Size = value;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
+            Disposed = true;
+            
+            foreach (var Child in Children.ToArray())
+'@ @'
+            Disposed = true;
+            if (CurrentFocus == this)
+                CurrentFocus = null;
+
+            foreach (var Child in Children.ToArray())
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
+        public bool Focus()
+        {
+            if (FocusedControl == this)
+                return true;
+
+            if (TryingChildFocus)
+                return false;
+
+            if (!Focusable)
+            {
+                if (LastChildFocus != null && LastChildFocus.Visible)
+                {
+                    return LastChildFocus.Focus();
+                }
+'@ @'
+        public bool Focus()
+        {
+            if (!Visible || !Enabled)
+                return false;
+
+            if (FocusedControl == this)
+                return true;
+
+            if (TryingChildFocus)
+                return false;
+
+            if (!Focusable)
+            {
+                if (LastChildFocus != null && LastChildFocus.Visible &&
+                    LastChildFocus.Enabled && LastChildFocus.Focus())
+                    return true;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
+        public virtual void AddChild(Control Child)
+        {
+            if (Child.IsAncestorOf(this))
+            {
+                throw new InvalidOperationException("Unable to add an ancestor as child");
+            }
+
+            Child.Parent = this;
+
+            if (!Children.Contains(Child))
+                Children.Add(Child);
+
+            Child.OnControlParentChanged?.Invoke(Child, EventArgs.Empty);
+        }
+'@ @'
+        public virtual void AddChild(Control Child)
+        {
+            if (Child == null)
+                throw new ArgumentNullException(nameof(Child));
+
+            if (Child.IsAncestorOf(this))
+                throw new InvalidOperationException("Unable to add an ancestor as child");
+
+            if (Child.Parent == this)
+            {
+                if (!Children.Contains(Child))
+                    Children.Add(Child);
+                return;
+            }
+
+            Child.Parent?.RemoveChild(Child);
+            Child.Parent = this;
+
+            if (!Children.Contains(Child))
+                Children.Add(Child);
+
+            Child.OnControlParentChanged?.Invoke(Child, EventArgs.Empty);
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Panel.cs" @'
+        public override void AddChild(Control Child)
+        {
+            PositionMap[Child] = Child.Position;
+            Child.OnControlMoved += Child_OnControlMoved;
+            base.AddChild(Child);
+            Invalidate();
+        }
+
+        bool Moving;
+        private void Child_OnControlMoved(object sender, EventArgs e)
+        {
+            if (sender == null || Moving)
+                return;                          
+
+            var Child = (Control)sender;
+            PositionMap[Child] = Child.Position;
+        }
+
+        public override void RemoveChild(Control Child)
+        {
+            if (!PositionMap.ContainsKey(Child))
+                base.RemoveChild(Child);
+
+            Child.OnControlMoved -= Child_OnControlMoved;
+            PositionMap.Remove(Child);
+            base.RemoveChild(Child);
+        }
+
+        public override void RemoveChildren(bool Dispose)
+        {
+            foreach (var Child in Childs)
+            {
+                Child.OnControlMoved -= Child_OnControlMoved;
+            }
+
+            PositionMap.Clear();
+'@ @'
+        public override void AddChild(Control Child)
+        {
+            if (Child == null)
+                throw new ArgumentNullException(nameof(Child));
+
+            if (!PositionMap.ContainsKey(Child))
+            {
+                PositionMap[Child] = Child.Position;
+                Child.OnControlMoved += Child_OnControlMoved;
+                Child.OnControlResized += Child_OnControlResized;
+            }
+            base.AddChild(Child);
+            Invalidate();
+        }
+
+        bool Moving;
+        private void Child_OnControlMoved(object sender, EventArgs e)
+        {
+            if (sender == null || Moving)
+                return;
+
+            var Child = (Control)sender;
+            PositionMap[Child] = Child.Position;
+        }
+
+        private void Child_OnControlResized(object sender, EventArgs e)
+        {
+            if (sender == null || Moving)
+                return;
+
+            Invalidate();
+        }
+
+        public override void RemoveChild(Control Child)
+        {
+            if (Child == null)
+                return;
+
+            if (PositionMap.ContainsKey(Child))
+            {
+                Child.OnControlMoved -= Child_OnControlMoved;
+                Child.OnControlResized -= Child_OnControlResized;
+                PositionMap.Remove(Child);
+            }
+            base.RemoveChild(Child);
+        }
+
+        public override void RemoveChildren(bool Dispose)
+        {
+            foreach (var Child in Childs)
+            {
+                Child.OnControlMoved -= Child_OnControlMoved;
+                Child.OnControlResized -= Child_OnControlResized;
+            }
+
+            PositionMap.Clear();
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Button.cs" @'
+            OnButtonDown += (sender, args) =>
+            {
+                if (!Focused || args.Button != OrbisPadButton.Cross)
+                    return;
+'@ @'
+            OnButtonDown += (sender, args) =>
+            {
+                if (!Enabled || !Focused || args.Button != OrbisPadButton.Cross)
+                    return;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Button.cs" @'
+            OnButtonPressed += (sender, args) =>
+            {
+                if (args.Button != OrbisPadButton.Cross)
+                    return;
+'@ @'
+            OnButtonPressed += (sender, args) =>
+            {
+                if (!Enabled || args.Button != OrbisPadButton.Cross)
+                    return;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Button.cs" @'
+            OnMouseClick += (sender, args) =>
+            {
+                if (!IsMouseHover)
+                    return;
+'@ @'
+            OnMouseClick += (sender, args) =>
+            {
+                if (!Enabled || !IsMouseHover)
+                    return;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Button.cs" @'
+            if (!Enabled)
+                CurrentState = ControlState.Disabled;
+
+            Foreground.SetText(Text);
+'@ @'
+            if (!Enabled)
+                CurrentState = ControlState.Disabled;
+            else if (CurrentState == ControlState.Disabled)
+                CurrentState = ControlState.Normal;
+
+            Foreground.SetText(Text);
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/TextBox.cs" @'
+            set 
+            {
+                if (_Text == value)
+                    return;
+
+                _Text = value;
+                Foreground.SetRichText(value.Replace("<", "<<"));
+                TextChanged?.Invoke(this, EventArgs.Empty);
+                Invalidate();
+            } 
+'@ @'
+            set
+            {
+                value = value ?? string.Empty;
+                if (_Text == value)
+                    return;
+
+                _Text = value;
+                Foreground.SetRichText(_Text.Replace("<", "<<"));
+
+                if (TypeWriter != null && TypeWriter.CurrentText != _Text)
+                {
+                    TypeWriter.CurrentText = _Text;
+                    TypeWriter.CurrentAccumulator = string.Empty;
+                    SelectionStart = _Text.Length;
+                    SelectionLength = 0;
+                    TypeWriter.SelectionLength = 0;
+                    TypeWriter.CaretPosition = SelectionStart;
+                }
+
+                TextChanged?.Invoke(this, EventArgs.Empty);
+                Invalidate();
+            }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Label.cs" @'
+        public Label(string Text, FontFaceHandler Font) : this(Font)
+        {
+            Text2D.SetRichText(Text.Replace("<", "<<"));
+        }
+
+        public Label(string Text) : this(GL2D.Text2D.GetFont(null, 20, out _))
+        {
+            Text2D.SetRichText(Text.Replace("<", "<<"));
+        }
+'@ @'
+        public Label(string Text, FontFaceHandler Font) : this(Font)
+        {
+            Text2D.SetRichText((Text ?? string.Empty).Replace("<", "<<"));
+        }
+
+        public Label(string Text) : this(GL2D.Text2D.GetFont(null, 20, out _))
+        {
+            Text2D.SetRichText((Text ?? string.Empty).Replace("<", "<<"));
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/Label.cs" @'
+            set {
+                if (Text2D.Text == value)
+                    return;
+
+                var NewText = value;
+
+                if (!RichText)
+                    NewText = NewText.Replace("<", "<<");
+'@ @'
+            set {
+                value = value ?? string.Empty;
+                if (Text2D.Text == value)
+                    return;
+
+                var NewText = value;
+
+                if (!RichText)
+                    NewText = NewText.Replace("<", "<<");
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/VerticalScrollBar.cs" @'
+            float VisibleProportion = Size.Y / TotalHeight;
+            float BarSize = Math.Max(Size.Y * VisibleProportion, 10) - (BarMargin*2);
+
+            SlimBar.Height = FatBarForeground.Height = (int)BarSize;
+'@ @'
+            float VisibleProportion = Size.Y / TotalHeight;
+            float BarSize = Math.Max(1, Math.Max(Size.Y * VisibleProportion, 10) - (BarMargin * 2));
+
+            SlimBar.Height = FatBarForeground.Height = (int)BarSize;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Controls/VerticalScrollBar.cs" @'
+        public void SetScrollByScrollValue(float Value)
+        {
+            Value = Math.Min(MaxScroll, Value);
+            Value = Math.Max(0, Value);
+
+            CurrentScroll = Value;
+
+            var BarOffset = Value / MaxScroll;
+            var BarY = (BarOffset * BarMaxY) + BarMargin;
+
+            SlimBar.Position = new Vector2(SlimBar.Position.X, BarY);
+            FatBarForeground.Position = new Vector2(FatBarForeground.Position.X, BarY);
+        }
+
+        private void SetScrollByBarY(float Value)
+        {
+            Value = Math.Min(Value, BarMaxY);
+            Value = Math.Max(Value, 0);
+'@ @'
+        public void SetScrollByScrollValue(float Value)
+        {
+            if (MaxScroll <= 0)
+            {
+                CurrentScroll = 0;
+                SlimBar.Position = new Vector2(SlimBar.Position.X, BarMargin);
+                FatBarForeground.Position = new Vector2(FatBarForeground.Position.X, BarMargin);
+                return;
+            }
+
+            Value = Math.Min(MaxScroll, Value);
+            Value = Math.Max(0, Value);
+            CurrentScroll = Value;
+
+            if (BarMaxY <= 0)
+            {
+                SlimBar.Position = new Vector2(SlimBar.Position.X, BarMargin);
+                FatBarForeground.Position = new Vector2(FatBarForeground.Position.X, BarMargin);
+                return;
+            }
+
+            var BarOffset = Value / MaxScroll;
+            var BarY = (BarOffset * BarMaxY) + BarMargin;
+
+            SlimBar.Position = new Vector2(SlimBar.Position.X, BarY);
+            FatBarForeground.Position = new Vector2(FatBarForeground.Position.X, BarY);
+        }
+
+        private void SetScrollByBarY(float Value)
+        {
+            if (MaxScroll <= 0 || BarMaxY <= 0)
+            {
+                SetScrollByScrollValue(0);
+                return;
+            }
+
+            Value = Math.Min(Value, BarMaxY);
+            Value = Math.Max(Value, 0);
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/IKeyboard.cs" @'
+using OrbisGL.Controls.Events;
+using OrbisGL.Input.Layouts;
+
+namespace OrbisGL.Input
+{
+    public interface IKeyboard
+'@ @'
+using System;
+using OrbisGL.Controls.Events;
+using OrbisGL.Input.Layouts;
+
+namespace OrbisGL.Input
+{
+    public interface IKeyboard : IDisposable
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisKeyboard.cs" @'
+        private IntPtr pKeyboardEventHandler;
+        private OrbisKeyboardEventHandler KeyboardEventHandler;
+'@ @'
+        private IntPtr pKeyboardEventHandler;
+        private IntPtr KeyboardEventArgument = IntPtr.Zero;
+        private int InitializedUserId = -1;
+        private OrbisKeyboardEventHandler KeyboardEventHandler;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisKeyboard.cs" @'
+            KeyboardEventHandler = KeyboardEvent;
+
+            var PtrArg = Marshal.AllocHGlobal(4);
+            Marshal.Copy(new byte[4], 0, PtrArg, 4);
+            
+            OrbisKeyboardParam Param = new OrbisKeyboardParam
+            {
+                arg = PtrArg,
+                handler = pKeyboardEventHandler = Marshal.GetFunctionPointerForDelegate(KeyboardEventHandler)
+            };
+
+
+            if (sceImeKeyboardOpen(UserID, &Param) != Constants.ORBIS_OK)
+                return false;
+'@ @'
+            KeyboardEventHandler = KeyboardEvent;
+
+            KeyboardEventArgument = Marshal.AllocHGlobal(4);
+            Marshal.Copy(new byte[4], 0, KeyboardEventArgument, 4);
+
+            OrbisKeyboardParam Param = new OrbisKeyboardParam
+            {
+                arg = KeyboardEventArgument,
+                handler = pKeyboardEventHandler = Marshal.GetFunctionPointerForDelegate(KeyboardEventHandler)
+            };
+
+            int openResult;
+            try
+            {
+                openResult = sceImeKeyboardOpen(UserID, &Param);
+            }
+            catch
+            {
+                Marshal.FreeHGlobal(KeyboardEventArgument);
+                KeyboardEventArgument = IntPtr.Zero;
+                pKeyboardEventHandler = IntPtr.Zero;
+                KeyboardEventHandler = null;
+                throw;
+            }
+
+            if (openResult != Constants.ORBIS_OK)
+            {
+                Marshal.FreeHGlobal(KeyboardEventArgument);
+                KeyboardEventArgument = IntPtr.Zero;
+                pKeyboardEventHandler = IntPtr.Zero;
+                KeyboardEventHandler = null;
+                return false;
+            }
+
+            InitializedUserId = UserID;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisKeyboard.cs" @'
+        public void RefreshData()
+        {
+            sceImeUpdate(pKeyboardEventHandler);
+        }
+'@ @'
+        public void RefreshData()
+        {
+            if (Initialized && pKeyboardEventHandler != IntPtr.Zero)
+                sceImeUpdate(pKeyboardEventHandler);
+        }
+
+        public void Dispose()
+        {
+            if (Initialized)
+            {
+                try { sceImeKeyboardClose(InitializedUserId); }
+                finally { Initialized = false; }
+            }
+
+            if (KeyboardEventArgument != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(KeyboardEventArgument);
+                KeyboardEventArgument = IntPtr.Zero;
+            }
+
+            InitializedUserId = -1;
+            pKeyboardEventHandler = IntPtr.Zero;
+            KeyboardEventHandler = null;
+            Application.PhysicalKeyboardAvailable = false;
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
+        int MouseHandle = 0;
+        int CurrentUserID = 0;
+        
+        MouseButtons CurrentButtons = 0;
+        OrbisMouseData* CurrentData = null;
+        const int bulkMouseData = 8;
+'@ @'
+        int MouseHandle = 0;
+        int CurrentUserID = 0;
+        bool Initialized;
+        IntPtr CurrentDataBuffer = IntPtr.Zero;
+
+        MouseButtons CurrentButtons = 0;
+        OrbisMouseData* CurrentData = null;
+        const int bulkMouseData = 8;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OrbisMouse.cs" @'
+        public bool Initialize(int UserID = Constants.ORBIS_USER_SERVICE_USER_ID_ALL_USERS)
+        {
+            CurrentUserID = UserID;
+            
+            if (sceMouseInit() != Constants.ORBIS_OK)
+                return false;
+
+            var OpenParam = new OrbisMouseOpenParam();
+            OpenParam.behaviorFlag = 0; //Constants.ORBIS_MOUSE_OPEN_PARAM_MERGED;
+
+            MouseHandle = sceMouseOpen(CurrentUserID, Constants.ORBIS_MOUSE_PORT_TYPE_STANDARD, 0, OpenParam);
+
+            CurrentX = Coordinates2D.Width / 2;
+            CurrentY = Coordinates2D.Height / 2;
+
+            var MouseData = new OrbisMouseData();
+            var pMouseData = Marshal.AllocHGlobal(sizeof(OrbisMouseData) * bulkMouseData);
+            CurrentData = (OrbisMouseData*)pMouseData.ToPointer();
+            for (int i = 0; i < bulkMouseData; i++)
+            {
+                CurrentData[i] = MouseData;
+            }
+            
+            return true;
+        }
+
+        public void Dispose()
+        {
+            sceMouseClose();
+        }
+'@ @'
+        public bool Initialize(int UserID = Constants.ORBIS_USER_SERVICE_USER_ID_ALL_USERS)
+        {
+            if (Initialized)
+                return true;
+
+            CurrentUserID = UserID;
+            if (sceMouseInit() != Constants.ORBIS_OK)
+                return false;
+
+            var OpenParam = new OrbisMouseOpenParam();
+            OpenParam.behaviorFlag = 0; //Constants.ORBIS_MOUSE_OPEN_PARAM_MERGED;
+            MouseHandle = sceMouseOpen(CurrentUserID, Constants.ORBIS_MOUSE_PORT_TYPE_STANDARD, 0, OpenParam);
+            if (MouseHandle < 0)
+            {
+                sceMouseClose();
+                MouseHandle = 0;
+                return false;
+            }
+
+            try
+            {
+                CurrentX = Coordinates2D.Width / 2;
+                CurrentY = Coordinates2D.Height / 2;
+                var MouseData = new OrbisMouseData();
+                CurrentDataBuffer = Marshal.AllocHGlobal(sizeof(OrbisMouseData) * bulkMouseData);
+                CurrentData = (OrbisMouseData*)CurrentDataBuffer.ToPointer();
+                for (int i = 0; i < bulkMouseData; i++)
+                    CurrentData[i] = MouseData;
+
+                Initialized = true;
+                return true;
+            }
+            catch
+            {
+                sceMouseClose();
+                MouseHandle = 0;
+                CurrentData = null;
+                if (CurrentDataBuffer != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(CurrentDataBuffer);
+                    CurrentDataBuffer = IntPtr.Zero;
+                }
+                throw;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Initialized)
+                sceMouseClose();
+
+            Initialized = false;
+            MouseHandle = 0;
+            CurrentData = null;
+            CurrentButtons = 0;
+            if (CurrentDataBuffer != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(CurrentDataBuffer);
+                CurrentDataBuffer = IntPtr.Zero;
+            }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
+        public void Exit() {
+            if (!IMEOpen)
+                return;
+
+            sceImeDialogAbort();
+            IMEOpen = false;
+        }
+'@ @'
+        public void Exit()
+        {
+            if (!IMEOpen)
+                return;
+
+            sceImeDialogAbort();
+            sceImeDialogTerm();
+            IMEOpen = false;
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/Input/OSKTypewriter.cs" @'
+        private unsafe void UpdateText()
+        {
+            var pResultBuff = Marshal.AllocHGlobal(16);
+            Marshal.Copy(new byte[16], 0, pResultBuff, 16);
+            
+            var pResult = (OrbisImeDialogResult*)pResultBuff.ToPointer();
+
+            if (sceImeDialogGetResult(pResult) != Constants.ORBIS_OK)
+                return;
+
+            sceImeDialogTerm();
+
+            switch (pResult->endstatus)
+            {
+                case OrbisImeDialogEndStatus.ORBIS_IME_DIALOG_END_STATUS_USER_CANCELED:
+                case OrbisImeDialogEndStatus.ORBIS_IME_DIALOG_END_STATUS_ABORTED:
+                    Marshal.FreeHGlobal(pResultBuff);
+                    return;
+            }
+            
+            Marshal.FreeHGlobal(pResultBuff);
+            
+
+            List<byte> Buffer = new List<byte>();
+
+            ushort* pBuffer = (ushort*)this.Buffer.ToPointer();
+            while (*pBuffer != 0)
+            {
+                ushort Char = *pBuffer++;
+
+                Buffer.Add((byte)(Char & 0xFF));
+                Buffer.Add((byte)((Char >> 8) & 0xFF));
+            }
+
+            string Text = Encoding.Unicode.GetString(Buffer.ToArray(), 0, Buffer.Count);
+
+            CurrentText = Text;
+            CurrentAccumulator = string.Empty;
+            CaretPosition = CurrentText.Length;
+            SelectionLength = 0;
+
+            OnCaretMove?.Invoke(this, EventArgs.Empty);
+            OnTextChanged?.Invoke(this, EventArgs.Empty);
+            OnComplete?.Invoke(this, EventArgs.Empty);
+        }
+'@ @'
+        private unsafe void UpdateText()
+        {
+            IntPtr resultBuffer = Marshal.AllocHGlobal(16);
+            try
+            {
+                Marshal.Copy(new byte[16], 0, resultBuffer, 16);
+                var result = (OrbisImeDialogResult*)resultBuffer.ToPointer();
+                if (sceImeDialogGetResult(result) != Constants.ORBIS_OK)
+                    return;
+
+                if (result->endstatus == OrbisImeDialogEndStatus.ORBIS_IME_DIALOG_END_STATUS_USER_CANCELED ||
+                    result->endstatus == OrbisImeDialogEndStatus.ORBIS_IME_DIALOG_END_STATUS_ABORTED)
+                    return;
+
+                List<byte> bytes = new List<byte>();
+                ushort* buffer = (ushort*)this.Buffer.ToPointer();
+                while (*buffer != 0)
+                {
+                    ushort current = *buffer++;
+                    bytes.Add((byte)(current & 0xFF));
+                    bytes.Add((byte)((current >> 8) & 0xFF));
+                }
+
+                CurrentText = Encoding.Unicode.GetString(bytes.ToArray(), 0, bytes.Count);
+                CurrentAccumulator = string.Empty;
+                CaretPosition = CurrentText.Length;
+                SelectionLength = 0;
+
+                OnCaretMove?.Invoke(this, EventArgs.Empty);
+                OnTextChanged?.Invoke(this, EventArgs.Empty);
+                OnComplete?.Invoke(this, EventArgs.Empty);
+            }
+            finally
+            {
+                sceImeDialogTerm();
+                Marshal.FreeHGlobal(resultBuffer);
+            }
+        }
+'@
+
+# Release all input devices and render objects when the OrbisGL application is disposed.
+Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
+        private bool Initialized;
+'@ @'
+        private bool Initialized;
+        private bool _Disposed;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
+            KeyboardEnabled = true;
+
+            KeyboardDriver.Initialize(UserID);
+
+            KeyboardDriver.OnKeyDown += (sender, args) =>
+'@ @'
+            if (KeyboardDriver == null || !KeyboardDriver.Initialize(UserID))
+                return;
+
+            KeyboardEnabled = true;
+
+            KeyboardDriver.OnKeyDown += (sender, args) =>
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
+                if (InitializedMouse != MouseDriver)
+                {
+                    EnableMouse();
+                }
+
+                MouseDriver.RefreshData(Tick);
+'@ @'
+                if (InitializedMouse != MouseDriver)
+                    EnableMouse();
+
+                if (InitializedMouse != MouseDriver)
+                    return;
+
+                MouseDriver.RefreshData(Tick);
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
+            InitializedMouse = MouseDriver;
+            MouseDriver.Initialize(UserID);
+            
+            Control.Cursor.RefreshVertex();
+'@ @'
+            if (!MouseDriver.Initialize(UserID))
+            {
+                InitializedMouse = null;
+                return;
+            }
+
+            InitializedMouse = MouseDriver;
+            Control.Cursor.RefreshVertex();
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/GL/Application.cs" @'
+        public void Dispose()
+        {
+            foreach (var Object in Objects)
+            {
+                Object.Dispose();
+            }
+            
+            GLDisplay?.Dispose();
+        }
+'@ @'
+        public void Dispose()
+        {
+            if (_Disposed)
+                return;
+            _Disposed = true;
+
+            try { KeyboardDriver?.Dispose(); }
+            catch { }
+            KeyboardDriver = null;
+            KeyboardEnabled = false;
+
+            try { Gamepad?.Dispose(); }
+            catch { }
+            Gamepad = null;
+
+            try { MouseDriver?.Dispose(); }
+            catch { }
+            MouseDriver = null;
+            InitializedMouse = null;
+
+            foreach (var Object in Objects.ToArray())
+            {
+                try { Object.Dispose(); }
+                catch { }
+                if (Object is Control Controller)
+                    Controller._Application = null;
+            }
+            _Objects.Clear();
+
+            try { GLDisplay?.Dispose(); }
+            catch { }
+            GLDisplay = null;
+
+            if (Default == this)
+                Default = null;
+        }
+'@
+
+Write-Host "Applied and verified pinned OrbisGL UI, scrolling, focus, text and lifecycle patches."
