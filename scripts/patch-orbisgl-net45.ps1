@@ -1939,4 +1939,227 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
         private void ReadChunk()
 '@
 
+
+# All ring-buffer operations take both locks in the same order. Separate read
+# and write locks allowed lost updates to BufferedAmount under concurrent audio
+# production/consumption.
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public override long Length => BufferedAmount;
+'@ @'
+        public override long Length
+        {
+            get
+            {
+                RSemaphore.Wait();
+                WSemaphore.Wait();
+                try { return BufferedAmount; }
+                finally
+                {
+                    WSemaphore.Release();
+                    RSemaphore.Release();
+                }
+            }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public RingBuffer(int Size) { 
+            this.Size = Size;
+            DataBuffer = new byte[Size];
+        }
+'@ @'
+        public RingBuffer(int Size)
+        {
+            if (Size <= 0)
+                throw new ArgumentOutOfRangeException(nameof(Size), "Ring-buffer size must be positive.");
+            this.Size = Size;
+            DataBuffer = new byte[Size];
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public override void Flush()
+        {
+            RSemaphore.Wait();
+            WSemaphore.Wait();
+            BufferedAmount = 0;
+            ReadOffset = 0;
+            WriteOffset = 0;
+            RSemaphore.Release();
+            WSemaphore.Release();
+        }
+'@ @'
+        public override void Flush()
+        {
+            RSemaphore.Wait();
+            WSemaphore.Wait();
+            try
+            {
+                if (DataBuffer == null)
+                    return;
+
+                BufferedAmount = 0;
+                ReadOffset = 0;
+                WriteOffset = 0;
+                ReadLoop = 0;
+                WriteLoop = 0;
+            }
+            finally
+            {
+                WSemaphore.Release();
+                RSemaphore.Release();
+            }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            RSemaphore.Wait();
+
+            try
+            {
+                return DoRead(buffer, offset, count);
+            }
+            finally { RSemaphore.Release(); }
+        }
+'@ @'
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (buffer == null)
+                throw new ArgumentNullException(nameof(buffer));
+            if (offset < 0 || count < 0 || offset > buffer.Length - count)
+                throw new ArgumentOutOfRangeException();
+
+            RSemaphore.Wait();
+            WSemaphore.Wait();
+            try
+            {
+                return DoRead(buffer, offset, count);
+            }
+            finally
+            {
+                WSemaphore.Release();
+                RSemaphore.Release();
+            }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public void Write(Span<byte> buffer, int inOffset, int count)
+        {
+            if (count > Size)
+                throw new ArgumentOutOfRangeException("count");
+
+            if (WriteOffset >= Size)
+            {
+                WriteOffset = 0;
+                WriteLoop++;
+            }
+
+            while (CantWrite(count))
+            {
+                Thread.Sleep(100);
+            }
+
+            WSemaphore.Wait();
+
+            try
+            {
+                DoWrite(buffer, inOffset, count);
+            } finally { WSemaphore.Release(); }
+        }
+'@ @'
+        public void Write(Span<byte> buffer, int inOffset, int count)
+        {
+            if (inOffset < 0 || count < 0 || inOffset > buffer.Length - count)
+                throw new ArgumentOutOfRangeException();
+            if (count > Size)
+                throw new ArgumentOutOfRangeException(nameof(count));
+            if (count == 0)
+                return;
+
+            while (true)
+            {
+                RSemaphore.Wait();
+                WSemaphore.Wait();
+                try
+                {
+                    if (DataBuffer == null)
+                        throw new ObjectDisposedException(nameof(RingBuffer));
+
+                    if (BufferedAmount + count < Size)
+                    {
+                        if (WriteOffset >= Size)
+                        {
+                            WriteOffset = 0;
+                            WriteLoop++;
+                        }
+
+                        DoWrite(buffer, inOffset, count);
+                        return;
+                    }
+                }
+                finally
+                {
+                    WSemaphore.Release();
+                    RSemaphore.Release();
+                }
+
+                Thread.Sleep(10);
+            }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public bool CantWrite(int count)
+        {
+            return BufferedAmount + count >= Size;
+        }
+'@ @'
+        public bool CantWrite(int count)
+        {
+            if (count < 0 || count > Size)
+                throw new ArgumentOutOfRangeException(nameof(count));
+
+            RSemaphore.Wait();
+            WSemaphore.Wait();
+            try { return DataBuffer == null || BufferedAmount + count >= Size; }
+            finally
+            {
+                WSemaphore.Release();
+                RSemaphore.Release();
+            }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        protected override void Dispose(bool disposing)
+        {
+            DataBuffer = null;
+            base.Dispose(disposing);
+        }
+'@ @'
+        protected override void Dispose(bool disposing)
+        {
+            RSemaphore.Wait();
+            WSemaphore.Wait();
+            try
+            {
+                DataBuffer = null;
+                BufferedAmount = 0;
+                ReadOffset = 0;
+                WriteOffset = 0;
+                ReadLoop = 0;
+                WriteLoop = 0;
+            }
+            finally
+            {
+                WSemaphore.Release();
+                RSemaphore.Release();
+            }
+            base.Dispose(disposing);
+        }
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
