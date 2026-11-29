@@ -941,7 +941,36 @@ namespace OrbisAI.UI
             _diagnosticsSummaryLabel.Text = string.Join("\n", lines);
         }
 
-                private void BuildSettingsPage()
+        private void BuildSettingsPage()
+        {
+            _settingsPage = AddPanel(_root, 380, 145, 1492, 880, Surface, 1.7f);
+            AddText(_settingsPage, "Settings", 34, 28, 36, TextPrimary);
+            AddText(_settingsPage, "Runtime values are saved locally and applied on the next model load", 36, 80, 19, TextMuted);
+
+            Panel runtime = AddPanel(_settingsPage, 28, 135, 1436, 500, SurfaceRaised, 1.7f);
+            AddText(runtime, "LOCAL INFERENCE CONFIGURATION", 26, 20, 16, Accent);
+            AddSettingField(runtime, "CPU THREADS  (1–16)", "4", 26, 72, 400, out _threadsBox);
+            AddSettingField(runtime, "CONTEXT TOKENS  (128–4096)", "512", 500, 72, 400, out _contextTokensBox);
+            AddSettingField(runtime, "MAX OUTPUT TOKENS  (1–1024)", "192", 974, 72, 400, out _maxNewTokensBox);
+            AddSettingField(runtime, "TEMPERATURE  (0–2)", "0.7", 26, 235, 400, out _temperatureBox);
+            AddSettingField(runtime, "TOP-P  (>0–1)", "0.9", 500, 235, 400, out _topPBox);
+
+            _saveSettingsButton = AddButton(runtime, "Save Settings", 974, 250, 400, 72, true,
+                delegate { SaveRuntimeSettings(); });
+            _settingsStatus = AddText(runtime, "Changes take effect on the next model load.", 28, 395, 18, TextMuted);
+
+            _threadsBox.Links = new ControlLink { Right = _contextTokensBox, Down = _temperatureBox, Left = _navSettings };
+            _contextTokensBox.Links = new ControlLink { Left = _threadsBox, Right = _maxNewTokensBox, Down = _topPBox };
+            _maxNewTokensBox.Links = new ControlLink { Left = _contextTokensBox, Down = _saveSettingsButton };
+            _temperatureBox.Links = new ControlLink { Up = _threadsBox, Right = _topPBox, Down = _saveSettingsButton };
+            _topPBox.Links = new ControlLink { Left = _temperatureBox, Up = _contextTokensBox, Right = _saveSettingsButton };
+            _saveSettingsButton.Links = new ControlLink { Up = _topPBox, Left = _topPBox, Down = _navAbout };
+
+            AddInfoCard(_settingsPage, "DISPLAY", "1920 × 1080 target canvas  •  60 FPS render-loop target", 28, 660, 690, 90);
+            AddInfoCard(_settingsPage, "CONTROLLER / PRIVACY", "DualShock 4  •  no login  •  no API key  •  no cloud endpoint", 740, 660, 724, 90);
+            PopulateSettingsFields();
+        }
+
         private void AddSettingField(Panel parent, string title, string initialValue,
             int x, int y, int width, out TextBox textBox)
         {
