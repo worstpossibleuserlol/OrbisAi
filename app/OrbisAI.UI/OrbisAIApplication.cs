@@ -2561,6 +2561,12 @@ namespace OrbisAI.UI
             if (prompt.Length == 0)
                 return;
 
+            if (prompt.IndexOf('\0') >= 0)
+            {
+                AddMessageBubble(MessageKind.System, "Prompts cannot contain embedded NUL characters.");
+                return;
+            }
+
             if (prompt.Length > MaxPromptCharacters)
             {
                 AddMessageBubble(MessageKind.System,
