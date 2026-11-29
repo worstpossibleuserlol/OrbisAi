@@ -51,7 +51,11 @@ add_executable(orbisai_native_cancel_test EXCLUDE_FROM_ALL
 target_link_libraries(orbisai_native_cancel_test PRIVATE orbisai_native)
 
 # Compile-time integration runner; run it only with genuine GGUF weights.
-find_package(Threads REQUIRED)
 add_executable(orbisai_model_smoke_test EXCLUDE_FROM_ALL
     "${CMAKE_CURRENT_LIST_DIR}/../tests/native_model_smoke_test.cpp")
-target_link_libraries(orbisai_model_smoke_test PRIVATE orbisai_native Threads::Threads)
+if(CMAKE_CROSSCOMPILING)
+    target_link_libraries(orbisai_model_smoke_test PRIVATE orbisai_native)
+else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(orbisai_model_smoke_test PRIVATE orbisai_native Threads::Threads)
+endif()
