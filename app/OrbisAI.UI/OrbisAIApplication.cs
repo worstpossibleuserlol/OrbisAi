@@ -2878,7 +2878,6 @@ namespace OrbisAI.UI
             _inferenceBusy = true;
             _sendButton.Text = "Stop";
             int operation = Interlocked.Increment(ref _operationId);
-            string previouslyLoadedModelId = _loadedModelId;
 
             _inferenceThread = new Thread(delegate()
             {
