@@ -1130,6 +1130,10 @@ namespace OrbisAI.UI
             _inferenceBusy = true;
             _sendButton.Text = "Stop";
             SetToolControlsEnabled(false);
+            // Tool selectors are all disabled during inference. Move controller
+            // focus to the still-enabled sidebar so a focused non-first selector
+            // cannot become a directional-navigation dead end.
+            _navTools.Focus();
             _toolStatusLabel.Text = "Running with the active local model...";
             _toolResult.Clear();
             _toolResultLabel.Text = "Working...";
