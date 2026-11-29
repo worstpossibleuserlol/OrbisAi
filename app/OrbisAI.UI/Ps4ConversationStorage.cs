@@ -13,6 +13,7 @@ namespace OrbisAI.UI
 
         public ConversationStore Conversations { get; private set; }
         public RuntimeSettingsStore Settings { get; private set; }
+        public string WorkspaceDirectory { get; private set; }
 
         public Ps4ConversationStorage()
         {
@@ -44,6 +45,8 @@ namespace OrbisAI.UI
             string conversationDirectory = Path.Combine(saveRoot, "conversations");
             Conversations = new ConversationStore(conversationDirectory);
             Settings = new RuntimeSettingsStore(saveRoot);
+            WorkspaceDirectory = Path.Combine(saveRoot, "workspace");
+            Directory.CreateDirectory(WorkspaceDirectory);
         }
 
         public void Dispose()
