@@ -11,12 +11,13 @@ namespace OrbisAI.UI
         public string BaseModel { get; private set; }
         public string Architecture { get; private set; }
         public string Quantization { get; private set; }
+        public uint GgufFileType { get; private set; }
         public string FileName { get; private set; }
         public string RelativeInstallPath { get; private set; }
         public long ApproximateSizeBytes { get; private set; }
 
         private ModelDefinition(string id, string displayName, string baseModel,
-            string architecture, string quantization, string fileName,
+            string architecture, string quantization, uint ggufFileType, string fileName,
             string relativeInstallPath, long approximateSizeBytes)
         {
             Id = id;
@@ -24,6 +25,7 @@ namespace OrbisAI.UI
             BaseModel = baseModel;
             Architecture = architecture;
             Quantization = quantization;
+            GgufFileType = ggufFileType;
             FileName = fileName;
             RelativeInstallPath = relativeInstallPath;
             ApproximateSizeBytes = approximateSizeBytes;
@@ -32,17 +34,17 @@ namespace OrbisAI.UI
         private static readonly IList<ModelDefinition> Definitions = new List<ModelDefinition>
         {
             new ModelDefinition("orbis-nano", "Orbis Nano",
-                "HuggingFaceTB/SmolLM2-360M-Instruct", "llama", "Q4_K_M",
+                "HuggingFaceTB/SmolLM2-360M-Instruct", "llama", "Q4_K_M", 15U,
                 "SmolLM2-360M-Instruct-Q4_K_M.gguf",
                 Path.Combine("models", "nano", "SmolLM2-360M-Instruct-Q4_K_M.gguf"),
                 271L * 1024L * 1024L),
             new ModelDefinition("orbis-lite", "Orbis Lite",
-                "Qwen/Qwen3-0.6B", "qwen3", "Q4_K_M",
+                "Qwen/Qwen3-0.6B", "qwen3", "Q4_K_M", 15U,
                 "Qwen3-0.6B-Q4_K_M.gguf",
                 Path.Combine("models", "lite", "Qwen3-0.6B-Q4_K_M.gguf"),
                 484L * 1024L * 1024L),
             new ModelDefinition("orbis-plus", "Orbis Plus",
-                "Qwen/Qwen2.5-1.5B-Instruct", "qwen2", "Q4_K_M",
+                "Qwen/Qwen2.5-1.5B-Instruct", "qwen2", "Q4_K_M", 15U,
                 "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf",
                 Path.Combine("models", "plus", "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf"),
                 986L * 1024L * 1024L)

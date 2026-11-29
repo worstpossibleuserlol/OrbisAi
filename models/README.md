@@ -12,7 +12,7 @@ These figures are estimates taken from the currently listed GGUF artifacts, not 
 
 ## Quantization selection
 
-Orbis Lite uses Q4_K_M rather than the legacy Q4_0 candidate. The Qwen3 GGUF catalog labels Q4_0 as a legacy quantization with very high quality loss and recommends Q4_K_M as the balanced option. The estimated increase is about 15 MB; confirm actual file byte size when importing.
+All three catalog entries use Q4_K_M. The importer validates GGUF `general.file_type` (15, `MOSTLY_Q4_K_M`) as well as architecture and chat-template metadata, so a different majority quantization cannot be silently installed into a Q4_K_M slot. Orbis Lite uses Q4_K_M rather than the legacy Q4_0 candidate. The Qwen3 GGUF catalog labels Q4_0 as a legacy quantization with very high quality loss and recommends Q4_K_M as the balanced option. The estimated increase is about 15 MB; confirm actual file byte size when importing.
 
 ## Integrity and licensing
 

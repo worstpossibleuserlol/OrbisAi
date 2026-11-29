@@ -33,6 +33,8 @@ namespace OrbisAI.Storage.Tests
             Assert(ModelCatalog.Find("orbis-nano").Architecture == "llama", "Nano uses llama architecture");
             Assert(ModelCatalog.Find("orbis-lite").Architecture == "qwen3", "Lite uses qwen3 architecture");
             Assert(ModelCatalog.Find("orbis-plus").Architecture == "qwen2", "Plus uses qwen2 architecture");
+            Assert(ModelCatalog.All[0].GgufFileType == 15 && ModelCatalog.All[1].GgufFileType == 15 && ModelCatalog.All[2].GgufFileType == 15,
+                "all catalog entries require the GGUF Q4_K_M file_type value");
             Assert(ModelCatalog.Find("orbis-nano").Quantization == "Q4_K_M" && ModelCatalog.Find("orbis-lite").Quantization == "Q4_K_M" && ModelCatalog.Find("orbis-plus").Quantization == "Q4_K_M", "all model entries use Q4_K_M");
             ModelImportResult nanoResult = importer.Import("orbis-nano", nanoSource, dataRoot, null);
             Assert(File.Exists(nanoResult.InstalledPath), "Nano GGUF imports successfully");
@@ -69,6 +71,13 @@ namespace OrbisAI.Storage.Tests
             WriteFakeGgufWithTemplateArray(arrayTemplate, "qwen3");
             ModelImportResult arrayResult = importer.Import("orbis-lite", arrayTemplate, Path.Combine(root, "array-data"), null);
             Assert(File.Exists(arrayResult.InstalledPath), "GGUF chat-template string arrays are accepted");
+
+            string wrongQuantization = Path.Combine(root, "wrong-quantization.gguf");
+            WriteFakeGguf(wrongQuantization, 1024, "qwen3", true, 17);
+            rejected = false;
+            try { importer.Import("orbis-lite", wrongQuantization, dataRoot, null); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "Qwen3 assistant rejects a GGUF whose general.file_type is not Q4_K_M");
 
             string noTemplate = Path.Combine(root, "no-template.gguf");
             WriteFakeGguf(noTemplate, 1024, "qwen3", false);
@@ -118,7 +127,7 @@ namespace OrbisAI.Storage.Tests
         }
 
         private static void WriteFakeGguf(string path, int payloadBytes,
-            string architecture, bool includeChatTemplate)
+            string architecture, bool includeChatTemplate, uint fileType = 15)
         {
             using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.Write))
             using (BinaryWriter writer = new BinaryWriter(stream))
@@ -126,10 +135,13 @@ namespace OrbisAI.Storage.Tests
                 writer.Write(new byte[] { (byte)'G', (byte)'G', (byte)'U', (byte)'F' });
                 writer.Write((uint)3);
                 writer.Write((ulong)1);
-                writer.Write((ulong)(includeChatTemplate ? 2 : 1));
+                writer.Write((ulong)(includeChatTemplate ? 3 : 2));
                 WriteGgufString(writer, "general.architecture");
                 writer.Write((uint)8);
                 WriteGgufString(writer, architecture);
+                WriteGgufString(writer, "general.file_type");
+                writer.Write((uint)4);
+                writer.Write(fileType);
                 if (includeChatTemplate)
                 {
                     WriteGgufString(writer, "tokenizer.chat_template");
@@ -151,10 +163,13 @@ namespace OrbisAI.Storage.Tests
                 writer.Write(new byte[] { (byte)'G', (byte)'G', (byte)'U', (byte)'F' });
                 writer.Write((uint)3);
                 writer.Write((ulong)1);
-                writer.Write((ulong)2);
+                writer.Write((ulong)3);
                 WriteGgufString(writer, "general.architecture");
                 writer.Write((uint)8);
                 WriteGgufString(writer, architecture);
+                WriteGgufString(writer, "general.file_type");
+                writer.Write((uint)4);
+                writer.Write((uint)15);
                 WriteGgufString(writer, "tokenizer.chat_template");
                 writer.Write((uint)9);
                 writer.Write((uint)8);

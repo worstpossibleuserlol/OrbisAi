@@ -28,7 +28,8 @@
       "included_in_repository": false,
       "source_revision": null,
       "sha256": null,
-      "status": "candidate-unverified"
+      "status": "candidate-unverified",
+      "gguf_file_type": 15
     },
     {
       "id": "orbis-lite",
@@ -50,7 +51,8 @@
       "included_in_repository": false,
       "source_revision": null,
       "sha256": null,
-      "status": "candidate-unverified"
+      "status": "candidate-unverified",
+      "gguf_file_type": 15
     },
     {
       "id": "orbis-plus",
@@ -72,7 +74,8 @@
       "included_in_repository": false,
       "source_revision": null,
       "sha256": null,
-      "status": "candidate-unverified"
+      "status": "candidate-unverified",
+      "gguf_file_type": 15
     }
   ]
 }

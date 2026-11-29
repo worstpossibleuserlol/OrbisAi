@@ -58,6 +58,11 @@ class ModelManifestTests(unittest.TestCase):
         data["models"][0]["sha256"] = "not-a-checksum"
         self.assertTrue(any("sha256" in e for e in VALIDATOR.validate_manifest(data)))
 
+    def test_rejects_mismatched_quantization_file_type(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][1]["gguf_file_type"] = 17
+        self.assertTrue(any("gguf_file_type" in e for e in VALIDATOR.validate_manifest(data)))
+
     def test_rejects_inconsistent_storage_total(self):
         data = copy.deepcopy(self.manifest)
         data["storage_budget"]["estimated_model_weights_total_mb"] += 1

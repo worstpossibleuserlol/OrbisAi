@@ -52,7 +52,7 @@ namespace OrbisAI.UI
             FileInfo sourceInfo = new FileInfo(source);
             if (sourceInfo.Length < MinimumGgufBytes)
                 throw new InvalidDataException("The selected file is too small to be a supported model GGUF.");
-            ValidateGgufMetadata(source, model.Architecture);
+            ValidateGgufMetadata(source, model);
 
             string relative = model.RelativeInstallPath;
             string destination = Path.GetFullPath(Path.Combine(root, relative));
@@ -228,7 +228,7 @@ namespace OrbisAI.UI
                 File.Delete(metadataStaging);
         }
 
-        private static void ValidateGgufMetadata(string path, string expectedArchitecture)
+        private static void ValidateGgufMetadata(string path, ModelDefinition expectedModel)
         {
             using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (BinaryReader reader = new BinaryReader(stream, new UTF8Encoding(false, true)))
@@ -246,6 +246,7 @@ namespace OrbisAI.UI
                     throw new InvalidDataException("The GGUF header has an unsupported version or invalid counts.");
 
                 string architecture = null;
+                uint? fileType = null;
                 bool hasChatTemplate = false;
                 for (ulong index = 0; index < metadataCount; index++)
                 {
@@ -254,6 +255,10 @@ namespace OrbisAI.UI
                     if (key == "general.architecture" && valueType == 8)
                     {
                         architecture = ReadGgufString(reader);
+                    }
+                    else if (key == "general.file_type" && valueType == 4)
+                    {
+                        fileType = reader.ReadUInt32();
                     }
                     else if (key == "tokenizer.chat_template" && valueType == 8)
                     {
@@ -286,9 +291,16 @@ namespace OrbisAI.UI
                     }
                 }
 
-                if (!string.Equals(architecture, expectedArchitecture, StringComparison.Ordinal))
+                if (!string.Equals(architecture, expectedModel.Architecture, StringComparison.Ordinal))
                     throw new InvalidDataException("GGUF architecture mismatch. Expected " +
-                        expectedArchitecture + " but found " + (architecture ?? "missing") + ".");
+                        expectedModel.Architecture + " but found " + (architecture ?? "missing") + ".");
+                if (!fileType.HasValue)
+                    throw new InvalidDataException("GGUF metadata is missing the required uint32 general.file_type quantization field.");
+                if (fileType.Value != expectedModel.GgufFileType)
+                    throw new InvalidDataException("GGUF quantization mismatch. Expected " +
+                        expectedModel.Quantization + " (file_type " +
+                        expectedModel.GgufFileType.ToString(CultureInfo.InvariantCulture) +
+                        ") but found file_type " + fileType.Value.ToString(CultureInfo.InvariantCulture) + ".");
                 if (!hasChatTemplate)
                     throw new InvalidDataException("The GGUF file does not contain a supported tokenizer.chat_template value.");
             }

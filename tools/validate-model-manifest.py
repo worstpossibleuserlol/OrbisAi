@@ -76,6 +76,13 @@ def validate_manifest(data: Any) -> list[str]:
         if model.get("network_required_at_runtime") is not False:
             errors.append(f"{where} must not require network at runtime")
 
+        expected_file_type = {"Q4_K_M": 15}.get(model.get("quantization"))
+        gguf_file_type = model.get("gguf_file_type")
+        if not isinstance(gguf_file_type, int) or isinstance(gguf_file_type, bool):
+            errors.append(f"{where}.gguf_file_type must be an integer")
+        elif expected_file_type is None or gguf_file_type != expected_file_type:
+            errors.append(f"{where}.gguf_file_type does not match quantization")
+
         parameter_count = model.get("parameter_count")
         if not isinstance(parameter_count, int) or isinstance(parameter_count, bool) or parameter_count <= 0:
             errors.append(f"{where}.parameter_count must be a positive integer")
