@@ -280,7 +280,21 @@ namespace OrbisAI.UI
 
                 // The application passes a fully formatted ChatML prompt,
                 // including the recent conversation turns and final assistant prefix.
-                byte[] promptBytes = NullTerminatedUtf8(prompt);
+                byte[] promptBytes;
+                try
+                {
+                    promptBytes = NullTerminatedUtf8(prompt);
+                }
+                catch (InvalidDataException encodingError)
+                {
+                    error = encodingError.Message;
+                    return false;
+                }
+                catch (EncoderFallbackException encodingError)
+                {
+                    error = "Prompt contains invalid Unicode text: " + encodingError.Message;
+                    return false;
+                }
                 byte[] output = new byte[OutputCapacity];
                 byte[] errorBuffer = new byte[ErrorCapacity];
                 UIntPtr outputBytes;
