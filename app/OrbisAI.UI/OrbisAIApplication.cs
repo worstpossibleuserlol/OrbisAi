@@ -549,7 +549,7 @@ namespace OrbisAI.UI
 
             _selectedModelLabel = AddText(model, initiallySelected.DisplayName + "  •  " + initiallySelected.BaseModel +
                 "  •  " + initiallySelected.Quantization + "  •  about " +
-                (initiallySelected.ApproximateSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB",
+                (initiallySelected.FileSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB",
                 30, 126, 18, TextPrimary);
             AddText(model, "Installed model path", 30, 164, 15, TextMuted);
 
@@ -622,7 +622,7 @@ namespace OrbisAI.UI
             }
             _selectedModelLabel.Text = model.DisplayName + "  •  " + model.BaseModel +
                 "  •  " + model.Quantization + "  •  about " +
-                (model.ApproximateSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB";
+                (model.FileSizeBytes / (1024L * 1024L)).ToString(CultureInfo.InvariantCulture) + " MB";
 
             string installedPath;
             if (ModelImportService.IsInstalled(model.Id, "/data/OrbisAI", out installedPath))
@@ -1863,7 +1863,7 @@ namespace OrbisAI.UI
                 try
                 {
                     ModelImportResult result = new ModelImportService().Import(
-                        selectedModel.Id, sourcePath, "/data/OrbisAI", null);
+                        selectedModel.Id, sourcePath, "/data/OrbisAI");
                     installedPath = result.InstalledPath;
                     loadAttempted = true;
                     loaded = _inference.LoadModel(installedPath, _runtimeSettings.Copy(), selectedModel.Architecture, out error);

@@ -40,14 +40,14 @@ The project is guided by a few practical goals:
 
 OrbisAI is intended to be a self-contained local assistant for a compatible PS4 environment. It is not a cloud-chat client, a remote API wrapper, or a front end that silently forwards prompts to another service.
 
-The repository now integrates the OrbisGL application, model-aware llama.cpp backend, three-model catalog/import path, native PRX cross-build, host/managed validation, and an unsigned 2.0.0 PKG pipeline. These results validate builds and package structure, not real-console boot or inference. The model files remain external, and firmware compatibility plus end-to-end console tests are still required.
+The repository integrates the OrbisGL application, model-aware llama.cpp backend, three-model catalog/import path, native PRX cross-build, host/managed validation, offline tools, storage and diagnostics screens, and an unsigned 2.0.0 PKG pipeline. The three external GGUF artifacts now have immutable repository revisions, exact file sizes and SHA-256 pins, with a downloader that verifies each file before use. These results validate source and build paths, not real-console boot or inference.
 
 OrbisAI does not currently claim to provide:
 - A signed or physically tested retail-installable PKG. CI has produced an unsigned 2.0.0 package and validated its header/size, but installation and launch on physical hardware remain unverified.
 - A real-console-verified llama.cpp runtime or local model inference.
 - Bundled Orbis Nano, Orbis Lite or Orbis Plus GGUF weights.
 - Confirmed inference speed, memory consumption or thermal behavior on a PS4.
-- A completed 2.0.0 model importer, storage center or built-in tools suite.
+- A physical-console-verified model runtime or completed real-weight inference test.
 
 These items are future engineering work, not features that should be assumed to exist.
 
@@ -65,7 +65,7 @@ These items are future engineering work, not features that should be assumed to 
 | Conversation storage | ORBA v1 managed store + PS4 Savedata adapter source; console behavior unverified |
 | Main language areas | C and C++ for native components; build scripts and documentation around them |
 
-The table describes the intended architecture and current candidates. It should not be read as a claim that every component is already integrated or working on the console.
+The table describes the integrated source architecture. A successful host or cross-build is not a claim that the complete application has been verified on a physical PS4.
 
 ## Architecture at a glance
 
@@ -81,13 +81,11 @@ The engine branch is intended to keep platform-specific configuration separate f
 
 ### 2. Model configuration
 
-The OrbisAI 2.0.0 model catalog defines three local assistant identities: **Orbis Nano** (SmolLM2 360M Instruct), **Orbis Lite** (Qwen3 0.6B), and **Orbis Plus** (Qwen2.5 1.5B Instruct). Each uses a separately cataloged GGUF quantization. The model branch records the source repository, license reference, expected filename, estimated file size and integrity fields.
+The OrbisAI 2.0.0 model catalog defines three local assistant identities: **Orbis Nano** (SmolLM2 360M Instruct), **Orbis Lite** (Qwen3 0.6B), and **Orbis Plus** (Qwen2.5 1.5B Instruct). Each uses Q4_K_M. The manifest and managed catalog pin the exact GGUF repository revision, filename, byte size and LFS SHA-256 for each artifact.
 
-The weights are separate binary assets and are not included in the source repository. The current manifest records candidate files, not validated PS4 support. The combined listed model size is about 1,726 MB before application/runtime overhead, so the earlier 1.6–2.0 GB total-install target remains unverified and may require quantization changes.
+The weights remain separate binary assets and are not included in the source repository or PKG. Their combined exact size is 1,740,859,392 bytes (about 1,741 MB decimal), before application/runtime overhead. The 1.6–2.0 GB total-install target remains provisional and must be measured on a physical console.
 
-Before a model can be considered ready, the project must:
-1. Confirm the exact model source and its license.
-2. Obtain the actual GGUF file through a deliberate, documented process.
+Before a model can be considered ready for local inference, the exact pinned GGUF still must be downloaded, verified by the provided script, imported on the target filesystem, loaded by llama.cpp and tested on a physical PS4. The manifest’s source and digest pins establish artifact identity, not runtime compatibility.
 3. Record a checksum so the file can be verified.
 4. Confirm that the selected engine build can load that file.
 5. Measure memory use and generation speed on the target console.
@@ -121,7 +119,7 @@ The branch also references [Ps4-UI](https://github.com/d4v1-sudo/Ps4-UI) as visu
 
 The supplied logo source is stored at `assets/orbisai-logo.jpg.base64` and embedded into the C# application. CI also generates and validates the package-ready 512×512 `sce_sys/icon0.png` asset from that exact logo.
 
-The UI branch now includes a managed `ConversationStore` that uses the same ORBA v1 record format as the portable C++ codec, a PS4 Savedata adapter based on OrbisGL, and a history screen with open/rename/delete actions. A native inference C ABI wraps the pinned llama.cpp API, and the managed app has a PRX-loading/P/Invoke backend with asynchronous model loading and generation. The native PRX is cross-compiled and committed by the OpenOrbis CI workflow; the managed C# application and storage/settings tests also pass Windows CI. These results do not prove that the PRX loads under Mono on the intended firmware or that GGUF inference works on the console. The model weights are still not bundled, and the UI correctly reports unavailable inference until a local model is loaded.
+The managed application includes a local conversation store, a PS4 Savedata adapter, history management, model import/load controls, the native llama.cpp P/Invoke backend, offline tools, archive import/export, diagnostics and settings. The native PRX cross-build, managed application and regression suite pass CI. The three model artifacts are externally downloadable and pinned; the app does not fetch them at runtime. These results do not prove that the PRX loads under Mono on the intended firmware or that real-weight GGUF inference works on a physical console.
 
 OrbisGL's PS4 route depends on a Mono runtime integration. The related PS4-OpenOrbis-Mono README reports tests on firmware 6.72 and 9.00 only; this does not establish compatibility with firmware 14.00. An unsigned 2.0.0 PKG is available from CI; physical-console installation and testing are still required. See docs/orbisgl-integration.md and docs/ui-attributions.md.
 
@@ -362,7 +360,7 @@ Do not include account credentials, private keys, or other secrets in an issue.
 
 OrbisAI integrates upstream open-source work and may eventually distribute model files. Each component has its own license and attribution requirements.
 
-The llama.cpp source remains an upstream submodule and should be reviewed under its own license and notices. OrbisGL is included as an MIT-licensed submodule, and Ps4-UI is referenced for visual inspiration only; their notices are kept under LICENSES/. Any model weights added later must have their source, license, attribution requirements, and checksum documented before redistribution. Do not assume that a model's availability for download automatically grants permission to bundle or redistribute it.
+The llama.cpp source remains an upstream submodule and should be reviewed under its own license and notices. OrbisGL is included as an MIT-licensed submodule, and Ps4-UI is referenced for visual inspiration only; their notices are kept under LICENSES/. The external model artifacts now have pinned source revisions and file checksums; preserve the upstream model cards and Apache-2.0 notices when copying or redistributing them. Do not assume that availability for download automatically grants permission to bundle or redistribute a model.
 
 A final release should include a clear inventory of third-party code and assets, along with the applicable notices.
 
@@ -381,7 +379,7 @@ Normal inference is intended to work offline once the application and model file
 No. The 2.0.0 model-aware app/backend, native PRX cross-build and unsigned PKG pipeline are integrated and CI-validated. The GGUF files, firmware/runtime validation, physical-console launch and actual inference remain unverified.
 
 ### Are the model weights included?
-No. The 2.0.0 model manifest lists three candidates, but none of the GGUF weight files is committed to the source repository.
+No. The three GGUF files are external downloads, but their exact repository revisions, byte sizes and SHA-256 hashes are pinned in the manifest. Run `python3 tools/download-models.py` on a connected computer to fetch and verify them.
 
 ### Is llama.cpp already running on PS4?
 The native llama.cpp PRX cross-compiles with the pinned OpenOrbis toolchain, but loading it and generating a response on a physical PS4 have not yet been demonstrated.

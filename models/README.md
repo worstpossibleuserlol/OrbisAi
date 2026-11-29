@@ -1,48 +1,75 @@
 # OrbisAI 2.0.0 model catalog
 
-The application presents three local assistant identities. The labels Orbis Nano, Orbis Lite and Orbis Plus are OrbisAI product names; the base-model identities remain visible in technical model information and attribution.
+The three OrbisAI model identities use externally hosted GGUF Q4_K_M files. Their exact repository revisions, byte sizes and file SHA-256 values are pinned in `manifest.json` and mirrored in the managed catalog. The model files are not committed to Git or embedded in the PS4 PKG.
 
-| Assistant | Base model | GGUF quantization | Listed GGUF size |
+| Assistant | Base model | GGUF source repository | Exact file size |
 |---|---|---|---:|
-| Orbis Nano | HuggingFaceTB/SmolLM2-360M-Instruct | Q4_K_M | about 271 MB |
-| Orbis Lite | Qwen/Qwen3-0.6B | Q4_K_M | about 484 MB |
-| Orbis Plus | Qwen/Qwen2.5-1.5B-Instruct | Q4_K_M | about 986 MB |
+| Orbis Nano | HuggingFaceTB/SmolLM2-360M-Instruct | [unsloth/SmolLM2-360M-Instruct-GGUF](https://huggingface.co/unsloth/SmolLM2-360M-Instruct-GGUF) | 270,590,560 bytes |
+| Orbis Lite | Qwen/Qwen3-0.6B | [SandLogicTechnologies/Qwen3-GGUF](https://huggingface.co/SandLogicTechnologies/Qwen3-GGUF) | 484,220,320 bytes |
+| Orbis Plus | Qwen/Qwen2.5-1.5B-Instruct | [second-state/Qwen2.5-1.5B-Instruct-GGUF](https://huggingface.co/second-state/Qwen2.5-1.5B-Instruct-GGUF) | 986,048,512 bytes |
 
-These figures are estimates taken from the currently listed GGUF artifacts, not final download measurements. Together they total about 1,741 MB before the application, runtime, temporary import space, cache and backups. The planned total-install ceiling of 2,000 MB is therefore not yet demonstrated.
+The exact filenames are in the manifest. Orbis Lite's source file is named `Qwen_Qwen3-0.6B-Q4_K_M.gguf`; it is not the older `Qwen3-0.6B-Q4_K_M.gguf` spelling.
 
-## Quantization selection
+## Immutable artifact pins
 
-All three catalog entries use Q4_K_M. The importer validates GGUF `general.file_type` (15, `MOSTLY_Q4_K_M`) as well as architecture and chat-template metadata, so a different majority quantization cannot be silently installed into a Q4_K_M slot. Orbis Lite uses Q4_K_M rather than the legacy Q4_0 candidate. The Qwen3 GGUF catalog labels Q4_0 as a legacy quantization with very high quality loss and recommends Q4_K_M as the balanced option. The estimated increase is about 15 MB; confirm actual file byte size when importing.
+The manifest records the full Hugging Face repository commit SHA and the GGUF file's LFS SHA-256 digest, not a moving `main` URL. The pinned revision is used by the downloader URL; the expected size and digest are checked again before a file is accepted.
 
-## Integrity and licensing
+| Assistant | Repository revision | GGUF SHA-256 |
+|---|---|---|
+| Orbis Nano | `391ed11137586e383b1be0fab9acf01d282c2e11` | `16c7f1667fea34bacad196a57b548effcb37614db4ab5677a20c8c7b823b9e63` |
+| Orbis Lite | `0ff80557816c928e1150755a76ca4f8a7c389311` | `9acfc1e001311f34b4252001b626f2e466d592a42065f66571bff3790d4e1b14` |
+| Orbis Plus | `8627dadc44ba2398576a98a26de73802f92ba77a` | `8ffcf166d3467df1c38991fa6196c8798b7e2bb9101d8fa34f6cd3c186913f14` |
 
-The base-model cards report Apache-2.0 for all three candidates:
+These file hashes are the LFS SHA-256 OIDs reported in the immutable Hugging Face file-tree metadata for those revisions. The quantized model repository cards and base-model cards report Apache-2.0; retain the linked source cards and notices with any redistributed files.
 
-- SmolLM2: https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct
-- Qwen3: https://huggingface.co/Qwen/Qwen3-0.6B
-- Qwen2.5: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct
+## Download on a connected computer
 
-The GGUF conversion/quantization repository is recorded separately from the base-model repository. Before a release file is accepted, review the quantized repository's license/attribution too, pin an immutable source revision, obtain the exact file, calculate its SHA-256, and retain the notices required for that artifact. The manifest intentionally leaves source_revision and sha256 null until those exact files are verified.
+From the repository root, run:
 
-## Prompt templates
+```sh
+python3 tools/download-models.py
+```
 
-The runtime must read the chat template from the verified GGUF metadata (or a separately verified model-specific template when metadata is missing). Do not apply a single hard-coded ChatML template to every model. Prompt formatting, stop sequences, special tokens and context behavior are tested independently for each catalog entry.
+The script downloads all three exact files into `models/downloads/<model-id>/`. It streams each file, checks the expected byte count, calculates SHA-256, and only moves the temporary download into place after both checks pass. Existing valid files are reused; an existing invalid file is not silently overwritten.
 
-## Import and storage rules
+To download one model:
 
-- Model binaries are not committed to the repository.
-- No model is downloaded automatically by the app.
-- An import is staged to a temporary file, checked for expected size and SHA-256, and only then atomically promoted.
-- A failed or interrupted import must not overwrite a previously verified model.
-- Keep GGUF weights out of the 16 MiB conversation/settings Savedata area. Store them only in a supported application/user model-library location.
-- A model is selectable only after file integrity, GGUF metadata, runtime compatibility and available storage checks succeed.
-- The first implementation loads one model at a time and releases the previous model before loading the next.
+```sh
+python3 tools/download-models.py --model orbis-lite
+```
 
-Run manifest validation with:
+To re-check all downloaded files without using the network:
+
+```sh
+python3 tools/download-models.py --verify-only
+```
+
+To replace an invalid local file deliberately:
+
+```sh
+python3 tools/download-models.py --model orbis-lite --overwrite
+```
+
+Interrupted downloads leave no final file. A retry restarts the incomplete transfer; the script does not resume partial downloads. Keep downloaded GGUF files out of Git. Copy them to a PS4-visible location supported by the console build, then import them through Model Center. The app itself never downloads models and inference does not require network access.
+
+## Quantization and importer checks
+
+All three entries use Q4_K_M. The importer checks GGUF architecture, embedded `tokenizer.chat_template`, and `general.file_type=15` before import. The production import path also checks the catalog-pinned exact file size and SHA-256 before promotion. It records the repository and revision in the model sidecar; installed model checks re-hash the file against the pinned catalog digest.
+
+The native llama.cpp loader remains the final authority for tensor compatibility. Passing the metadata and checksum checks does not guarantee that the full model loads within PS4 memory limits or generates a response at an acceptable speed.
+
+## Storage budget
+
+The three pinned files total 1,740,859,392 bytes (about 1,741 MB decimal) before the application, runtime, temporary import space, caches and backups. The planned 2,000 MB total-install ceiling is provisional and must be measured on the target console.
+
+## Prompt templates and runtime acceptance
+
+The runtime uses the chat template embedded in each GGUF, rather than applying one hard-coded ChatML prompt to every model. The native model-smoke test must be run with each exact pinned file to verify architecture, template formatting, tokenization, generation and unload behavior. That real-weight smoke test and physical PS4 performance test remain release gates; source pinning alone does not prove device compatibility.
+
+## Useful commands
 
 ```sh
 python3 tools/validate-model-manifest.py
-python3 -m unittest discover -s tests -p 'test_model_manifest.py'
+python3 -m unittest discover -s tests -p 'test_model_*.py' -v
+python3 tools/download-models.py --verify-only
 ```
-
-A valid manifest means the metadata is internally consistent. It does not prove that the model file has been downloaded, that its quantization is supported by the PS4 build, or that it runs acceptably on console hardware.

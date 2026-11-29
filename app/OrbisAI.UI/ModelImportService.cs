@@ -31,10 +31,31 @@ namespace OrbisAI.UI
             _availableBytes = availableBytes;
         }
 
-        public ModelImportResult Import(string modelId, string sourcePath, string dataRoot,
+        // Production import requires the catalog-pinned file size and SHA-256.
+        public ModelImportResult Import(string modelId, string sourcePath, string dataRoot)
+        {
+            ModelDefinition model = ModelCatalog.Find(modelId);
+            if (model == null)
+                throw new InvalidDataException("Unknown OrbisAI model identifier.");
+            if (model.FileSizeBytes <= 0 || !IsSha256(model.ExpectedSha256) ||
+                !IsCommitSha(model.SourceRevision) || string.IsNullOrWhiteSpace(model.SourceRepository))
+                throw new InvalidDataException("The selected model does not have a complete immutable source pin.");
+            return ImportCore(model, sourcePath, dataRoot, model.ExpectedSha256, model.FileSizeBytes, true);
+        }
+
+        // Test-only path for synthetic GGUF fixtures. The application must never call this.
+        internal ModelImportResult ImportForTest(string modelId, string sourcePath, string dataRoot,
             string expectedSha256)
         {
             ModelDefinition model = ModelCatalog.Find(modelId);
+            if (model == null)
+                throw new InvalidDataException("Unknown OrbisAI model identifier.");
+            return ImportCore(model, sourcePath, dataRoot, expectedSha256, null, false);
+        }
+
+        private ModelImportResult ImportCore(ModelDefinition model, string sourcePath, string dataRoot,
+            string expectedSha256, long? expectedFileSize, bool requirePinnedCatalog)
+        {
             if (model == null)
                 throw new InvalidDataException("Unknown OrbisAI model identifier.");
 
@@ -52,6 +73,10 @@ namespace OrbisAI.UI
             FileInfo sourceInfo = new FileInfo(source);
             if (sourceInfo.Length < MinimumGgufBytes)
                 throw new InvalidDataException("The selected file is too small to be a supported model GGUF.");
+            if (expectedFileSize.HasValue && sourceInfo.Length != expectedFileSize.Value)
+                throw new InvalidDataException("The selected GGUF byte size does not match the pinned model artifact. Expected " +
+                    expectedFileSize.Value.ToString(CultureInfo.InvariantCulture) + " bytes; found " +
+                    sourceInfo.Length.ToString(CultureInfo.InvariantCulture) + " bytes.");
             ValidateGgufMetadata(source, model);
 
             string relative = model.RelativeInstallPath;
@@ -65,7 +90,7 @@ namespace OrbisAI.UI
             Directory.CreateDirectory(directory);
 
             string previouslyInstalled;
-            if (IsInstalled(model.Id, root, out previouslyInstalled))
+            if (IsInstalledCore(model.Id, root, out previouslyInstalled, requirePinnedCatalog))
                 throw new IOException("A verified " + model.DisplayName +
                     " model is already installed. Remove it before importing a replacement.");
 
@@ -140,6 +165,17 @@ namespace OrbisAI.UI
 
         public static bool IsInstalled(string modelId, string dataRoot, out string installedPath)
         {
+            return IsInstalledCore(modelId, dataRoot, out installedPath, true);
+        }
+
+        internal static bool IsInstalledForTest(string modelId, string dataRoot, out string installedPath)
+        {
+            return IsInstalledCore(modelId, dataRoot, out installedPath, false);
+        }
+
+        private static bool IsInstalledCore(string modelId, string dataRoot,
+            out string installedPath, bool requirePinnedCatalog)
+        {
             installedPath = null;
             ModelDefinition model = ModelCatalog.Find(modelId);
             if (model == null || string.IsNullOrWhiteSpace(dataRoot))
@@ -156,7 +192,11 @@ namespace OrbisAI.UI
             try
             {
                 string[] lines = File.ReadAllLines(path + ".orbisai", new UTF8Encoding(false, true));
-                if (lines.Length != 5 || lines[0] != "ORBISAI-MODEL-2" ||
+                bool legacySidecar = lines.Length == 5 && lines[0] == "ORBISAI-MODEL-2";
+                bool pinnedSidecar = lines.Length == 7 && lines[0] == "ORBISAI-MODEL-3" &&
+                    lines[5] == "repository=" + model.SourceRepository &&
+                    lines[6] == "revision=" + model.SourceRevision;
+                if ((!legacySidecar && !pinnedSidecar) ||
                     lines[1] != "id=" + model.Id ||
                     lines[2] != "architecture=" + model.Architecture)
                     return false;
@@ -170,6 +210,10 @@ namespace OrbisAI.UI
                 if (info.Length != expectedLength || !IsSha256(expectedHash))
                     return false;
                 if (!string.Equals(ComputeSha256(path), expectedHash, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                if (requirePinnedCatalog &&
+                    (info.Length != model.FileSizeBytes ||
+                     !string.Equals(expectedHash, model.ExpectedSha256, StringComparison.OrdinalIgnoreCase)))
                     return false;
 
                 installedPath = path;
@@ -385,11 +429,13 @@ namespace OrbisAI.UI
 
         private static void WriteMetadata(string path, ModelDefinition model, long size, string sha256)
         {
-            string content = "ORBISAI-MODEL-2\n" +
+            string content = "ORBISAI-MODEL-3\n" +
                 "id=" + model.Id + "\n" +
                 "architecture=" + model.Architecture + "\n" +
                 "size=" + size.ToString(CultureInfo.InvariantCulture) + "\n" +
-                "sha256=" + sha256 + "\n";
+                "sha256=" + sha256 + "\n" +
+                "repository=" + model.SourceRepository + "\n" +
+                "revision=" + model.SourceRevision + "\n";
             byte[] bytes = new UTF8Encoding(false).GetBytes(content);
             using (FileStream stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
             {
@@ -415,6 +461,18 @@ namespace OrbisAI.UI
         {
             if (!string.IsNullOrEmpty(checksum) && !IsSha256(checksum))
                 throw new InvalidDataException("The expected SHA-256 must contain 64 hexadecimal characters.");
+        }
+
+        private static bool IsCommitSha(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length != 40)
+                return false;
+            foreach (char character in value)
+                if (!((character >= '0' && character <= '9') ||
+                      (character >= 'a' && character <= 'f') ||
+                      (character >= 'A' && character <= 'F')))
+                    return false;
+            return true;
         }
 
         private static bool IsSha256(string value)

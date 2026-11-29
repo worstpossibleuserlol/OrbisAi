@@ -5,15 +5,15 @@
     "target_installed_total_min_mb": 1600,
     "target_installed_total_max_mb": 2000,
     "estimated_model_weights_total_mb": 1741,
-    "notes": "The three candidate GGUF sizes total about 1,741 MB before the application, runtime, caches, temporary imports and backups. The 2,000 MB installed-size ceiling is provisional and must be measured; it may need a quantization or scope adjustment."
+    "notes": "Exact immutable source revisions, GGUF filenames, byte sizes and LFS SHA-256 digests are pinned in this manifest. The three model files remain external downloads and are not bundled in this repository or PKG. The 2,000 MB total-installed ceiling is provisional and must be measured with the application, runtime, caches, staging and backups."
   },
   "models": [
     {
       "id": "orbis-nano",
       "display_name": "Orbis Nano",
       "base_model": "HuggingFaceTB/SmolLM2-360M-Instruct",
-      "gguf_repository": "tensorblock/SmolLM2-360M-Instruct-GGUF",
-      "model_card": "https://huggingface.co/tensorblock/SmolLM2-360M-Instruct-GGUF",
+      "gguf_repository": "unsloth/SmolLM2-360M-Instruct-GGUF",
+      "model_card": "https://huggingface.co/unsloth/SmolLM2-360M-Instruct-GGUF",
       "license_source": "https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct",
       "architecture": "llama",
       "format": "gguf",
@@ -26,22 +26,23 @@
       "prompt_template_source": "gguf-metadata",
       "network_required_at_runtime": false,
       "included_in_repository": false,
-      "source_revision": null,
-      "sha256": null,
-      "status": "candidate-unverified",
-      "gguf_file_type": 15
+      "source_revision": "391ed11137586e383b1be0fab9acf01d282c2e11",
+      "sha256": "16c7f1667fea34bacad196a57b548effcb37614db4ab5677a20c8c7b823b9e63",
+      "status": "source-pinned",
+      "gguf_file_type": 15,
+      "size_bytes": 270590560
     },
     {
       "id": "orbis-lite",
       "display_name": "Orbis Lite",
       "base_model": "Qwen/Qwen3-0.6B",
-      "gguf_repository": "tensorblock/Qwen_Qwen3-0.6B-GGUF",
-      "model_card": "https://huggingface.co/tensorblock/Qwen_Qwen3-0.6B-GGUF",
+      "gguf_repository": "SandLogicTechnologies/Qwen3-GGUF",
+      "model_card": "https://huggingface.co/SandLogicTechnologies/Qwen3-GGUF",
       "license_source": "https://huggingface.co/Qwen/Qwen3-0.6B",
       "architecture": "qwen3",
       "format": "gguf",
-      "filename": "Qwen3-0.6B-Q4_K_M.gguf",
-      "install_path": "models/lite/Qwen3-0.6B-Q4_K_M.gguf",
+      "filename": "Qwen_Qwen3-0.6B-Q4_K_M.gguf",
+      "install_path": "models/lite/Qwen_Qwen3-0.6B-Q4_K_M.gguf",
       "parameter_count": 600000000,
       "quantization": "Q4_K_M",
       "approximate_size_mb": 484,
@@ -49,17 +50,18 @@
       "prompt_template_source": "gguf-metadata",
       "network_required_at_runtime": false,
       "included_in_repository": false,
-      "source_revision": null,
-      "sha256": null,
-      "status": "candidate-unverified",
-      "gguf_file_type": 15
+      "source_revision": "0ff80557816c928e1150755a76ca4f8a7c389311",
+      "sha256": "9acfc1e001311f34b4252001b626f2e466d592a42065f66571bff3790d4e1b14",
+      "status": "source-pinned",
+      "gguf_file_type": 15,
+      "size_bytes": 484220320
     },
     {
       "id": "orbis-plus",
       "display_name": "Orbis Plus",
       "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
-      "gguf_repository": "tensorblock/Qwen2.5-1.5B-Instruct-GGUF",
-      "model_card": "https://huggingface.co/tensorblock/Qwen2.5-1.5B-Instruct-GGUF",
+      "gguf_repository": "second-state/Qwen2.5-1.5B-Instruct-GGUF",
+      "model_card": "https://huggingface.co/second-state/Qwen2.5-1.5B-Instruct-GGUF",
       "license_source": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct",
       "architecture": "qwen2",
       "format": "gguf",
@@ -72,10 +74,11 @@
       "prompt_template_source": "gguf-metadata",
       "network_required_at_runtime": false,
       "included_in_repository": false,
-      "source_revision": null,
-      "sha256": null,
-      "status": "candidate-unverified",
-      "gguf_file_type": 15
+      "source_revision": "8627dadc44ba2398576a98a26de73802f92ba77a",
+      "sha256": "8ffcf166d3467df1c38991fa6196c8798b7e2bb9101d8fa34f6cd3c186913f14",
+      "status": "source-pinned",
+      "gguf_file_type": 15,
+      "size_bytes": 986048512
     }
   ]
 }

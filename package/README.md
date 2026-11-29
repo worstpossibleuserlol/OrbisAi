@@ -29,27 +29,33 @@ The final package workflow is `.github/workflows/orbisai-final-package.yml`. On 
 | Content ID | `IV0000-ORBI26001_00-ORBISAI000000000` |
 | Package type | Unsigned PS4 PKG |
 
-The release branch also integrates the local Storage Center (ORBA import/export), offline Tools page, Diagnostics page and persisted selected-model preference. The published package was rebuilt from the final source commit named above. The managed storage/tool regression suite, host/model/native validation, PS4-configured app compilation, OpenOrbis PRX cross-build and final PKG assembly all passed.
+The package was built and published from the source commit above. CI passed the managed application and regression tests, host/model/native tests, OpenOrbis PRX cross-build and final PKG assembly. Later model-pin and importer changes require a fresh release build before a refreshed PKG can be called final.
 
 ## Model files and first-run setup
 
-The package does not bundle model weights. The three catalog GGUF files together are estimated at about 1,741 MB before app/runtime overhead:
+The PKG does not bundle the three GGUF weights. Their immutable Hugging Face revisions, exact byte sizes and LFS SHA-256 digests are pinned in `models/manifest.json`. The external files total 1,740,859,392 bytes.
 
-- Orbis Nano — SmolLM2 360M Instruct, Q4_K_M.
-- Orbis Lite — Qwen3 0.6B, Q4_K_M.
-- Orbis Plus — Qwen2.5 1.5B Instruct, Q4_K_M.
+Download and verify them on a connected computer with:
 
-The user must obtain each model file separately and import it through Model Center. The importer checks GGUF architecture, embedded chat-template metadata and Q4_K_M file type, calculates a SHA-256 digest for the local import and writes an integrity sidecar. The manifest does not pin immutable source revisions or expected SHA-256 values; exact source artifacts and redistribution terms must be confirmed before model files can be called release-verified.
+```sh
+python3 tools/download-models.py
+python3 tools/download-models.py --verify-only
+```
+
+The downloader uses immutable revision URLs, streams to temporary files, checks exact byte size and SHA-256, then atomically promotes the verified GGUF files. It stores them under the ignored `models/downloads/` directory and does not add model binaries to Git or the PKG. Copy the verified files to a PS4-visible location supported by the target build, then import each file in Model Center.
+
+The production importer rejects any source whose exact byte size or SHA-256 differs from the pinned catalog. GGUF architecture, `general.file_type=15` Q4_K_M metadata and embedded chat template are also checked before promotion.
 
 ## Validation scope and remaining checks
 
-CI checks cover model manifest/import tests, portable storage/controller tests, native host tests, the PS4-configured managed application, the OpenOrbis PRX cross-build and unsigned PKG assembly. The package is not signed for retail distribution.
+CI checks cover the manifest validator, downloader unit tests, model import regressions, portable storage/controller tests, native host tests, the PS4-configured managed application, the OpenOrbis PRX cross-build and unsigned PKG assembly. The package is not retail-signed.
 
 CI does **not** establish that:
 
-- Any of the three real GGUF files was loaded or run through the native model-smoke test.
-- Mono or the PRX loads on a physical PS4 or the user's firmware.
+- The three real GGUF files have been downloaded and loaded by llama.cpp.
+- Native model-smoke tests pass with the real pinned weights.
+- Mono or the PRX loads on a physical PS4 or on the user's firmware.
 - The PKG installs, launches, accepts controller input or generates model output on hardware.
-- Memory use, generation speed, thermals, stability or the proposed 1.6–2.0 GB installed-size target are acceptable on a console.
+- Memory use, generation speed, thermals, stability or the 1.6–2.0 GB installed-size target are acceptable on a console.
 
 The final 2.0.0 product must not be described as fully hardware-verified until those checks pass.

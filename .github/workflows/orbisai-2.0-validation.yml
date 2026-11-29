@@ -49,7 +49,7 @@ jobs:
         shell: bash
         run: |
           if [ -f tests/test_model_manifest.py ]; then
-            python3 -m unittest discover -s tests -p 'test_model_manifest.py' -v
+            python3 -m unittest discover -s tests -p 'test_model_*.py' -v
           else
             echo "Model catalog unit tests are not part of this branch yet."
           fi

@@ -18,9 +18,11 @@ This checklist distinguishes source implementation, CI validation and physical-c
 - [x] Orbis Nano, Orbis Lite and Orbis Plus catalog entries exist.
 - [x] GGUF architecture, chat-template metadata, and Q4_K_M `general.file_type=15` are validated by the importer.
 - [x] Import tests cover supported model identities, architecture/quantization mismatch, metadata and corrupt-file rejection.
-- [ ] Pin immutable source revisions for each exact quantized GGUF artifact.
-- [ ] Obtain each exact GGUF and record its independently verified SHA-256.
-- [ ] Review base-model and quantized-artifact licensing/attribution before redistributing weights.
+- [x] Pin a full immutable source revision for each exact quantized GGUF artifact.
+- [x] Record each exact GGUF LFS SHA-256 and byte size in the manifest and managed catalog.
+- [x] Verify the upstream quantized repository metadata and base-model cards report Apache-2.0; retain notices before any redistribution.
+- [x] Add a connected-computer downloader that fetches immutable revisions and verifies exact size and SHA-256 before promoting files.
+- [ ] Download the model files and run the native smoke test with all three real GGUF files.
 - [ ] Run the native model smoke test with all three real GGUF files.
 - [ ] Measure the installed-size budget including app, runtime, models, caches and temporary import space.
 

@@ -28,7 +28,7 @@ def validate_manifest(data: Any) -> list[str]:
     required_strings = (
         "id", "display_name", "base_model", "gguf_repository", "model_card",
         "license_source", "filename", "install_path", "license", "quantization",
-        "prompt_template_source", "status",
+        "prompt_template_source", "status", "source_revision", "sha256",
     )
 
     for index, model in enumerate(models):
@@ -94,16 +94,18 @@ def validate_manifest(data: Any) -> list[str]:
             total_size += size_mb
 
         source_revision = model.get("source_revision")
-        if source_revision is not None and (
-            not isinstance(source_revision, str) or not re.fullmatch(r"[0-9a-fA-F]{7,64}", source_revision)
-        ):
-            errors.append(f"{where}.source_revision must be null or a hexadecimal commit id")
+        if not isinstance(source_revision, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", source_revision):
+            errors.append(f"{where}.source_revision must be a full 40-character immutable commit SHA")
 
         checksum = model.get("sha256")
-        if checksum is not None and (
-            not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", checksum)
-        ):
-            errors.append(f"{where}.sha256 must be null or a 64-character hexadecimal digest")
+        if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", checksum):
+            errors.append(f"{where}.sha256 must be a pinned 64-character SHA-256 digest")
+
+        file_size = model.get("size_bytes")
+        if not isinstance(file_size, int) or isinstance(file_size, bool) or file_size <= 0:
+            errors.append(f"{where}.size_bytes must be a positive integer")
+        if model.get("status") != "source-pinned":
+            errors.append(f"{where}.status must be source-pinned before a model can be imported")
 
         if not isinstance(model.get("included_in_repository"), bool):
             errors.append(f"{where}.included_in_repository must be a boolean")

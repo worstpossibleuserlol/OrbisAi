@@ -1,0 +1,9 @@
+# External OrbisAI model weights are large files; never commit them.
+models/downloads/
+*.gguf
+*.gguf.partial
+
+# Local build outputs and caches
+.cache/
+dist/
+build/

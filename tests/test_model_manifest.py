@@ -69,17 +69,40 @@ class ModelManifestTests(unittest.TestCase):
         self.assertTrue(any("does not match model sum" in e for e in VALIDATOR.validate_manifest(data)))
 
 
-    def test_accepts_a_pinned_revision_and_sha256(self):
+    def test_rejects_missing_source_revision(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][0]["source_revision"] = None
+        self.assertTrue(any("source_revision" in e for e in VALIDATOR.validate_manifest(data)))
+
+    def test_rejects_short_revision(self):
         data = copy.deepcopy(self.manifest)
         data["models"][0]["source_revision"] = "abcdef1234567"
-        data["models"][0]["sha256"] = "a" * 64
-        self.assertEqual([], VALIDATOR.validate_manifest(data))
+        self.assertTrue(any("40-character" in e for e in VALIDATOR.validate_manifest(data)))
+
+    def test_rejects_missing_model_sha256(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][1]["sha256"] = None
+        self.assertTrue(any("sha256" in e for e in VALIDATOR.validate_manifest(data)))
+
+    def test_rejects_invalid_exact_file_size(self):
+        data = copy.deepcopy(self.manifest)
+        data["models"][2]["size_bytes"] = 0
+        self.assertTrue(any("size_bytes" in e for e in VALIDATOR.validate_manifest(data)))
+
+    def test_catalog_pins_three_distinct_sources(self):
+        repositories = {item["gguf_repository"] for item in self.manifest["models"]}
+        revisions = {item["source_revision"] for item in self.manifest["models"]}
+        hashes = {item["sha256"] for item in self.manifest["models"]}
+        self.assertEqual(3, len(repositories))
+        self.assertEqual(3, len(revisions))
+        self.assertEqual(3, len(hashes))
+        self.assertTrue(all(item["status"] == "source-pinned" for item in self.manifest["models"]))
 
     def test_qwen3_uses_balanced_recommended_quantization(self):
         lite = next(item for item in self.manifest["models"] if item["id"] == "orbis-lite")
         self.assertEqual("Q4_K_M", lite["quantization"])
-        self.assertEqual("Qwen3-0.6B-Q4_K_M.gguf", lite["filename"])
-        self.assertEqual("models/lite/Qwen3-0.6B-Q4_K_M.gguf", lite["install_path"])
+        self.assertEqual("Qwen_Qwen3-0.6B-Q4_K_M.gguf", lite["filename"])
+        self.assertEqual("models/lite/Qwen_Qwen3-0.6B-Q4_K_M.gguf", lite["install_path"])
 
     def test_all_model_weights_are_external(self):
         self.assertTrue(all(not item["included_in_repository"] for item in self.manifest["models"]))

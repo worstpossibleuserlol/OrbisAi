@@ -33,56 +33,75 @@ namespace OrbisAI.Storage.Tests
             Assert(ModelCatalog.Find("orbis-nano").Architecture == "llama", "Nano uses llama architecture");
             Assert(ModelCatalog.Find("orbis-lite").Architecture == "qwen3", "Lite uses qwen3 architecture");
             Assert(ModelCatalog.Find("orbis-plus").Architecture == "qwen2", "Plus uses qwen2 architecture");
+            Assert(ModelCatalog.Find("orbis-nano").SourceRevision == "391ed11137586e383b1be0fab9acf01d282c2e11",
+                "Nano has an immutable source revision");
+            Assert(ModelCatalog.Find("orbis-lite").ExpectedSha256 == "9acfc1e001311f34b4252001b626f2e466d592a42065f66571bff3790d4e1b14",
+                "Lite has a pinned GGUF SHA-256");
+            Assert(ModelCatalog.Find("orbis-nano").ExpectedSha256.Length == 64 &&
+                ModelCatalog.Find("orbis-lite").ExpectedSha256.Length == 64 &&
+                ModelCatalog.Find("orbis-plus").ExpectedSha256.Length == 64,
+                "all model entries carry pinned SHA-256 digests");
+            Assert(ModelCatalog.Find("orbis-lite").SourceRepository == "SandLogicTechnologies/Qwen3-GGUF",
+                "Lite uses the exact Q4_K_M source repository");
+            Assert(ModelCatalog.Find("orbis-plus").FileSizeBytes == 986048512L,
+                "Plus catalog has exact GGUF byte size");
+            Assert(ModelCatalog.Find("orbis-lite").FileName == "Qwen_Qwen3-0.6B-Q4_K_M.gguf",
+                "Lite filename matches the pinned quantization repository artifact");
             Assert(ModelCatalog.All[0].GgufFileType == 15 && ModelCatalog.All[1].GgufFileType == 15 && ModelCatalog.All[2].GgufFileType == 15,
                 "all catalog entries require the GGUF Q4_K_M file_type value");
             Assert(ModelCatalog.Find("orbis-nano").Quantization == "Q4_K_M" && ModelCatalog.Find("orbis-lite").Quantization == "Q4_K_M" && ModelCatalog.Find("orbis-plus").Quantization == "Q4_K_M", "all model entries use Q4_K_M");
-            ModelImportResult nanoResult = importer.Import("orbis-nano", nanoSource, dataRoot, null);
+            ModelImportResult nanoResult = importer.ImportForTest("orbis-nano", nanoSource, dataRoot, null);
             Assert(File.Exists(nanoResult.InstalledPath), "Nano GGUF imports successfully");
             Assert(ModelImportService.RemoveInstalledModel("orbis-nano", dataRoot), "Nano model and sidecar can be removed");
             string nanoVerifiedPath;
-            Assert(!ModelImportService.IsInstalled("orbis-nano", dataRoot, out nanoVerifiedPath), "removed Nano is no longer installed");
+            Assert(!ModelImportService.IsInstalledForTest("orbis-nano", dataRoot, out nanoVerifiedPath), "removed Nano is no longer installed");
             Assert(!ModelImportService.RemoveInstalledModel("orbis-nano", dataRoot), "second Nano removal is harmless");
 
             bool rejected = false;
-            try { importer.Import("orbis-lite", source, dataRoot, new string('0', 64)); }
+            try { importer.ImportForTest("orbis-lite", source, dataRoot, new string('0', 64)); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "incorrect expected SHA-256 is rejected before installation");
 
-            ModelImportResult result = importer.Import("orbis-lite", source, dataRoot, null);
+            rejected = false;
+            try { importer.Import("orbis-lite", source, dataRoot); }
+            catch (InvalidDataException) { rejected = true; }
+            Assert(rejected, "production import rejects a synthetic file with the wrong pinned size/hash");
+
+            ModelImportResult result = importer.ImportForTest("orbis-lite", source, dataRoot, null);
             Assert(result.ModelId == "orbis-lite", "import result identifies the selected model");
             Assert(File.Exists(result.InstalledPath), "imported GGUF is promoted to the model path");
             string verifiedPath;
-            Assert(ModelImportService.IsInstalled("orbis-lite", dataRoot, out verifiedPath),
+            Assert(ModelImportService.IsInstalledForTest("orbis-lite", dataRoot, out verifiedPath),
                 "installed model checksum and sidecar verify");
             Assert(verifiedPath == result.InstalledPath, "installed path is stable");
-            ModelImportResult plusResult = importer.Import("orbis-plus", plusSource, dataRoot, null);
+            ModelImportResult plusResult = importer.ImportForTest("orbis-plus", plusSource, dataRoot, null);
             Assert(File.Exists(plusResult.InstalledPath), "Qwen2.5 GGUF imports with qwen2 architecture");
             rejected = false;
-            try { importer.Import("orbis-plus", source, dataRoot, null); }
+            try { importer.ImportForTest("orbis-plus", source, dataRoot, null); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "Qwen3 GGUF is rejected from the Qwen2.5 slot");
 
             rejected = false;
-            try { importer.Import("orbis-nano", source, dataRoot, null); }
+            try { importer.ImportForTest("orbis-nano", source, dataRoot, null); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "GGUF architecture cannot be imported into the wrong assistant slot");
 
             string arrayTemplate = Path.Combine(root, "array-template.gguf");
             WriteFakeGgufWithTemplateArray(arrayTemplate, "qwen3");
-            ModelImportResult arrayResult = importer.Import("orbis-lite", arrayTemplate, Path.Combine(root, "array-data"), null);
+            ModelImportResult arrayResult = importer.ImportForTest("orbis-lite", arrayTemplate, Path.Combine(root, "array-data"), null);
             Assert(File.Exists(arrayResult.InstalledPath), "GGUF chat-template string arrays are accepted");
 
             string wrongQuantization = Path.Combine(root, "wrong-quantization.gguf");
             WriteFakeGguf(wrongQuantization, 1024, "qwen3", true, 17);
             rejected = false;
-            try { importer.Import("orbis-lite", wrongQuantization, dataRoot, null); }
+            try { importer.ImportForTest("orbis-lite", wrongQuantization, dataRoot, null); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "Qwen3 assistant rejects a GGUF whose general.file_type is not Q4_K_M");
 
             string noTemplate = Path.Combine(root, "no-template.gguf");
             WriteFakeGguf(noTemplate, 1024, "qwen3", false);
             rejected = false;
-            try { importer.Import("orbis-lite", noTemplate, dataRoot, null); }
+            try { importer.ImportForTest("orbis-lite", noTemplate, dataRoot, null); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "model without GGUF chat template is rejected");
 
@@ -91,7 +110,7 @@ namespace OrbisAI.Storage.Tests
             rejected = false;
             try
             {
-                importer.Import("orbis-lite", source, dataRoot, null);
+                importer.ImportForTest("orbis-lite", source, dataRoot, null);
             }
             catch (IOException) { rejected = true; }
             Assert(rejected, "a verified installed model cannot be silently overwritten");
@@ -99,18 +118,18 @@ namespace OrbisAI.Storage.Tests
                 "a rejected replacement leaves the previous verified model intact");
             Assert(ModelImportService.RemoveInstalledModel("orbis-lite", dataRoot),
                 "remove helper removes a model and its verification sidecar");
-            Assert(!ModelImportService.IsInstalled("orbis-lite", dataRoot, out verifiedPath),
+            Assert(!ModelImportService.IsInstalledForTest("orbis-lite", dataRoot, out verifiedPath),
                 "removed model is no longer reported as installed");
 
             string bad = Path.Combine(root, "bad.gguf");
             File.WriteAllBytes(bad, new byte[64]);
             rejected = false;
-            try { importer.Import("orbis-nano", bad, dataRoot, null); }
+            try { importer.ImportForTest("orbis-nano", bad, dataRoot, null); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "non-GGUF file is rejected");
 
             rejected = false;
-            try { importer.Import("unknown", source, dataRoot, null); }
+            try { importer.ImportForTest("unknown", source, dataRoot, null); }
             catch (InvalidDataException) { rejected = true; }
             Assert(rejected, "unknown model identifiers are rejected");
 
@@ -118,7 +137,7 @@ namespace OrbisAI.Storage.Tests
             try
             {
                 ModelImportService lowSpace = new ModelImportService(delegate { return 1; });
-                lowSpace.Import("orbis-lite", source, dataRoot, null);
+                lowSpace.ImportForTest("orbis-lite", source, dataRoot, null);
             }
             catch (IOException) { rejected = true; }
             Assert(rejected, "insufficient free space is rejected before copy");
