@@ -94,6 +94,7 @@ namespace OrbisAI.UI
         private string _activeSystemPrompt;
         private string _lastPersistedDraft;
         private ulong _lastPersistedDraftConversationId;
+        private bool _lastPersistedDraftIsPromptEdit;
         private int _draftFrameCounter;
         private ConversationStore _conversationStore;
         private StoredConversation _currentConversation;
@@ -1697,13 +1698,16 @@ namespace OrbisAI.UI
             if (_draftStore == null || _promptBox == null || _currentConversation == null) return;
             string text = _promptBox.Text ?? string.Empty;
             ulong conversationId = _currentConversation.Id;
+            bool isPromptEdit = _pendingEditHistory != null;
             if (conversationId == _lastPersistedDraftConversationId &&
+                _lastPersistedDraftIsPromptEdit == isPromptEdit &&
                 string.Equals(text, _lastPersistedDraft, StringComparison.Ordinal)) return;
             try
             {
-                _draftStore.Save(conversationId, text);
+                _draftStore.Save(conversationId, text, isPromptEdit);
                 _lastPersistedDraft = text;
                 _lastPersistedDraftConversationId = conversationId;
+                _lastPersistedDraftIsPromptEdit = isPromptEdit;
             }
             catch (Exception error)
             {
@@ -1720,6 +1724,7 @@ namespace OrbisAI.UI
                 _draftStore.Clear(conversationId);
                 _lastPersistedDraft = string.Empty;
                 _lastPersistedDraftConversationId = conversationId;
+                _lastPersistedDraftIsPromptEdit = false;
             }
             catch (Exception error) { _storageError = "Draft cleanup failed: " + error.Message; }
         }
@@ -1736,13 +1741,40 @@ namespace OrbisAI.UI
                     _promptBox.Text = draft.Text;
                     _lastPersistedDraft = draft.Text;
                     _lastPersistedDraftConversationId = currentId;
-                    _runtimeStatus.Text = "Recovered an unfinished local draft.";
+                    _lastPersistedDraftIsPromptEdit = draft.IsPromptEdit;
+                    if (draft.IsPromptEdit)
+                    {
+                        List<StoredMessage> candidateHistory =
+                            new List<StoredMessage>(_currentConversation.Messages);
+                        string originalPrompt;
+                        if (ConversationTurnEditor.TryRemoveLastUserTurn(candidateHistory, out originalPrompt))
+                        {
+                            _pendingEditHistory = candidateHistory;
+                            _editingLastPrompt = true;
+                            _runtimeStatus.Text = "Recovered an unfinished edit to the last prompt.";
+                        }
+                        else
+                        {
+                            _pendingEditHistory = null;
+                            _editingLastPrompt = false;
+                            _runtimeStatus.Text = "Recovered the draft as a new prompt because its original turn is unavailable.";
+                        }
+                    }
+                    else
+                    {
+                        _pendingEditHistory = null;
+                        _editingLastPrompt = false;
+                        _runtimeStatus.Text = "Recovered an unfinished local draft.";
+                    }
                 }
                 else
                 {
                     _promptBox.Text = string.Empty;
                     _lastPersistedDraft = string.Empty;
                     _lastPersistedDraftConversationId = currentId;
+                    _lastPersistedDraftIsPromptEdit = false;
+                    _pendingEditHistory = null;
+                    _editingLastPrompt = false;
                 }
             }
             catch (Exception error)
@@ -2231,6 +2263,7 @@ namespace OrbisAI.UI
             _pendingEditHistory = null;
             _lastPersistedDraft = string.Empty;
             _lastPersistedDraftConversationId = id;
+            _lastPersistedDraftIsPromptEdit = false;
             RestoreComposerDraft();
             _runtimeStatus.Text = _inference != null && _inference.IsReady
                 ? "Ready" : "Choose a model to begin";

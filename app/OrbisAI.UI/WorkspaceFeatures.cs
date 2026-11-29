@@ -677,11 +677,13 @@ namespace OrbisAI.UI
     {
         public ulong ConversationId;
         public string Text;
+        public bool IsPromptEdit;
     }
 
     internal sealed class DraftStore
     {
-        private const string Header = "ORBIDRAFT1";
+        private const string LegacyHeader = "ORBIDRAFT1";
+        private const string Header = "ORBIDRAFT2";
         private const int MaximumDraftBytes = 16 * 1024;
         private readonly string _directory;
 
@@ -711,23 +713,41 @@ namespace OrbisAI.UI
             if (new FileInfo(path).Length > MaximumDraftBytes * 2)
                 throw new InvalidDataException("Saved draft exceeds its maximum size.");
             string[] lines = File.ReadAllLines(path, new UTF8Encoding(false, true));
+            bool legacy = lines.Length == 3 && lines[0] == LegacyHeader;
+            bool current = lines.Length == 4 && lines[0] == Header;
             ulong id;
-            if (lines.Length != 3 || lines[0] != Header ||
+            if ((!legacy && !current) ||
                 !ulong.TryParse(lines[1], NumberStyles.None, CultureInfo.InvariantCulture, out id) ||
                 id != conversationId)
                 throw new InvalidDataException("Saved draft is malformed or belongs to another conversation.");
+
+            bool isPromptEdit = false;
+            int textLine = 2;
+            if (current)
+            {
+                if (lines[2] != "0" && lines[2] != "1")
+                    throw new InvalidDataException("Saved draft edit-state flag is invalid.");
+                isPromptEdit = lines[2] == "1";
+                textLine = 3;
+            }
+
             byte[] bytes;
-            try { bytes = Convert.FromBase64String(lines[2]); }
+            try { bytes = Convert.FromBase64String(lines[textLine]); }
             catch (FormatException) { throw new InvalidDataException("Saved draft text is malformed."); }
             if (bytes.Length > MaximumDraftBytes)
                 throw new InvalidDataException("Saved draft exceeds its maximum size.");
             string draftText = new UTF8Encoding(false, true).GetString(bytes);
             if (draftText.IndexOf('\0') >= 0)
                 throw new InvalidDataException("Saved draft contains an embedded NUL character.");
-            return new DraftSnapshot { ConversationId = id, Text = draftText };
+            return new DraftSnapshot
+            {
+                ConversationId = id,
+                Text = draftText,
+                IsPromptEdit = isPromptEdit
+            };
         }
 
-        public void Save(ulong conversationId, string text)
+        public void Save(ulong conversationId, string text, bool isPromptEdit = false)
         {
             string path = GetPath(conversationId);
             string temporary = path + ".tmp";
@@ -741,6 +761,7 @@ namespace OrbisAI.UI
                 throw new InvalidDataException("Drafts are limited to 16 KiB of UTF-8 text.");
             if (raw.Length == 0) { Clear(conversationId); return; }
             string content = Header + "\n" + conversationId.ToString(CultureInfo.InvariantCulture) +
+                "\n" + (isPromptEdit ? "1" : "0") +
                 "\n" + Convert.ToBase64String(raw) + "\n";
             byte[] bytes = Encoding.UTF8.GetBytes(content);
             using (FileStream stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))

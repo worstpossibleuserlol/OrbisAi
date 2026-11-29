@@ -336,19 +336,33 @@ namespace OrbisAI.Storage.Tests
         private static void RunDraftTests(string directory)
         {
             DraftStore store = new DraftStore(directory);
-            store.Save(77, "unfinished prompt");
+            store.Save(77, "unfinished prompt", true);
             DraftSnapshot value = new DraftStore(directory).Load(77);
-            Assert(value != null && value.ConversationId == 77 && value.Text == "unfinished prompt",
-                "composer draft survives reopening the store");
+            Assert(value != null && value.ConversationId == 77 && value.Text == "unfinished prompt" &&
+                value.IsPromptEdit,
+                "composer draft and pending edit intent survive reopening the store");
+
+            store.Save(77, "ordinary draft", false);
+            value = store.Load(77);
+            Assert(value != null && value.Text == "ordinary draft" && !value.IsPromptEdit,
+                "a normal composer draft clears the pending edit marker");
             string draftPath = Path.Combine(directory, "composer-draft-77.dat");
             File.Move(draftPath, draftPath + ".bak");
             value = new DraftStore(directory).Load(77);
             Assert(value != null && value.Text == "unfinished prompt" && !File.Exists(draftPath + ".bak"),
                 "draft store restores its backup after an interrupted replacement");
             store.Save(88, "another conversation draft");
-            Assert(store.Load(77).Text == "unfinished prompt" &&
+            Assert(store.Load(77).Text == "ordinary draft" &&
                 store.Load(88).Text == "another conversation draft",
                 "drafts remain isolated per conversation");
+
+            string legacyPath = Path.Combine(directory, "composer-draft-99.dat");
+            File.WriteAllText(legacyPath, "ORBIDRAFT1\n99\n" +
+                Convert.ToBase64String(Encoding.UTF8.GetBytes("legacy draft")) + "\n",
+                new UTF8Encoding(false));
+            DraftSnapshot legacy = store.Load(99);
+            Assert(legacy != null && legacy.Text == "legacy draft" && !legacy.IsPromptEdit,
+                "legacy draft files migrate as ordinary non-edit drafts");
             store.Save(77, string.Empty);
             Assert(store.Load(77) == null && store.Load(88) != null,
                 "clearing one conversation draft preserves another conversation draft");
