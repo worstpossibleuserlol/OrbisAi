@@ -1224,40 +1224,6 @@ Apply-ExactOrbisGlPatch "OrbisGL/Input/TouchpadMouse.cs" @'
 # Focus must never report success for a hidden/disabled control. A stale
 # LastChildFocus should fall through to the remaining eligible children.
 Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
-        public bool Focus()
-        {
-            if (FocusedControl == this)
-                return true;
-
-            if (TryingChildFocus)
-                return false;
-
-            if (!Focusable)
-            {
-                if (LastChildFocus != null && LastChildFocus.Visible)
-                {
-                    return LastChildFocus.Focus();
-                }
-'@ @'
-        public bool Focus()
-        {
-            if (!Visible || !Enabled)
-                return false;
-
-            if (FocusedControl == this)
-                return true;
-
-            if (TryingChildFocus)
-                return false;
-
-            if (!Focusable)
-            {
-                if (LastChildFocus != null && LastChildFocus.Visible &&
-                    LastChildFocus.Enabled && LastChildFocus.Focus())
-                    return true;
-'@
-
-Apply-ExactOrbisGlPatch "OrbisGL/Controls/Control.cs" @'
             OnFocus(this, EventArgs.Empty);
             return true;
         }
