@@ -14,7 +14,7 @@ STAGE="${ROOT}/package/stage"
 OUTPUT="${PKG_OUTPUT_DIR:-${ROOT}/dist}"
 
 TITLE="OrbisAI"
-APP_VER="01.00"
+APP_VER="02.00"
 TITLE_ID="${ORBI_TITLE_ID:-ORBI26001}"
 CONTENT_ID="${ORBI_CONTENT_ID:-IV0000-ORBI26001_00-ORBISAI000000000}"
 
@@ -132,10 +132,10 @@ print("PS4 PKG header and file size validated.")
 PY
 
 mkdir -p "${OUTPUT}"
-cp -f "${PKG}" "${OUTPUT}/OrbisAI_1.0.0.pkg"
-file "${OUTPUT}/OrbisAI_1.0.0.pkg"
-sha256sum "${OUTPUT}/OrbisAI_1.0.0.pkg"
-echo "Created ${OUTPUT}/OrbisAI_1.0.0.pkg"
+cp -f "${PKG}" "${OUTPUT}/OrbisAI_2.0.0.pkg"
+file "${OUTPUT}/OrbisAI_2.0.0.pkg"
+sha256sum "${OUTPUT}/OrbisAI_2.0.0.pkg"
+echo "Created ${OUTPUT}/OrbisAI_2.0.0.pkg"
 echo "Title ID: ${TITLE_ID}"
 echo "Content ID: ${CONTENT_ID}"
 echo "The model weights are not included. Copy the approved GGUF to /data/OrbisAI/models/ before first launch."

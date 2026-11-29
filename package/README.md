@@ -17,7 +17,7 @@ The single automatic release pipeline is `.github/workflows/orbisai-final-packag
 3. Downloads and validates the official PS4-OpenOrbis-Mono 2.0 template, then assembles its split EBOOT, runtime modules, assemblies and SCE metadata.
 4. Generates the supplied-logo launcher icon and PS4 title metadata.
 5. Builds a pinned LibOrbisPkg package tool with extra PlayGo chunk-hash reservation, applies the GP4 Mono directory-tree correction, and builds the unsigned PKG.
-6. Publishes `OrbisAI_1.0.0.pkg` to the private `orbisai-package-output` branch when the package is below GitHub's 100 MB individual Git-file limit.
+6. Publishes `OrbisAI_2.0.0.pkg` to the private `orbisai-package-output` branch when the package is below GitHub's 100 MB individual Git-file limit.
 
 The UI-only and PRX-only workflows are retained for manual diagnostics; they do not automatically duplicate the end-to-end build on every push.
 
