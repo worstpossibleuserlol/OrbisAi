@@ -48,16 +48,15 @@ The project is guided by a few practical goals:
 
 OrbisAI is intended to be a self-contained local assistant for a compatible PS4 environment. It is not a cloud-chat client, a remote API wrapper, or a front end that silently forwards prompts to another service.
 
-The repository integrates the OrbisGL application, model-aware llama.cpp backend, three-model catalog/import path, configurable verified model-library root, native PRX cross-build, host/managed validation, offline tools, storage and diagnostics screens, and an unsigned 2.0.0 PKG pipeline. The three external GGUF artifacts have immutable repository revisions, exact file sizes and SHA-256 pins. CI downloads, verifies and smoke-tests all three real models on a host, including cancellation/reset; physical PS4 boot, PRX loading and on-console inference remain unverified.
+The repository integrates the OrbisGL application, model-aware llama.cpp backend, three-model catalog, configurable verified model-library root, native PRX cross-build, host/managed validation, offline tools, storage and diagnostics screens, and a versioned unsigned PKG pipeline. The three external GGUF artifacts have immutable repository revisions, exact file sizes and SHA-256 pins. The 3.2.0 pipeline passed its host, managed, native, real-model, cross-build, and package-validation jobs. The 4.0.0 branch adds a nonblocking readiness state and offline AI Self-Test; its newest validation and package jobs are in progress. Physical PS4 boot, PRX loading, and on-console inference remain unverified.
 
-OrbisAI does not currently claim to provide:
-- A signed or physically tested retail-installable PKG. CI has produced an unsigned 2.0.0 package and validated its header/size, but installation and launch on physical hardware remain unverified.
+OrbisAI does not yet claim to provide:
+- A signed PKG or an installation/launch result verified on physical PS4 hardware.
 - A real-console-verified llama.cpp runtime or local model inference.
-- Bundled Orbis Nano, Orbis Lite or Orbis Plus GGUF weights.
-- Confirmed inference speed, memory consumption or thermal behavior on a PS4.
-- A physical-console-verified model runtime, firmware validation or performance result.
+- Confirmed inference speed, memory consumption, or thermal behavior on a PS4.
+- Verified compatibility with a particular PS4 firmware.
 
-These items are future engineering work, not features that should be assumed to exist.
+These require physical-console testing and should not be assumed from a successful host or package build.
 
 ## Target platform and technical direction
 
