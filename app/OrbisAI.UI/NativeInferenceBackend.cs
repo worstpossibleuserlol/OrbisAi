@@ -45,6 +45,7 @@ namespace OrbisAI.UI
         private const string NativeLibraryName = "liborbisai_native.prx";
         private const uint ExpectedAbiVersion = 3;
         private const uint RequiredCapabilities = 0x7FU;
+        private const int NativeCancelledResult = -7;
         private const int ErrorCapacity = 1024;
         // Supports the configured 1024-token output limit without truncating
         // longer UTF-8/code-heavy responses at the old 16 KiB boundary.
@@ -234,7 +235,7 @@ namespace OrbisAI.UI
                     errorBuffer, new UIntPtr(ErrorCapacity));
                 if (result != 0)
                 {
-                    bool previousModelPreserved = result == -7 && previousReady &&
+                    bool previousModelPreserved = result == NativeCancelledResult && previousReady &&
                         NativeIsReady(_engine) != 0;
                     if (previousModelPreserved)
                         _modelArchitecture = previousArchitecture;
