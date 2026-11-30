@@ -421,6 +421,8 @@ The project follows these principles:
 - [OrbisAI 2.0.0 branch map](docs/branches/README.md)
 - [OrbisAI 2.0.0 roadmap](docs/roadmap/2.0.0.md)
 - [OrbisAI 2.0.0 release checklist](docs/release-checklist-2.0.0.md)
+- [OrbisAI 4.0.0 release checklist](docs/release-checklist-4.0.0.md)
+- [OrbisAI 4.0.0 bug audit](docs/bugs/4.0.0-audit.md)
 - [OrbisAI 2.0.0 baseline validation](docs/validation-2.0.0.md)
 - [Engine branch](../../tree/feature/2.0.0/engine)
 - [Model branch](../../tree/feature/2.0.0/models)
