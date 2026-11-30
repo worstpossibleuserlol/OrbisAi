@@ -1456,10 +1456,14 @@ namespace OrbisAI.UI
                 timer.Stop();
 
                 bool receivedResponse = succeeded && !string.IsNullOrWhiteSpace(response);
-                string resultText = receivedResponse
-                    ? "PASS: " + modelId + " returned " + response.Length +
-                      " characters in " + Math.Max(1L, timer.ElapsedMilliseconds) + " ms. No conversation was saved."
-                    : "NOT PASSED: " + (error ?? "The model returned no response.") +
+                bool markerReturned = receivedResponse &&
+                    response.IndexOf("ORBISAI_OK", StringComparison.OrdinalIgnoreCase) >= 0;
+                string resultText = markerReturned
+                    ? "PASS: " + modelId + " completed prompt formatting and inference in " +
+                      Math.Max(1L, timer.ElapsedMilliseconds) + " ms. No conversation was saved."
+                    : "NOT PASSED: " + (error ?? (receivedResponse
+                        ? "The model generated text but did not return the required ORBISAI_OK marker."
+                        : "The model returned no response.")) +
                       " No conversation was saved.";
 
                 _uiActions.Enqueue(delegate
