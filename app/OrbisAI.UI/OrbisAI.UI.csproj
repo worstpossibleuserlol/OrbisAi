@@ -62,6 +62,7 @@
     <Compile Include="RuntimeSettingsStore.cs" />
     <Compile Include="Ps4ConversationStorage.cs" />
     <Compile Include="NativeInferenceBackend.cs" />
+    <Compile Include="InferenceReadinessState.cs" />
     <Compile Include="ModelCatalog.cs" />
     <Compile Include="BundledModelVerifier.cs" />
     <Compile Include="BuiltInTools.cs" />
