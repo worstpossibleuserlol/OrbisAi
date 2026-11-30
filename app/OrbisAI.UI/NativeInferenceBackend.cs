@@ -53,6 +53,7 @@ namespace OrbisAI.UI
         private static readonly Encoding ErrorUtf8 = new UTF8Encoding(false, false);
 
         private readonly object _sync = new object();
+        private readonly InferenceReadinessState _readiness = new InferenceReadinessState();
         // Cancel bypasses _sync so it can interrupt active llama work. This
         // separate lock protects the native handle lifetime against Dispose().
         private readonly object _engineLifetimeSync = new object();
@@ -170,11 +171,10 @@ namespace OrbisAI.UI
 
         public bool IsReady
         {
-            get
-            {
-                lock (_sync)
-                    return _engine != IntPtr.Zero && NativeIsReady(_engine) != 0;
-            }
+            // This property is read from the UI thread. Native generation owns
+            // _sync until llama.cpp returns, so querying the native engine here
+            // would freeze the interface for the entire response.
+            get { return _readiness.IsReady; }
         }
 
         public bool LoadModel(string modelPath, RuntimeInferenceSettings settings, out string error)
@@ -219,9 +219,13 @@ namespace OrbisAI.UI
                     return false;
                 }
 
-                // NativeLoadModel releases the prior model before beginning the
-                // replacement. Do not expose stale architecture metadata if the
-                // new model fails during load or template validation.
+                // Publish "not ready" while replacing the model, without making
+                // UI readers wait for the long native load operation. A cancelled
+                // replacement can preserve the old model, so retain its metadata
+                // only for that explicit native cancellation result.
+                bool previousReady = _readiness.IsReady;
+                string previousArchitecture = _modelArchitecture;
+                _readiness.Set(false);
                 _modelArchitecture = null;
                 _loadError = null;
                 byte[] errorBuffer = new byte[ErrorCapacity];
@@ -230,6 +234,11 @@ namespace OrbisAI.UI
                     errorBuffer, new UIntPtr(ErrorCapacity));
                 if (result != 0)
                 {
+                    bool previousModelPreserved = result == -7 && previousReady &&
+                        NativeIsReady(_engine) != 0;
+                    if (previousModelPreserved)
+                        _modelArchitecture = previousArchitecture;
+                    _readiness.Set(previousModelPreserved);
                     _loadError = DecodeError(errorBuffer);
                     error = _loadError ?? ("Model load failed (code " + result + ").");
                     return false;
@@ -242,6 +251,7 @@ namespace OrbisAI.UI
                 if (infoResult != 0)
                 {
                     NativeUnloadModel(_engine);
+                    _readiness.Set(false);
                     _loadError = DecodeError(errorBuffer) ?? "The model architecture metadata could not be read.";
                     error = _loadError;
                     return false;
@@ -251,6 +261,7 @@ namespace OrbisAI.UI
                 if (string.IsNullOrEmpty(_modelArchitecture))
                 {
                     NativeUnloadModel(_engine);
+                    _readiness.Set(false);
                     _loadError = "The GGUF model does not declare its architecture.";
                     error = _loadError;
                     return false;
@@ -262,6 +273,7 @@ namespace OrbisAI.UI
                     string actualArchitecture = _modelArchitecture;
                     NativeUnloadModel(_engine);
                     _modelArchitecture = null;
+                    _readiness.Set(false);
                     _loadError = "Model architecture mismatch. Expected " + expectedArchitecture +
                         " but the GGUF declares " + actualArchitecture + ".";
                     error = _loadError;
@@ -269,6 +281,7 @@ namespace OrbisAI.UI
                 }
 
                 _loadError = null;
+                _readiness.Set(true);
                 return true;
             }
         }
@@ -543,6 +556,7 @@ namespace OrbisAI.UI
 
                 _modelArchitecture = null;
                 _loadError = null;
+                _readiness.Set(false);
                 return true;
             }
         }
@@ -595,6 +609,7 @@ namespace OrbisAI.UI
                         return;
 
                     IntPtr engine = _engine;
+                    _readiness.Set(false);
                     _engine = IntPtr.Zero;
                     NativeDestroy(engine);
                 }
