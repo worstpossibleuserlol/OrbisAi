@@ -27,6 +27,7 @@ namespace OrbisAI.Storage.Tests
             RunStreamingUtf8DecoderTests();
             RunConversationSaveStatusTests();
             RunNativeResponseTextTests();
+            RunInferenceReadinessTests();
             RunMarkdownTests();
             RunMetadataTests(Path.Combine(root, "metadata"));
             RunPromptTests(Path.Combine(root, "prompts"));
@@ -34,6 +35,35 @@ namespace OrbisAI.Storage.Tests
             RunDraftTests(Path.Combine(root, "drafts"));
             RunBenchmarkTests(Path.Combine(root, "benchmarks"));
             Console.WriteLine("Workspace feature tests passed (" + _assertions + " assertions).");
+        }
+
+        private static void RunInferenceReadinessTests()
+        {
+            InferenceReadinessState readiness = new InferenceReadinessState();
+            Assert(!readiness.IsReady, "a new readiness snapshot starts false");
+            readiness.Set(true);
+            Assert(readiness.IsReady, "a successfully loaded model is published as ready");
+
+            Thread writer = new Thread(delegate()
+            {
+                for (int index = 0; index < 10000; index++)
+                    readiness.Set((index & 1) == 0);
+            });
+            Thread reader = new Thread(delegate()
+            {
+                for (int index = 0; index < 10000; index++)
+                {
+                    // Reads must remain independent from the native generation lock.
+                    if (readiness.IsReady)
+                        Thread.SpinWait(1);
+                }
+            });
+            writer.Start();
+            reader.Start();
+            writer.Join();
+            reader.Join();
+            readiness.Set(false);
+            Assert(!readiness.IsReady, "unloading a model publishes not-ready after concurrent reads");
         }
 
         private static void RunUiTextLayoutTests()
