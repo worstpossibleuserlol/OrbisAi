@@ -67,6 +67,22 @@ static int test_model(OrbisAiEngine * engine, const char * path, const char * ex
         return 1;
     }
 
+    // A stop request arriving before replacement begins must not destroy the
+    // currently working model. The managed readiness snapshot relies on this
+    // native preflight-cancellation contract.
+    orbisai_engine_cancel(engine);
+    error[0] = '\0';
+    const int32_t cancelled_replacement = orbisai_engine_load_model(
+        engine, path, &options, error, sizeof(error));
+    if (cancelled_replacement != ORBISAI_ENGINE_CANCELLED ||
+        orbisai_engine_is_ready(engine) != 1) {
+        std::fprintf(stderr, "Preflight replacement cancellation did not preserve the loaded model (%d): %s\n",
+            cancelled_replacement, error);
+        return 1;
+    }
+    orbisai_engine_reset_cancel(engine);
+    error[0] = '\0';
+
     result = orbisai_engine_get_model_architecture(engine, architecture, sizeof(architecture), error, sizeof(error));
     if (result != ORBISAI_ENGINE_OK) {
         std::fprintf(stderr, "Architecture query failed (%d): %s\n", result, error);
