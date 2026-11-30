@@ -23,6 +23,14 @@ OrbisAI is being developed with the constraints of console hardware in mind. The
 
 > **Bundled-build status:** the release branch now contains a single-PKG packaging path that downloads the three pinned GGUF files, verifies their exact sizes and SHA-256 values, stages them under /app0/models, and publishes the resulting unsigned PKG as a GitHub Release asset. The previous 85 MiB package did not include model weights and is superseded by this bundled build target. The new package must pass its updated CI run before it is considered built. A green CI run still cannot prove PS4 installation, firmware compatibility, native PRX loading, on-console inference or performance.
 
+## OrbisAI 4.0.0 work
+
+The `release/4.0.0` branch is based on the latest integrated 3.2.0 release. Its first changes address a confirmed UI responsiveness defect: checking native model readiness previously acquired the same managed lock held throughout inference, so diagnostics/status reads could wait for the full generation call. The UI now reads an atomic readiness snapshot that is updated during validated model load, unload, cancellation, and disposal.
+
+Diagnostics also adds an **AI Self-Test** action. It runs one small local chat-template/inference check against the active model, requires the test marker in the response, reports pass/failure and elapsed time, and does not append a test conversation to history. It shares the normal single inference worker and Stop cancellation path.
+
+The 4.0.0 branch must pass its managed, native, real-model, cross-build, and package workflows before it is considered build-validated. A successful CI run still does not prove installation, firmware compatibility, graphics/controller behavior, or inference on physical PS4 hardware.
+
 ## Project goals
 
 The project is guided by a few practical goals:
