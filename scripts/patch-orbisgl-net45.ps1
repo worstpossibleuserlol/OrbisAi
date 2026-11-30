@@ -2523,4 +2523,47 @@ Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
         }
 '@
 
+# Bound the wait for the audio output driver to become ready. A live worker
+# can otherwise wait forever in Player() when the output device never starts.
+Apply-ExactOrbisGlPatch "OrbisGL/Audio/BasePlayer.cs" @'
+            Thread startingThread = PlayerThread;
+            while (!_ThreadStarted && startingThread != null && startingThread.IsAlive)
+                Kernel.sceKernelUsleep(1000);
+
+            if (!_ThreadStarted)
+            {
+                if (startingThread != null && PlayerThread == startingThread)
+                    PlayerThread = null;
+                throw new InvalidOperationException(
+                    "The audio player thread exited before the output driver became ready.");
+            }
+'@ @'
+            Thread startingThread = PlayerThread;
+            DateTime startupDeadline = DateTime.UtcNow.AddSeconds(15);
+            while (!_ThreadStarted && startingThread != null && startingThread.IsAlive &&
+                DateTime.UtcNow < startupDeadline)
+                Kernel.sceKernelUsleep(1000);
+
+            if (!_ThreadStarted)
+            {
+                bool workerStillAlive = startingThread != null && startingThread.IsAlive;
+                Close();
+                try { Driver.Stop(); }
+                catch { }
+
+                if (startingThread != null && startingThread != Thread.CurrentThread)
+                    startingThread.Join(2000);
+
+                if (startingThread != null && !startingThread.IsAlive &&
+                    PlayerThread == startingThread)
+                    PlayerThread = null;
+
+                if (workerStillAlive)
+                    throw new TimeoutException(
+                        "The audio output driver did not become ready within 15 seconds.");
+                throw new InvalidOperationException(
+                    "The audio player thread exited before the output driver became ready.");
+            }
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
