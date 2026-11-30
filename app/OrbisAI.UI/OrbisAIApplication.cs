@@ -56,7 +56,7 @@ namespace OrbisAI.UI
         private const int ScreenWidth = 1920;
         private const int ScreenHeight = 1080;
         private const int MaxPromptCharacters = 4096;
-        private const string AppVersion = "3.2.0";
+        private const string AppVersion = "4.0.0";
 
         private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
         private readonly ConcurrentQueue<Action> _uiActions = new ConcurrentQueue<Action>();
@@ -168,6 +168,7 @@ namespace OrbisAI.UI
         private TextBox _customPresetNameBox;
         private TextBox _customSystemPromptBox;
         private Button _benchmarkButton;
+        private Button _selfTestButton;
         private Button _exitConfirmButton;
         private Button _exitCancelButton;
         private Button _renameSaveButton;
@@ -197,6 +198,7 @@ namespace OrbisAI.UI
         private Label _storageSummaryLabel;
         private Label _diagnosticsSummaryLabel;
         private Label _benchmarkSummaryLabel;
+        private Label _selfTestStatusLabel;
         private BuiltInToolKind _activeToolKind = BuiltInToolKind.Calculator;
 
         private UiPage _currentPage = UiPage.Chat;
@@ -1242,6 +1244,23 @@ namespace OrbisAI.UI
                 true, delegate { UpdateDiagnostics(); });
             _benchmarkButton = AddButton(_diagnosticsPage, "Run Model Benchmark", 350, 730, 360, 66,
                 false, delegate { RunModelBenchmark(); });
+            _selfTestButton = AddButton(_diagnosticsPage, "Run AI Self-Test", 720, 730, 320, 66,
+                false, delegate { RunAiSelfTest(); });
+            _selfTestStatusLabel = AddText(_diagnosticsPage,
+                "AI Self-Test checks the active model locally. It does not create a chat or send data over a network.",
+                28, 812, 16, TextMuted);
+            _diagnosticsRefreshButton.Links = new ControlLink
+            {
+                Left = _navDiagnostics, Up = _navDiagnostics, Down = _navSettings, Right = _benchmarkButton
+            };
+            _benchmarkButton.Links = new ControlLink
+            {
+                Left = _diagnosticsRefreshButton, Up = _navDiagnostics, Down = _navSettings, Right = _selfTestButton
+            };
+            _selfTestButton.Links = new ControlLink
+            {
+                Left = _benchmarkButton, Up = _navDiagnostics, Down = _navSettings, Right = _navDiagnostics
+            };
             RefreshBenchmarkSummary();
             UpdateDiagnostics();
         }
@@ -1343,11 +1362,13 @@ namespace OrbisAI.UI
 
         private void SetBenchmarkBusy(bool busy)
         {
+            // Both diagnostics actions share the single native inference worker.
+            // Disable both while either action owns it to prevent overlapping calls.
             if (_benchmarkButton != null)
                 _benchmarkButton.Enabled = !busy;
+            if (_selfTestButton != null)
+                _selfTestButton.Enabled = !busy;
 
-            // While Benchmark is disabled, the Refresh button must not navigate
-            // to it. Route back to the diagnostics sidebar until it is restored.
             if (_diagnosticsRefreshButton != null)
                 _diagnosticsRefreshButton.Links = new ControlLink
                 {
@@ -1356,6 +1377,118 @@ namespace OrbisAI.UI
                     Down = _navSettings,
                     Right = busy ? (Control)_navDiagnostics : (Control)_benchmarkButton
                 };
+            if (_benchmarkButton != null)
+                _benchmarkButton.Links = new ControlLink
+                {
+                    Left = _diagnosticsRefreshButton,
+                    Up = _navDiagnostics,
+                    Down = _navSettings,
+                    Right = busy ? (Control)_navDiagnostics : (Control)_selfTestButton
+                };
+            if (_selfTestButton != null)
+                _selfTestButton.Links = new ControlLink
+                {
+                    Left = busy ? (Control)_navDiagnostics : (Control)_benchmarkButton,
+                    Up = _navDiagnostics,
+                    Down = _navSettings,
+                    Right = _navDiagnostics
+                };
+        }
+
+        private void RunAiSelfTest()
+        {
+            if (_selfTestStatusLabel == null)
+                return;
+            if (_inferenceBusy)
+            {
+                _selfTestStatusLabel.Text = "AI Self-Test unavailable: another inference operation is already running.";
+                return;
+            }
+            if (_inference == null || !_inference.IsReady)
+            {
+                _selfTestStatusLabel.Text = "Load a bundled model in Model Center before running the AI Self-Test.";
+                return;
+            }
+
+            try
+            {
+                _inference.ResetCancellation();
+            }
+            catch (Exception resetError)
+            {
+                _selfTestStatusLabel.Text = "Could not prepare AI Self-Test: " + resetError.Message;
+                return;
+            }
+
+            List<InferenceMessage> messages = new List<InferenceMessage>
+            {
+                new InferenceMessage
+                {
+                    Role = "system",
+                    Content = "You are OrbisAI running locally. Reply with the exact marker ORBISAI_OK and nothing else."
+                },
+                new InferenceMessage { Role = "user", Content = "Return the marker now." }
+            };
+            string modelId = string.IsNullOrEmpty(_loadedModelId) ? _selectedModelId : _loadedModelId;
+            Interlocked.Exchange(ref _operationCancellationRequested, 0);
+            int operation = Interlocked.Increment(ref _operationId);
+            _inferenceBusy = true;
+            _sendButton.Text = "Stop";
+            SetBenchmarkBusy(true);
+            _navDiagnostics.Focus();
+            _selfTestStatusLabel.Text = "Running local prompt formatting and inference checks with " + modelId + "...";
+            UpdateDiagnostics();
+
+            _inferenceThread = new Thread(delegate()
+            {
+                string response = null;
+                string error = null;
+                bool succeeded = false;
+                Stopwatch timer = Stopwatch.StartNew();
+                try
+                {
+                    succeeded = _inference.TryGenerateChat(messages, out response, out error);
+                }
+                catch (Exception workerError)
+                {
+                    error = "AI Self-Test failed unexpectedly: " + workerError.Message;
+                }
+                timer.Stop();
+
+                bool receivedResponse = succeeded && !string.IsNullOrWhiteSpace(response);
+                string resultText = receivedResponse
+                    ? "PASS: " + modelId + " returned " + response.Length +
+                      " characters in " + Math.Max(1L, timer.ElapsedMilliseconds) + " ms. No conversation was saved."
+                    : "NOT PASSED: " + (error ?? "The model returned no response.") +
+                      " No conversation was saved.";
+
+                _uiActions.Enqueue(delegate
+                {
+                    _inferenceBusy = false;
+                    _inferenceThread = null;
+                    _sendButton.Text = "Send";
+                    SetBenchmarkBusy(false);
+                    _selfTestStatusLabel.Text = WrapText(
+                        operation == _operationId ? resultText : "AI Self-Test was interrupted. " + resultText, 124);
+                    UpdateDiagnostics();
+                    UpdateRuntimeStatus();
+                });
+            });
+            _inferenceThread.IsBackground = true;
+            _inferenceThread.Name = "OrbisAI AI self-test";
+            try
+            {
+                _inferenceThread.Start();
+            }
+            catch (Exception startError)
+            {
+                _inferenceBusy = false;
+                _inferenceThread = null;
+                _sendButton.Text = "Send";
+                SetBenchmarkBusy(false);
+                _selfTestStatusLabel.Text = "Could not start AI Self-Test: " + startError.Message;
+                UpdateDiagnostics();
+            }
         }
 
         private void RunModelBenchmark()
