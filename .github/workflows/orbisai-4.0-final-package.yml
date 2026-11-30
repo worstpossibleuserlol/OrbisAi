@@ -1,0 +1,344 @@
+name: OrbisAI 4.0.0 final PS4 package
+
+on:
+  push:
+    branches:
+      - "release/4.0.0"
+    paths:
+      - "app/**"
+      - "engine/**"
+      - "include/**"
+      - "cmake/**"
+      - "models/**"
+      - "tools/download-models.py"
+      - "package/**"
+      - "!package/README.md"
+      - "scripts/**"
+      - ".github/workflows/orbisai-4.0-final-package.yml"
+      - "tests/**"
+      - "third_party/llama.cpp"
+      - "third_party/OrbisGL"
+      - "!**/.gitkeep"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: orbisai-4.0-final-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-managed:
+    name: Build OrbisGL application
+    runs-on: windows-2022
+    steps:
+      - name: Check out OrbisAI and pinned UI dependencies
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Apply pinned ImageSharp .NET 4.5 compatibility patch
+        shell: pwsh
+        run: ./scripts/patch-orbisgl-net45.ps1
+
+      - name: Install .NET Framework 4.5 reference assemblies
+        shell: pwsh
+        run: |
+          nuget install Microsoft.NETFramework.ReferenceAssemblies.net45 -Version 1.0.3 -OutputDirectory .ci/packages -NonInteractive
+          $source = Join-Path $env:GITHUB_WORKSPACE ".ci/packages/Microsoft.NETFramework.ReferenceAssemblies.net45.1.0.3/build/.NETFramework/v4.5"
+          $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+          $target = Join-Path $programFilesX86 "Reference Assemblies/Microsoft/Framework/.NETFramework/v4.5"
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item -Path (Join-Path $source "*") -Destination $target -Recurse -Force
+
+      - name: Restore NuGet packages
+        run: >
+          msbuild app/OrbisAI.UI/OrbisAI.UI.csproj
+          /t:Restore
+          /p:RestorePackagesConfig=true
+          /verbosity:minimal
+
+      - name: Verify Mono entrypoint
+        run: python scripts/verify-mono-entrypoint.py
+
+      - name: Build the PS4-configured managed application
+        run: >
+          msbuild app/OrbisAI.UI/OrbisAI.UI.csproj
+          /t:Rebuild
+          /p:Configuration=Release
+          /p:Platform=AnyCPU
+          /m
+          /verbosity:minimal
+
+      - name: Build managed storage tests
+        run: >
+          msbuild tests/OrbisAI.Storage.Tests.csproj
+          /t:Rebuild
+          /p:Configuration=Release
+          /p:Platform=AnyCPU
+          /m
+          /verbosity:minimal
+
+      - name: Run managed storage tests
+        shell: pwsh
+        run: ./tests/bin/Release/OrbisAI.Storage.Tests.exe
+
+      - name: Publish managed build output to an isolated artifact branch
+        shell: bash
+        run: |
+          OUTPUT="$RUNNER_TEMP/orbisai-managed-output"
+          mkdir -p "$OUTPUT"
+          cp -a app/OrbisAI.UI/bin/Release/. "$OUTPUT/"
+
+          # Start the artifact commit from a clean checkout.
+          git reset --hard HEAD
+          git clean -fd
+
+          # Keep generated output isolated from workflow source files. A new
+          # orphan branch avoids requiring the separate workflows permission.
+          git switch --orphan orbisai-managed-artifacts-4.0.0
+          git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
+          mkdir -p .ci-artifacts/managed-output
+          cp -a "$OUTPUT/." .ci-artifacts/managed-output/
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f .ci-artifacts/managed-output
+          git commit -m "build: publish managed application output [skip ci]"
+          git push --force origin HEAD:refs/heads/orbisai-managed-artifacts-4.0.0
+
+  build-native:
+    name: Cross-compile llama.cpp native PRX
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out OrbisAI and pinned llama.cpp
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install LLVM 18 and build tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build python3 curl xz-utils file binutils
+          curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 18
+          clang-18 --version
+          clang++-18 --version
+          ld.lld-18 --version
+
+      - name: Download and verify pinned OpenOrbis SDK
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/orbis-sdk"
+          curl --fail --location --retry 3 \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz \
+            -o "$RUNNER_TEMP/openorbis-toolchain.tar.gz"
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  $RUNNER_TEMP/openorbis-toolchain.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/openorbis-toolchain.tar.gz" -C "$RUNNER_TEMP/orbis-sdk"
+          LINK_SCRIPT="$(find "$RUNNER_TEMP/orbis-sdk" -type f -name link.x -print -quit)"
+          test -n "$LINK_SCRIPT"
+          SDK_ROOT="$(dirname "$LINK_SCRIPT")"
+          chmod +x "$SDK_ROOT/bin/linux/create-fself" || true
+          test -f "$SDK_ROOT/lib/crtlib.o"
+          echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Build native inference PRX
+        shell: bash
+        run: bash scripts/build-orbis-prx.sh
+
+      - name: Publish native PRX to an isolated artifact branch
+        shell: bash
+        run: |
+          OUTPUT="$RUNNER_TEMP/orbisai-native-prx"
+          mkdir -p "$OUTPUT"
+          cp package/sce_module/liborbisai_native.prx "$OUTPUT/liborbisai_native.prx"
+
+          # The PRX is tracked in the source tree and the build modifies it.
+          # Restore the checkout only after the fresh binary is safe in RUNNER_TEMP.
+          git reset --hard HEAD
+          git clean -fd
+
+          # Keep the source workflows out of the generated-output commit.
+          git switch --orphan orbisai-native-artifacts-4.0.0
+          git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
+          mkdir -p .ci-artifacts/native-prx
+          cp "$OUTPUT/liborbisai_native.prx" .ci-artifacts/native-prx/liborbisai_native.prx
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f .ci-artifacts/native-prx/liborbisai_native.prx
+          git commit -m "build: publish native inference module [skip ci]"
+          git push --force origin HEAD:refs/heads/orbisai-native-artifacts-4.0.0
+
+  build-package:
+    name: Assemble and validate OrbisAI PKG
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    needs:
+      - build-managed
+      - build-native
+    steps:
+      - name: Check out OrbisAI packaging scripts
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Fetch managed output branch
+        shell: bash
+        run: |
+          git fetch origin refs/heads/orbisai-managed-artifacts-4.0.0:refs/remotes/origin/orbisai-managed-artifacts-4.0.0
+          git checkout origin/orbisai-managed-artifacts-4.0.0 -- .ci-artifacts/managed-output
+          test -s .ci-artifacts/managed-output/main.exe
+
+      - name: Fetch native PRX output branch
+        shell: bash
+        run: |
+          git fetch origin refs/heads/orbisai-native-artifacts-4.0.0:refs/remotes/origin/orbisai-native-artifacts-4.0.0
+          git checkout origin/orbisai-native-artifacts-4.0.0 -- .ci-artifacts/native-prx
+          test -s .ci-artifacts/native-prx/liborbisai_native.prx
+
+      - name: Install package tools
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full curl xz-utils file binutils libicu-dev
+
+      - name: Set up modern Python for package tooling
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Pillow
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Download and verify all three bundled GGUF models
+        shell: bash
+        run: |
+          python3 tools/download-models.py \
+            --output-dir "$RUNNER_TEMP/orbisai-models" \
+            --timeout 300
+          python3 tools/download-models.py \
+            --output-dir "$RUNNER_TEMP/orbisai-models" \
+            --verify-only
+          du -sh "$RUNNER_TEMP/orbisai-models"
+
+      - name: Generate the supplied-logo PS4 launcher icon
+        shell: bash
+        run: python3 scripts/generate-icon0.py
+
+      - name: Generate and verify OrbisAI launch artwork (replace Mono splash)
+        shell: bash
+        run: |
+          python3 scripts/generate-splash-assets.py
+          python3 scripts/generate-splash-assets.py --check
+
+      - name: Fetch and verify the official PS4-OpenOrbis-Mono template
+        shell: bash
+        run: |
+          bash scripts/fetch-mono-template.sh "$RUNNER_TEMP/orbisai-mono-template"
+          test -s "$RUNNER_TEMP/orbisai-mono-template/eboot.bin"
+          test -s "$RUNNER_TEMP/orbisai-mono-template/sce_module/libmonosgen-2.0.prx"
+          test -d "$RUNNER_TEMP/orbisai-mono-template/mono/4.5"
+
+      - name: Download and verify pinned OpenOrbis packaging tools
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/orbis-sdk"
+          curl --fail --location --retry 3 \
+            https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz \
+            -o "$RUNNER_TEMP/openorbis-toolchain.tar.gz"
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  $RUNNER_TEMP/openorbis-toolchain.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/openorbis-toolchain.tar.gz" -C "$RUNNER_TEMP/orbis-sdk"
+          LINK_SCRIPT="$(find "$RUNNER_TEMP/orbis-sdk" -type f -name link.x -print -quit)"
+          test -n "$LINK_SCRIPT"
+          SDK_ROOT="$(dirname "$LINK_SCRIPT")"
+          chmod +x "$SDK_ROOT/bin/linux/PkgTool.Core" "$SDK_ROOT/bin/linux/create-gp4" || true
+          test -x "$SDK_ROOT/bin/linux/PkgTool.Core"
+          test -x "$SDK_ROOT/bin/linux/create-gp4"
+          echo "OO_PS4_TOOLCHAIN=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Set up .NET 10 for the patched package builder
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build LibOrbisPkg with extra PlayGo chunk-hash reservation
+        shell: bash
+        run: |
+          git clone --quiet https://github.com/maxton/LibOrbisPkg.git "$RUNNER_TEMP/LibOrbisPkg"
+          git -C "$RUNNER_TEMP/LibOrbisPkg" checkout --quiet 643477263b2644e0803e0f58b8726ea4e3f3b7d4
+          python - "$RUNNER_TEMP/LibOrbisPkg" <<'PY'
+          from pathlib import Path
+          import sys
+
+          root = Path(sys.argv[1])
+          source = root / "LibOrbisPkg/PKG/PkgBuilder.cs"
+          source_text = source.read_text(encoding="utf-8-sig")
+          old_line = "e.DataSize = (uint)(pkgSize / 0x10000L) * 4;"
+          new_line = "e.DataSize = (uint)(pkgSize / 0x10000L) * 4 + 0x10000; // reserve extra PlayGo chunk-hash space"
+          if source_text.count(old_line) != 1:
+              raise SystemExit("Pinned LibOrbisPkg PlayGo sizing line changed; refusing an unreviewed patch.")
+          source.write_text(source_text.replace(old_line, new_line), encoding="utf-8")
+          for project in ("PkgTool.Core/PkgTool.Core.csproj", "LibOrbisPkg.Core/LibOrbisPkg.Core.csproj"):
+              path = root / project
+              value = path.read_text(encoding="utf-8-sig")
+              old_target = "<TargetFramework>netcoreapp3.0</TargetFramework>"
+              if value.count(old_target) != 1:
+                  raise SystemExit(f"Unexpected target framework in {project}")
+              path.write_text(value.replace(old_target, "<TargetFramework>net10.0</TargetFramework>"), encoding="utf-8")
+          print("Applied the pinned PlayGo allocation fix.")
+          PY
+          export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+          dotnet publish "$RUNNER_TEMP/LibOrbisPkg/PkgTool.Core/PkgTool.Core.csproj" \
+            --configuration Release \
+            --output "$RUNNER_TEMP/pkgtool-fixed"
+          test -x "$RUNNER_TEMP/pkgtool-fixed/PkgTool.Core"
+
+      - name: Build the unsigned PS4 package
+        shell: bash
+        run: |
+          export MONO_TEMPLATE_DIR="$RUNNER_TEMP/orbisai-mono-template"
+          export APP_OUTPUT_DIR="$GITHUB_WORKSPACE/.ci-artifacts/managed-output"
+          export NATIVE_PRX_PATH="$GITHUB_WORKSPACE/.ci-artifacts/native-prx/liborbisai_native.prx"
+          export PKG_TOOL_PATH="$RUNNER_TEMP/pkgtool-fixed/PkgTool.Core"
+          export PKG_OUTPUT_DIR="$GITHUB_WORKSPACE/dist"
+          export MODEL_SOURCE_DIR="$RUNNER_TEMP/orbisai-models"
+          bash scripts/package-orbisai.sh
+
+      - name: Publish bundled OrbisAI 4.0.0 PKG as a GitHub Release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PKG="$GITHUB_WORKSPACE/dist/OrbisAI_4.0.0.pkg"
+          test -s "$PKG"
+          SIZE="$(stat -c '%s' "$PKG")"
+          echo "OrbisAI_4.0.0.pkg: $SIZE bytes"
+          if [ "$SIZE" -ge 2147483648 ]; then
+            echo "PKG exceeds GitHub's per-release-asset limit of 2 GiB." >&2
+            exit 1
+          fi
+          HASH="$(sha256sum "$PKG" | awk '{print $1}')"
+          printf '%s  OrbisAI_4.0.0.pkg\n' "$HASH" > "$RUNNER_TEMP/OrbisAI_4.0.0.pkg.sha256"
+          cat "$RUNNER_TEMP/OrbisAI_4.0.0.pkg.sha256"
+
+          # GitHub Releases permits a single asset below 2 GiB; Git storage and
+          # the Free Actions-artifact quota are unsuitable for this bundled PKG.
+          TAG="orbisai-4.0.0-bundled-${GITHUB_SHA:0:12}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$PKG" "$RUNNER_TEMP/OrbisAI_4.0.0.pkg.sha256" --clobber
+          else
+            gh release create "$TAG" "$PKG" "$RUNNER_TEMP/OrbisAI_4.0.0.pkg.sha256" \
+              --title "OrbisAI 4.0.0 — All Models Bundled" \
+              --notes "CI-verified unsigned PS4 PKG with Orbis Nano, Orbis Lite and Orbis Plus GGUF weights bundled under /app0/models. CI checks managed and native builds, regression tests, real-model host inference, model integrity and PKG structure. Physical PS4 installation, firmware compatibility, console inference, RAM, thermal behavior and long-session stability still require console testing." \
+                --target "$GITHUB_SHA"
+          fi
+          gh release view "$TAG" --json url,assets --jq '{url: .url, assets: [.assets[].name]}'
+          echo "PKG_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/OrbisAI_4.0.0.pkg" >> "$GITHUB_OUTPUT"
