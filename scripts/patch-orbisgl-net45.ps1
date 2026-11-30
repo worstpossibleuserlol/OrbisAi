@@ -2439,4 +2439,88 @@ Apply-ExactOrbisGlPatch "OrbisGL/Audio/WavePlayer.cs" @'
                     var Fact = new CHUNKINFO<FACTCHUNK>();
 '@
 
+
+# Make the disposed state observable through the Stream contract. A disposed
+# ring buffer is neither readable nor writable; operations fail explicitly.
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public override bool CanRead => true;
+'@ @'
+        public override bool CanRead => DataBuffer != null;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public override bool CanWrite => true;
+'@ @'
+        public override bool CanWrite => DataBuffer != null;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+                try { return BufferedAmount; }
+'@ @'
+                try
+                {
+                    if (DataBuffer == null)
+                        throw new ObjectDisposedException(nameof(RingBuffer));
+                    return BufferedAmount;
+                }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+                if (DataBuffer == null)
+                    return;
+
+                BufferedAmount = 0;
+'@ @'
+                if (DataBuffer == null)
+                    throw new ObjectDisposedException(nameof(RingBuffer));
+
+                BufferedAmount = 0;
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+            if (DataBuffer == null)
+                return 0;
+
+            if (ReadOffset >= Size)
+'@ @'
+            if (DataBuffer == null)
+                throw new ObjectDisposedException(nameof(RingBuffer));
+
+            if (ReadOffset >= Size)
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public override long Position { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+'@ @'
+        public override long Position
+        {
+            get { throw new NotSupportedException("RingBuffer does not support seeking."); }
+            set { throw new NotSupportedException("RingBuffer does not support seeking."); }
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotImplementedException();
+        }
+'@ @'
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException("RingBuffer does not support seeking.");
+        }
+'@
+
+Apply-ExactOrbisGlPatch "OrbisGL/RingBuffer.cs" @'
+        public override void SetLength(long value)
+        {
+            throw new NotImplementedException();
+        }
+'@ @'
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException("RingBuffer does not support changing its length.");
+        }
+'@
+
 Write-Host "Applied and verified pinned OrbisGL focus, scrolling, text, input and lifecycle patches."
