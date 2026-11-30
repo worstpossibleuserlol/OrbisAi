@@ -1444,10 +1444,17 @@ namespace OrbisAI.UI
                 string response = null;
                 string error = null;
                 bool succeeded = false;
+                StringBuilder streamedResponse = new StringBuilder();
                 Stopwatch timer = Stopwatch.StartNew();
                 try
                 {
-                    succeeded = _inference.TryGenerateChat(messages, out response, out error);
+                    // Exercise the same streaming overload used by the chat UI,
+                    // while keeping the self-test transcript out of chat history.
+                    succeeded = _inference.TryGenerateChat(messages, delegate(string chunk)
+                    {
+                        if (!string.IsNullOrEmpty(chunk))
+                            streamedResponse.Append(chunk);
+                    }, out response, out error);
                 }
                 catch (Exception workerError)
                 {
@@ -1458,11 +1465,15 @@ namespace OrbisAI.UI
                 bool receivedResponse = succeeded && !string.IsNullOrWhiteSpace(response);
                 bool markerReturned = receivedResponse &&
                     response.IndexOf("ORBISAI_OK", StringComparison.OrdinalIgnoreCase) >= 0;
-                string resultText = markerReturned
-                    ? "PASS: " + modelId + " completed prompt formatting and inference in " +
+                bool streamMatches = receivedResponse &&
+                    string.Equals(streamedResponse.ToString(), response, StringComparison.Ordinal);
+                string resultText = markerReturned && streamMatches
+                    ? "PASS: " + modelId + " passed chat formatting, inference and token-stream checks in " +
                       Math.Max(1L, timer.ElapsedMilliseconds) + " ms. No conversation was saved."
                     : "NOT PASSED: " + (error ?? (receivedResponse
-                        ? "The model generated text but did not return the required ORBISAI_OK marker."
+                        ? (!markerReturned
+                            ? "The model generated text but did not return the required ORBISAI_OK marker."
+                            : "The streamed response did not match the completed response.")
                         : "The model returned no response.")) +
                       " No conversation was saved.";
 
