@@ -1,6 +1,6 @@
 # OrbisAI 4.0.0 release checklist
 
-Status: implementation branch; do not describe as a verified release until CI and physical-console gates are complete.
+Status: 4.0.0 branch validation passed on code commit `ec681737b2e605e57a547e08a301983e1d8b112c`; bundled PKG assembly is still in progress. Physical-console gates remain open.
 
 ## Changes in this branch
 - [x] Keep UI model-readiness checks independent of the native inference lock.
@@ -14,12 +14,12 @@ Status: implementation branch; do not describe as a verified release until CI an
 - [x] Add dedicated 4.0.0 validation and package workflows.
 
 ## CI gates
-- [ ] Managed PS4-configured application builds.
-- [ ] Managed storage/workspace tests pass.
-- [ ] Portable codec and controller tests pass.
-- [ ] Native inference library and cancellation tests pass.
-- [ ] All pinned GGUF artifacts verify and pass host inference smoke tests.
-- [ ] OpenOrbis native PRX cross-build passes.
+- [x] Managed PS4-configured application builds and managed tests pass.
+- [x] Managed storage/workspace tests pass (313 workspace assertions; 358 conversation/runtime assertions).
+- [x] Portable codec and controller tests pass.
+- [x] Native inference library and cancellation tests pass.
+- [x] All pinned GGUF artifacts verify and all three real-model host smoke tests pass.
+- [x] OpenOrbis native PRX cross-build passes.
 - [ ] Bundled unsigned PKG assembly and header validation pass.
 
 ## Physical PS4 gates
